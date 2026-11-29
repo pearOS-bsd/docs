@@ -13,14 +13,19 @@ Evidence, tools, the wire layout and the list of fixes are in `research/menubar-
 
 ## Status (2026-11-29)
 
-- **Works on pearOS.** A real AppKit program gets its bar drawn by the window server:
-  - Titles are at the same x as on the Mac.
-  - The pear is in the logo cell.
-  - The light ink is used over a dark picture.
+- **Works on pearOS.** A real AppKit program gets its bar drawn by the window server, and it matches the Mac:
+  - titles at the same pixels;
+  - ink equal to the Mac screen;
+  - the pear in the logo cell.
+- **Clicks work.** "Menubar" hands them to the application as window-0 events, and the cursor is in the event scoreboard. The menus open, and the highlight around the open title is drawn while `kSLMenuBarTrackingIsActive` is set.
+- **Fixes this needed in lower layers:**
+  - darwinator: 64 port descriptors per message;
+  - carender-stub: the last port of a commit was skipped;
+  - wsbridge: answers the transaction completion ports;
+  - WindowServer: CA payload; bounds origin in the painter; a window state memory for Mac clients; the space mask 0x20000.
 - **Open:**
-  - The titles are 2 px lower than on the Mac (the CA painter).
-  - The ink is slightly dimmer (228 of 255).
-  - "Help" is missing.
-  - The inactive images, the highlight of an open menu and click routing to menu tracking are not done.
+  - The inactive images are not used yet.
   - The light/dark threshold is not measured.
-  - Our own AppKit (`AppKit/back-wsd`) still draws a level-20 bar of its own. It should hand its bar over the same way.
+  - The highlight is a flat approximation of the Mac's glass capsule.
+  - Our own AppKit (`AppKit/back-wsd`) still draws a level-20 bar. It must hand its bar over the same way.
+  - A darwinator workloop bug crashes AppKit's window order-in animation.
