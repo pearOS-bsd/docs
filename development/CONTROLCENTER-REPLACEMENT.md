@@ -165,11 +165,11 @@ Ours (`CCStatusBar.m`) does the same.
 * `ca_scene.c` paints `CALayerHost` content: the root layer of the hosted context, at the host layer's origin. A hosted context gets no screen window of its own.
 * `ca_scene.c` now reads the anchor point of a layer with an extension block (ext + 0xc0). Layers with `anchorPoint = 0` were drawn centred on their position before.
 * **Result:** the clock, the Control Center icon and Wi-Fi are hosted scenes, drawn at the Mac's places from the right edge.
-* **Open:** another process's status item (`sitest`) does not show yet.
-  * Its BoardServices connection reaches ControlCenter (`[S:n] Incoming root connection ... Client activate`).
-  * The activation message is never handled: both sides stay at "Pending event until connection established".
-  * The same path works inside one process (ControlCenter's own items). On the Mac, `xpcping` to `com.apple.controlcenter.statusitems` gets "Connection interrupted"; on pearOS it gets nothing.
-  * Next: why libxpc does not deliver the first message of a cross-process peer to a BoardServices listener on darwinator.
+* **Other processes' items.**
+  * A test application started as a launchd job (`org.pearos.sitest`) gets its item hosted. ControlCenter logs `status item of (null) (pid ...)`, and the window server places it left of the Control Center icon.
+  * runningboardd needed `executeLaunchRequest:error:` (FrontBoard's "FBProcess" request for an existing process) and `saveEndowment:withError:`. An unserved request ended the connection.
+  * The same program started from an ssh shell never connects. The BoardServices activation message from a process outside the session of ControlCenter is not handled. Applications started by launchd, the Dock or the Finder are in that session.
+  * **Open:** the hosted item's content does not show yet. The host layer has the right context (`LayerHost context 4`, the application's scene), but nothing is painted. Probably NSSceneHostingStatusItem keeps the host hidden until the scene fence completes (NSSceneFenceAction).
 * **Debug aids:**
   * `/tmp/cc_os_log` makes ControlCenter print its os_log messages: FrontBoard, BoardServices, RunningBoardServices, AppKit. It uses libsystem_trace's `os_log_set_hook`, because pearOS has no logd.
   * `/tmp/cc_si_log` prints the hosting trace.
