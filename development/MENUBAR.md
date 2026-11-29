@@ -19,7 +19,10 @@ Evidence, tools, the wire layout and the list of fixes are in `research/menubar-
   - the pear in the logo cell.
 - **Clicks work.** "Menubar" hands them to the application as window-0 events, and the cursor is in the event scoreboard. The menus open, and the highlight around the open title is drawn while `kSLMenuBarTrackingIsActive` is set.
 - **Our own AppKit (`AppKit/back-wsd`, GNUstep).** It hands its bar over the same way. The main menu window stays off the screen and is the image. The back end sends SetMenuBars (`ws_tx_menu_bars`) after each flush, and clicks on the bar reach that window, where GNUstep tracks its menus. Tested with Sudoku.
-- **The open layer (`AppKit/decompiled`).** It hands its bar over the same way (`OpenMenuBarHandOver`). It compiles, but it cannot be run on the lab VM for now, because its window creation fails there even with the old build.
+- **The open layer (`AppKit/decompiled`).** It hands its bar over the same way (`OpenMenuBarHandOver`).
+  - Since 2026-11-29 it runs on the lab VM: `mbapp-open` shows its window and its bar.
+  - Its window creation used to fail because the FreeBSD build had a float `CGFloat` and nine CoreGraphics functions without a prototype.
+  - Fixes: `open/build-appkit-bsd.sh`, `open/bsd-decls.h`.
 - **Removed:**
   - the level-20 bars and their hiding in WindowServer (`menu_hidden`, `is_menubar`);
   - `WSD_OWN_MENUBAR`;
