@@ -78,3 +78,39 @@ The real ControlCenter registers **two** status windows (dtrace of `SLSTransacti
   6. **Placement**: the window server learns the frame, level and order of the panel from SkyLight transactions that `CCModuleWindow` sends (move, shape, level, order; the same values AppKit has).  How the Mac's AppKit hands the frame of a window it orders in is still not decoded (no 30429 on the Mac either: `mach_msg2_trap` trace of an AppKit probe shows only `CopySpacesForWindows`, `CopyBestManagedDisplayForRect`, `ManagedDisplayCurrentSpaceAllowsWindow`, then the CA commit and its fence).
   7. **The material**: without a Metal device AppKit builds `NSGlassEffectView` as its non-SDF form: a `CAPortalLayer` and a layer with the `vibrantColorMatrix` filter (inputColorMatrix: R = G = B = 0.15 bias, alpha row 0, backdropAware), i.e. 15 % lighter than what is behind (premultiplied with an alpha of 0: it adds).  WindowServer now decodes `PortalLayer` (0x2a) and the inputs of `Filter` (0x12) (type table of `CA::Render::Decoder::decode_object` read from QuartzCore 26.7.2; atoms from `CAInternAtom`: vibrantColorMatrix 741, inputColorMatrix 364) and paints the filter that way.  The SDF Liquid Glass (glassBackground) needs Metal on pearOS (repository `Metal`): then AppKit sends the same tree as on the Mac and WindowServer applies the glassBackground values it receives.
   The image (iso 7c97fae) starts it this way; `CC_SLS_PANEL=1` keeps the SkyLight panel.
+
+## The menu-bar items, pixel by pixel (2026-11-29)
+**Measured in the real process.** `Solarium/tools/layer-dump` and a status-item dump (`sbdump.dylib`: each NSStatusBarWindow's item, `_priority`, autosave name, length, behavior) were injected into the real ControlCenter on the Mac VM. It has three NSStatusItems, right to left:
+
+| item (window title = autosave name) | priority (sort key) | behavior | window |
+|---|---|---|---|
+| Clock | 0x7ffffff5 | 240 | 1143,0 137x30 |
+| BentoBox-0 (the Control Center icon) | 0x7fffffe1 | 112 | 1101,0 42x30 |
+| WiFi | 1000 | 34 | 1063,0 38x30 |
+
+* **Layout:** each window's content view is at (8, 4), 22 high. The content is SwiftUI (a CGDrawingLayer, no filters).
+* **Owner:** CGWindowList shows the windows owned by "Control Center", the localized name from `InfoPlist.loctable`.
+* **Spotlight:** the magnifier is not there; it belongs to Spotlight.
+
+**Drawn content, fitted against the real screenshot** (`symfit` / `textfit` on the Mac VM: candidates drawn over a capture without the items, rms against the real one):
+* **Clock:** "EEE MMM d  HH:mm" (two spaces), monospaced-digit system font 13 pt regular, white alpha 0.9.
+  * The text sits where AppKit's `drawAtPoint (8, 8)` puts it.
+  * Width = text + 26.
+  * Fit: rms 0.34.
+* **BentoBox-0:** `switch.2`, 14 pt medium, medium scale (18 x 16), at (12, 7), alpha 0.9. Fit: rms 0.39, max 1.
+* **WiFi:** `wifi.exclamationmark` (the VM has no network), 14.5 pt semibold, bars at 0.25, at (9, 7). Best fit rms 6.5, max 73: the real glyph differs a little; **open**.
+* **Light mode:** colours not measured yet (black 0.85 is a stand-in).
+
+**Ours** (`apps/controlcenter-cocoa/CCStatusBar.m`):
+* The same three windows, titles, priorities, geometry and drawing. Measured on the Mac VM in place of Apple's: clock and icon equal, Wi-Fi as above.
+* The symbols come from AppKit's NSImage, loaded at run time.
+* On pearOS it needs the SF Symbols catalogs (`macdeps/framework-resources.sh` now brings `CoreGlyphs*.bundle`; iso's `wsbsd_macdeps` makes the `CoreServices` links the Mac has).
+* WindowServer now decodes `SystemStatusBarRegisterSortedWindow` (transaction op 58 of 26.7.2: wid, priority, name, flags, a number, width, a number; from the decompiled `PKGTransactionSystemStatusBarRegisterSortedWindow`). Without it the item's transaction stopped there and the windows were never ordered in.
+* On pearOS SystemUIServer (`apps/topbar`) hides its own strip while this ControlCenter runs.
+
+**Found on the way: macOS 26 hosts every app's status items in ControlCenter.**
+* A test program's NSStatusItems (`_statusItemWithLength:withPriority:`) did not appear while ControlCenter was stopped.
+* With it running, they appeared as windows owned by "Control Center".
+* A full replacement must therefore serve the other apps' items too: the `com.apple.controlcenter.statusitems` service, the "replicants" of AppKit's NSStatusItem. Not done yet.
+
+**Not replaceable:** the left part of the menu bar (the Apple menu and the app's menus) is the `Menubar` window of Apple's WindowServer.
