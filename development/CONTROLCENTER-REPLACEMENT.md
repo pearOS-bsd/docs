@@ -175,3 +175,20 @@ Ours (`CCStatusBar.m`) does the same.
   * `/tmp/cc_si_log` prints the hosting trace.
   * `WSD_TRACE` prints the status bar registrations and moves.
   * `CA_HOST_DEBUG` prints the hosted root layers.
+
+## Clicks on the status items (2026-11-29)
+
+* **Symptom.** On the ISO a click on the Control Center icon did nothing. ControlCenter's `NSStatusBarWindow`s kept the frame AppKit gave them at creation (x 0, y -30), so `controlItemFrame` never contained the click.
+* **How the Mac does it** (decompiled AppKit and SkyLight, macOS 26.7.2):
+  * The window server places the status item windows itself. It then sends the owner an AppKit-defined event with subtype 4 (`NSEventSubtypeWindowMoved`).
+  * `-[NSWindow _internalHandleAppKitDefinedEvent:]` passes it to `-_windowMoved:`. That asks `NSCGSWindow -frame`, which calls `CGSGetWindowBounds`.
+  * For a window of the calling process, `GetWindowBounds` reads the origin from the window's state memory (`window_update_origin`): a seed at 0x8, and the origin as floats at 0xc and 0x10.
+  * `-_windowMoved:` drops the move while `+[NSCGSDisplayConfiguration displaysWillChange]` is YES. That value is `!SLSIsDisplayChangedSeedValid` (MIG 30473).
+* **What pearOS does now:**
+  * `wsd.c` keeps one state memory per Mac window. When the server moves a window, it writes the origin and bumps the seed (`wsd_window_state_moved`). It then posts the event (`wsd_tell_window_moved`, record from `ws_evrec_make_appkit`). The status bar layout calls it.
+  * `sls_display.c` answers 30473 with valid. The recorded reply said 0, so every move was dropped.
+* **Debug aid:** `CC_TRACE` logs the AppKit-defined events, `CGSGetWindowBounds`, the screens and `displaysWillChange` to `~/cc-ev.txt`.
+* **Open:**
+  * Spotlight's `makeKeyAndOrderFront:` blocks its main thread (lab VM, `SPOTLIGHT_TOGGLE_TEST`). The last os_log line is `_LSCopyApplicationInformationItem(... "ApplicationType")`.
+  * The window server orders in a window whose frame it does not know as soon as it has content (`sls_carender.c`, `ca_pend_order`). That shows Spotlight's window at start.
+  * Spotlight's own `NSStatusItem` (`SPOTLIGHT_ITEM=1`) blocks at start: hosting another process's item is not stable yet.
