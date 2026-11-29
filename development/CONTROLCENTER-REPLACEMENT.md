@@ -147,3 +147,31 @@ Ours (`CCStatusBar.m`) does the same.
 - **Analog face:** fitted with CoreGraphics (`anafit.m`), rms 5.7. The remaining difference is the shape of the hands.
 - **On pearOS:** the variants behave the same and follow the settings at once, tested with `defaults` and `postnote` on the lab VM. ICU's data is missing there, so the fields are filled one by one.
 - **Windows:** when the clock's width changes, the item windows are reshaped with `SLSSetWindowShape`, as `NSStatusBarWindow` reshapes, instead of being made again.
+
+## Hosting the status items of other applications (2026-11-29)
+
+**How macOS 26 does it (Mac VM, decompiled AppKit / FrontBoard / BoardServices, `log stream` of the real flow):**
+* An application's `NSStatusItem` is an `NSSceneStatusItem`. AppKit asks for a FrontBoard scene from the workspace service of the BoardServices domain `com.apple.controlcenter` (Mach name `com.apple.controlcenter.statusitems`).
+* The host is AppKit's `NSStatusItemHostListener` inside ControlCenter. Its delegate gets `statusItemListener:addedStatusItemHost:`. The host activates and calls `createStatusItem`, which gives an `NSSceneHostingStatusItem`. The scene's content is a `CALayerHost` in a status bar window of ControlCenter.
+* ControlCenter's own items are NSStatusItems too, made with `_statusItemWithLength:withPriority:`. AppKit lays them out together with the hosted ones.
+* The window server places every status item window. `SystemStatusBarRegisterSortedWindow` (op 58) registers the window. The windows sit side by side from the right edge, highest priority rightmost.
+* FrontBoard in ControlCenter treats each client as a RunningBoard process. Its calls are the launch request, `lookupHandleForPredicate:error:` (pid predicate), death monitoring and workspace assertions.
+
+**On pearOS:**
+* ControlCenter runs as the launchd job `com.apple.controlcenter` with its MachServices (`apps/controlcenter-cocoa/launchd`). The image installs it in `/usr/libexec/pearos/jobs`.
+* `CCAppStatusItems.m` is the host. `Info.plist` has `BSServiceDomains`, as Apple's.
+* runningboardd (`d/darwin/runningboardd`) answers the handshake: `RBSOSServiceProcessIdentity` for launchd jobs (FrontBoard then allows scene reconnection), `RBSOpaqueProcessIdentity` otherwise. It also answers `lookupHandleForPredicate:error:`. Wire format: `research/docs/RUNNINGBOARD-WIRE.md`.
+* The window server lays out the status bar (`SkyLight/server/sls_statusbar.c`), orders the items in, and decodes ops 59 to 62.
+* `ca_scene.c` paints `CALayerHost` content: the root layer of the hosted context, at the host layer's origin. A hosted context gets no screen window of its own.
+* `ca_scene.c` now reads the anchor point of a layer with an extension block (ext + 0xc0). Layers with `anchorPoint = 0` were drawn centred on their position before.
+* **Result:** the clock, the Control Center icon and Wi-Fi are hosted scenes, drawn at the Mac's places from the right edge.
+* **Open:** another process's status item (`sitest`) does not show yet.
+  * Its BoardServices connection reaches ControlCenter (`[S:n] Incoming root connection ... Client activate`).
+  * The activation message is never handled: both sides stay at "Pending event until connection established".
+  * The same path works inside one process (ControlCenter's own items). On the Mac, `xpcping` to `com.apple.controlcenter.statusitems` gets "Connection interrupted"; on pearOS it gets nothing.
+  * Next: why libxpc does not deliver the first message of a cross-process peer to a BoardServices listener on darwinator.
+* **Debug aids:**
+  * `/tmp/cc_os_log` makes ControlCenter print its os_log messages: FrontBoard, BoardServices, RunningBoardServices, AppKit. It uses libsystem_trace's `os_log_set_hook`, because pearOS has no logd.
+  * `/tmp/cc_si_log` prints the hosting trace.
+  * `WSD_TRACE` prints the status bar registrations and moves.
+  * `CA_HOST_DEBUG` prints the hosted root layers.
