@@ -114,3 +114,36 @@ The real ControlCenter registers **two** status windows (dtrace of `SLSTransacti
 * A full replacement must therefore serve the other apps' items too: the `com.apple.controlcenter.statusitems` service, the "replicants" of AppKit's NSStatusItem. Not done yet.
 
 **Not replaceable:** the left part of the menu bar (the Apple menu and the app's menus) is the `Menubar` window of Apple's WindowServer.
+
+## The clock follows the clock settings (2026-11-29)
+
+The real ControlCenter reads the domain `com.apple.menuextra.clock` and redraws at once when a key changes:
+
+| key | values |
+|---|---|
+| `ShowSeconds` | on / off |
+| `ShowAMPM` | on / off |
+| `ShowDayOfWeek` | on / off |
+| `ShowDate` | 0 when space allows, 1 always, 2 never |
+| `IsAnalog` | on / off |
+| `FlashDateSeparators` | on / off |
+
+The 12- and 24-hour choice comes from the global keys `AppleICUForce12HourTime` and `AppleICUForce24HourTime`. ControlCenter applies them when `AppleTimePreferencesChangedNotification` arrives.
+
+It formats the date and the time separately, then joins them with two spaces (one space for the day alone). Formats read on the Mac VM with `research/cc-trace/fmtlog.m` injected into the real process:
+
+| setting | format | width (px) |
+|---|---|---|
+| default | `EEE MMM d` + `HH:mm` | 140 |
+| seconds | `HH:mm:ss` | 160 |
+| no day of the week | `MMM d` | 114 |
+| date never | `ccc` + time | 90 |
+| 12-hour | `h:mm a` | 162 at 12:53 |
+| 12-hour without AM/PM | `h:mm` | — |
+| analog | a clock face | 44 |
+
+Ours (`CCStatusBar.m`) does the same.
+- **Text variants:** compared with the real one in the same minute (`clockab.sh`), every text variant matches pixel for pixel (max 1 of 255).
+- **Analog face:** fitted with CoreGraphics (`anafit.m`), rms 5.7. The remaining difference is the shape of the hands.
+- **On pearOS:** the variants behave the same and follow the settings at once, tested with `defaults` and `postnote` on the lab VM. ICU's data is missing there, so the fields are filled one by one.
+- **Windows:** when the clock's width changes, the item windows are reshaped with `SLSSetWindowShape`, as `NSStatusBarWindow` reshapes, instead of being made again.
