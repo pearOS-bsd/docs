@@ -18,6 +18,7 @@ Evidence, tools, the wire layout and the list of fixes are in `research/menubar-
   - ink equal to the Mac screen;
   - the pear in the logo cell.
 - **Clicks work.** "Menubar" hands them to the application as window-0 events, and the cursor is in the event scoreboard. The menus open, and the highlight around the open title is drawn while `kSLMenuBarTrackingIsActive` is set.
+- **Our own AppKit (`AppKit/back-wsd`, GNUstep).** It hands its bar over the same way. The main menu window stays off the screen and is the image. The back end sends SetMenuBars (`ws_tx_menu_bars`) after each flush, and clicks on the bar reach that window, where GNUstep tracks its menus. Tested with Sudoku. `WSD_OWN_MENUBAR=1` brings back the old level-20 bar.
 - **Fixes this needed in lower layers:**
   - darwinator: 64 port descriptors per message;
   - carender-stub: the last port of a commit was skipped;
@@ -27,5 +28,4 @@ Evidence, tools, the wire layout and the list of fixes are in `research/menubar-
   - The inactive images are not used yet.
   - The light/dark threshold is not measured.
   - The highlight is a flat approximation of the Mac's glass capsule.
-  - Our own AppKit (`AppKit/back-wsd`) still draws a level-20 bar. It must hand its bar over the same way.
   - A darwinator workloop bug crashes AppKit's window order-in animation.
