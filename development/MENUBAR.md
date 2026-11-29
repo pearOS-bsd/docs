@@ -30,7 +30,9 @@ Evidence, tools, the wire layout and the list of fixes are in `research/menubar-
   - carender-stub: the last port of a commit was skipped;
   - wsbridge: answers the transaction completion ports;
   - WindowServer: CA payload; bounds origin in the painter; a window state memory for Mac clients; the space mask 0x20000.
-- **Open:**
-  - The inactive images are not used yet.
-  - The light/dark threshold is not measured.
-  - The highlight is a flat approximation of the Mac's glass capsule.
+- **Done 2026-11-29:**
+  - the ink threshold and the shade of the bar, measured on the Mac;
+  - the inactive images (`SLSResignActiveAppearanceWhileActive`, MIG 30549);
+  - the highlight capsule as measured.
+  Details: `research/menubar-wire/README.md`.
+- **Open:** the light appearance and non-uniform pictures are not measured.
