@@ -24,6 +24,7 @@ Evidence, tools, the wire layout and the list of fixes are in `research/menubar-
   - the level-20 bars and their hiding in WindowServer (`menu_hidden`, `is_menubar`);
   - `WSD_OWN_MENUBAR`;
   - the TopBar's MenuMirror, together with its JSON protocol on `/tmp/wsmenu.sock`.
+- **The order-in animation** no longer crashes AppKit (darwinator 72a0042: the workqueue keeps a parked thread; 3 of 3 runs of the test program with animations on, 2026-11-29).
 - **Fixes this needed in lower layers:**
   - darwinator: 64 port descriptors per message;
   - carender-stub: the last port of a commit was skipped;
@@ -33,4 +34,3 @@ Evidence, tools, the wire layout and the list of fixes are in `research/menubar-
   - The inactive images are not used yet.
   - The light/dark threshold is not measured.
   - The highlight is a flat approximation of the Mac's glass capsule.
-  - A darwinator workloop bug crashes AppKit's window order-in animation.
