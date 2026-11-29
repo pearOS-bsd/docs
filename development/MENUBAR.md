@@ -18,7 +18,12 @@ Evidence, tools, the wire layout and the list of fixes are in `research/menubar-
   - ink equal to the Mac screen;
   - the pear in the logo cell.
 - **Clicks work.** "Menubar" hands them to the application as window-0 events, and the cursor is in the event scoreboard. The menus open, and the highlight around the open title is drawn while `kSLMenuBarTrackingIsActive` is set.
-- **Our own AppKit (`AppKit/back-wsd`, GNUstep).** It hands its bar over the same way. The main menu window stays off the screen and is the image. The back end sends SetMenuBars (`ws_tx_menu_bars`) after each flush, and clicks on the bar reach that window, where GNUstep tracks its menus. Tested with Sudoku. `WSD_OWN_MENUBAR=1` brings back the old level-20 bar.
+- **Our own AppKit (`AppKit/back-wsd`, GNUstep).** It hands its bar over the same way. The main menu window stays off the screen and is the image. The back end sends SetMenuBars (`ws_tx_menu_bars`) after each flush, and clicks on the bar reach that window, where GNUstep tracks its menus. Tested with Sudoku.
+- **The open layer (`AppKit/decompiled`).** It hands its bar over the same way (`OpenMenuBarHandOver`). It compiles, but it cannot be run on the lab VM for now, because its window creation fails there even with the old build.
+- **Removed:**
+  - the level-20 bars and their hiding in WindowServer (`menu_hidden`, `is_menubar`);
+  - `WSD_OWN_MENUBAR`;
+  - the TopBar's MenuMirror, together with its JSON protocol on `/tmp/wsmenu.sock`.
 - **Fixes this needed in lower layers:**
   - darwinator: 64 port descriptors per message;
   - carender-stub: the last port of a commit was skipped;
