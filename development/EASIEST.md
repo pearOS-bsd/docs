@@ -16,6 +16,10 @@ Order of effort, easiest first.  These are estimates from what exists in the rep
 | Preview (red) | an AppKit program over Apple's `NSImageView` / PDFKit, like `apps/spotlight-cocoa` | a window that opens one image | titled windows on pearOS must be solid |
 | fseventsd (red) | darwinator already answers `/dev/fsevents`; FreeBSD has kqueue vnode events | feed the clone descriptor from a watcher | recursive watching with kqueue costs one descriptor per file |
 | powerd (red) | FreeBSD ACPI gives battery, lid, sleep; a stand-in takes the service today | answer the `IOPS` calls from `sysctl hw.acpi` | the `IOPS` repository is still empty |
+
+## Last (owner, 2026-12-01: only after the system is stable)
+| item (graph) | why it is easy | first step | what blocks "done" |
+|---|---|---|---|
 | Software Update (red) | the system updates with `pkg` and a new image | decide what an update is on pearOS | a decision of the owner, then the Mac's `softwareupdate` command line |
 | Installer (red) | `iso` makes the image; installing is copying it to a disk with a boot loader | a text-mode installer that partitions and copies | choosing the disk safely; a Mac-like window later |
 
