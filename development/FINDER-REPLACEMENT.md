@@ -23,3 +23,10 @@ So "widgets in the Finder" means three parts that the Mac has and we do not yet:
 2. `chronod`, the daemon of WidgetKit: timelines, snapshots, the XPC services widget extensions talk to;
 3. extension hosting: widgets are app extensions (`.appex`, ExtensionKit / PlugInKit, `pkd`) that the host starts and renders (RemoteViews in a CA context).
 Compatibility both ways means the same extension bundles, the same timeline protocol and the same preference / placement files: a Mac's widget extension must run on pearOS, and a widget made here must run on a Mac.  Order: (a) the host with a placeholder widget window at the right level and size (Calendar-like, clock) to fix geometry; (b) `chronod`'s wire protocol, traced on the Mac VM like the Dock's; (c) `pkd` and extension launching.  Not started.
+
+## State (2026-12-02)
+Done in `apps/finder-cocoa` (compiles with the real SDK on the Mac VM and builds as a Mach-O on FreeBSD; runs on pearOS on the real AppKit): the desktop (grid, selection, rename, drag, sort, volumes, `.DS_Store` places, accessibility tree equal to the real one's numbers),
+the whole menu bar, Finder windows with the four views, sidebar, status and path bars, search, icon size, Get Info, Quick Look window, Settings, Open With, copy / paste / duplicate / alias / compress / trash.
+`apps/notificationcenter-cocoa`: the widget host (placement and instances of `com.apple.notificationcenterui` read; Calendar month drawn; placeholders for extensions).
+Found on the way: the render server accumulates `geometryFlipped` down the layer tree (a scroll view's document layer inherits the flip: WindowServer `ca_scene.c`), the Dock now draws the wallpaper (the Finder no longer does).
+Not done: real WidgetKit extension hosting (chronod, PlugInKit), Tags, Spotlight search (mds), AirDrop / Network / iCloud sidebar items, Burn folders, Share, tabs, full-screen, the real QLPreviewPanel, per-folder icon sizes in `icvp`.
