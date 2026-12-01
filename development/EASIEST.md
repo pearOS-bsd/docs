@@ -9,11 +9,15 @@ Order of effort, easiest first.  These are estimates from what exists in the rep
 | dyld | Apple's dyld-1378 built here, in the image with a check and the Mac's as fallback (`dyld/docs/BUILD-FROM-SOURCE.md`) |
 | menu bar | one bar instead of two (`apps/controlcenter-cocoa`) |
 
+## Started on 2026-12-01 (daytime), not finished
+| item | state | next |
+|---|---|---|
+| diskarbitrationd | Apple's daemon builds and answers a Mac client (`d/darwin/diskarbitrationd`); **off in the image**: with it, the Dock does not appear at some boots.  It was NOT easy | why `lsd`'s first request gets no reply; then real disks (GEOM behind `IOMedia`), mount, eject |
+| Preview | images open in the image (`/Applications/Preview.app`, `apps/preview-cocoa`) | PDF pages stay white; opening from the Finder |
+
 ## Easy (an existing source or API to stand on)
 | item (graph) | why it is easy | first step | what blocks "done" |
 |---|---|---|---|
-| diskarbitrationd (red) | Apple's source is already in `IOKit/upstream/DiskArbitration` (APSL); a stand-in answers today | build it for Mach-O and see which IOKit calls it needs | its IOKit media objects must come from FreeBSD's GEOM |
-| Preview (red) | an AppKit program over Apple's `NSImageView` / PDFKit, like `apps/spotlight-cocoa` | a window that opens one image | titled windows on pearOS must be solid |
 | fseventsd (red) | darwinator already answers `/dev/fsevents`; FreeBSD has kqueue vnode events | feed the clone descriptor from a watcher | recursive watching with kqueue costs one descriptor per file |
 | powerd (red) | FreeBSD ACPI gives battery, lid, sleep; a stand-in takes the service today | answer the `IOPS` calls from `sysctl hw.acpi` | the `IOPS` repository is still empty |
 
