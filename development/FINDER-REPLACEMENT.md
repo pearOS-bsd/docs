@@ -15,3 +15,11 @@ On pearOS a Mach-O program runs on the real AppKit of the Mac (shared cache): `a
 * No Apple file in the repository; the code is ours (BSD-2-Clause); structure learned from tracing and from the decompiled Finder in `Finder_Generated.mm`, not copied.
 * One source for pearOS and macOS (`apps/finder-cocoa`, built on FreeBSD with the open header tree like `preview-cocoa/build-bsd.sh`, and with `clang` on the Mac VM).
 * The GNUstep Finder stays until the new one passes the same checks, then it is removed (owner's decision pattern of 2026-11-27 for the Dock).
+
+## Widgets (owner, 2026-12-01: "it must contain widgets like the Mac, compatible with each other")
+Measured on the Mac VM (`CGWindowListCopyWindowInfo`): the desktop widgets are **not windows of the Finder**.  They belong to **Notification Center** (pid of `NotificationCenter`), one window per widget at level **-2147483601** (two above the desktop icons' -2147483603), sizes 180 x 180 (small) and 360 x 180 (medium), at x 8 / 188 and y 38 / 218 (the same 8 and 38 margin as the icon grid), window names "Month", "com.apple.weather::com.apple.weather.widget:com.apple.weather", "Featured".  The same process also has the full-screen "Notification Center" window (level 21) for the banners.
+So "widgets in the Finder" means three parts that the Mac has and we do not yet:
+1. a desktop widget host (Notification Center): the windows above, the edit mode, the placement rules, the preferences (`com.apple.chronod`, `com.apple.notificationcenterui`);
+2. `chronod`, the daemon of WidgetKit: timelines, snapshots, the XPC services widget extensions talk to;
+3. extension hosting: widgets are app extensions (`.appex`, ExtensionKit / PlugInKit, `pkd`) that the host starts and renders (RemoteViews in a CA context).
+Compatibility both ways means the same extension bundles, the same timeline protocol and the same preference / placement files: a Mac's widget extension must run on pearOS, and a widget made here must run on a Mac.  Order: (a) the host with a placeholder widget window at the right level and size (Calendar-like, clock) to fix geometry; (b) `chronod`'s wire protocol, traced on the Mac VM like the Dock's; (c) `pkd` and extension launching.  Not started.
