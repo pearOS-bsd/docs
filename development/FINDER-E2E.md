@@ -226,3 +226,32 @@ Failing checks and what they are:
 | Dock Finder tile | blank: Info.plist of the Cocoa Finder had no CFBundleIconFile/Name (fixed in apps c6308c8, not yet verified in an image) |
 | Get Info (s10) | the window opens; its text is not recognised by OCR (Kind/Size) |
 | clock, new file appears by itself (s01) | harness threshold / file watcher |
+
+
+## Run 3 (2026-12-02 / 03, ISO `dj.iso` = ISO 10, Finder built from `apps` main of that evening, `apps/finder-cocoa/test/e2e/out/20261203-*`)
+
+The harness was adapted to the new window chrome (`FCBrowser.m` of the chrome work) and to the window server's click counting; most of the "failures" of run 2 were the harness's:
+
+| what | cause | where |
+|---|---|---|
+| s01 clock | the clock is dark text on the light bar: the check counted white pixels; it now reads the time with OCR (and polls: see below) | `test/e2e/scenarios.sh` s01 |
+| s01 new file appears by itself | the OCR region covered one desktop column only (the new file sits in the second column when the first is full); the Finder also polls the folder's mtime once a second next to the vnode source | `scenarios.sh`, `FCDesktop.m` `viewDidMoveToWindow` |
+| s02 Cmd-A | the guest copies "GPU report.txt", "Hardware report.txt", ... onto every Desktop every 5 s for ten minutes after a boot (`/etc/rc.d/macdesktop`), a sixth item took the slot the check expected empty; `run-all.sh` waits until the VM is 12 minutes old | `lib.sh` `wait_boot_reports` |
+| s03 double click | the harness' second press came 0.57 s after the first, the window server (`WindowServer d01792a`) counts clicks within 0.5 s: a double click is now 0.22 s presses 0.05 s apart (`/tmp/finder-debug` shows `clickCount 2`); window title, `inside.txt` pass | `vncctl.py` |
+| s06, s07, s08, s09 | stale offsets: the toolbar has the view popup (`as Icons / as List / as Columns / as Gallery`, its menu opens with the current item over the popup), the search is a magnifier that opens the field, the sidebar has Recents and Shared, the title is right of the sidebar, the column view scrolls to its last column; the bars are off by default and kept in the preferences, so `set_status` / `set_pathbar` look before they press | `lib.sh` `W_*`, `scenarios.sh` |
+| s13 Cmd-W, s11, s15, s10 after s12 | a drag session that never ends keeps the Finder in CoreDrag's loop (the badge stays at the press point, no key or click reaches a window): the drag scenario now runs last | `run-all.sh` |
+
+Finder bugs fixed in this round (all in `apps/finder-cocoa`):
+
+* `FCBrowserViews.m` (icon view): the rename field of a new folder in a window was ended at once (the first responder change posts `controlTextDidEndEditing:` of the field itself, as on the desktop): `startingEdit` guard; e2e s04 now covers it.
+* icon callbacks (`FCListView.m` `loadIcon:`, `FCBrowserViews.m`, `FCGalleryView.m`, `FCDesktop.m`): view and entry are weak and checked, a view that left its window is left alone, and the list view sets the cell's image instead of a `reloadData` per icon (it re-entered the data source while the table was built; the crash in the block of `loadIcon:` of s14 did not show again: s14 4/4 on ISO 10).
+* `FCBrowser.m`: on pearOS a view that was hidden at its first commit stays blank when it is unhidden later (the status bar and the slider never appeared with Cmd-/, the preview pane stayed when the selection went away): the status bar, slider, path bar and pane are added and removed instead of hidden and shown.
+* `main.m`: `NSAlert runModal` returns 0 at once on pearOS (no alert, `/tmp/Finder.log` says `alert answered 0`): Empty Trash and Delete Immediately ask in a window of their own (`FCFileOps.m` `FCConfirmPanel`) when the alert gives no answer.
+* `main.m` `openPath:`: `NSWorkspace openURL:` returns NO for a document under `/Users` (Launch Services -43, see STATE.md "apps open from Launch Services"): the default application is launched with `NSWorkspaceOpenConfiguration.arguments`.  (The `open` script of the image cannot be used: its python does not run.)
+
+Not Finder, found by the run:
+
+* **Drag and drop (s12)**: the drag starts (no crash, `drag: session begins`), the drag image with the badge is drawn at the press point and stays there; the pointer movement and the release never reach CoreDrag's loop, so the drag never ends and swallows every later key and click (the Dock tile still gets through).  Needs the window server / SkyLight side of `SampleMouseAndKeyboard` (`CGSCurrentInputPointerPosition`, `CGEventSourceButtonState`, `sls_scoreboard_set_input`): the cursor and button bytes are written once per loop pass in `wsd.c:1785`, check that they follow every motion and release while a drag runs.
+* **Menu bar clock (s01)**: ControlCenter's clock status item is drawn at the bottom left of the screen ("Wed Dec 2 ..." at 5,790) on some boots instead of the top right; on other boots it is right.
+* **Dock tile click (s13)**: with no window open the Finder does not open one when its Dock tile is clicked; the Dock (`dock-cocoa`) never posts `com.wsbsd.dock.reopen`, the Finder relies on the reopen Apple Event of Launch Services (`applicationShouldHandleReopen:hasVisibleWindows:`), which does not arrive.
+* **Menus of the menu bar (s15, s16)** are the menus work.
