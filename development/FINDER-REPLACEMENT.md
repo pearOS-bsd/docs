@@ -30,3 +30,6 @@ the whole menu bar, Finder windows with the four views, sidebar, status and path
 `apps/notificationcenter-cocoa`: the widget host (placement and instances of `com.apple.notificationcenterui` read; Calendar month drawn; placeholders for extensions).
 Found on the way: the render server accumulates `geometryFlipped` down the layer tree (a scroll view's document layer inherits the flip: WindowServer `ca_scene.c`), the Dock now draws the wallpaper (the Finder no longer does).
 Not done: real WidgetKit extension hosting (chronod, PlugInKit), Tags, Spotlight search (mds), AirDrop / Network / iCloud sidebar items, Burn folders, Share, tabs, full-screen, the real QLPreviewPanel, per-folder icon sizes in `icvp`.
+
+## On the Mac VM as THE Finder (2026-12-02)
+The Cocoa Finder was built on the Mac VM with the real SDK and ran there as the Finder (launchd job `com.apple.Finder` replaced by ours, bundle id `com.apple.finder`, nothing under /System touched): 15 of 15 end-to-end scenarios pass, three Finder bugs that only show on a real window server were fixed (empty desktop got no click, rename ended at once, Cmd-A in the search field), the real Finder was photographed for pixel references.  Report, differences and restore steps: `FINDER-MAC-TEST.md`, tools: `apps/finder-cocoa/test/ref/`.
