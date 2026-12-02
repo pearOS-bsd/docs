@@ -106,6 +106,8 @@ Integration for the ISO: `macdeps/fonts.sh DEST IMAGE` must be run so the cache 
 
 ## 6. Menus of the menu bar have no content (2026-12-02)
 
+*(The limits of 16 and 96 named here are gone: see section 9, nothing in the render scene has a fixed size and a released context is freed.)*
+
 **Root cause: the render scene of the Finder has room for 16 contexts, and AppKit keeps one for every menu it ever opened.**
 
 Evidence (GPU VM on `de.iso`, `WSD_WINLOG=1` and `WSD_CA_DEBUG=1` switched on through `/var/run/wsbsd/wsd.env`, no restart):
@@ -250,3 +252,53 @@ window 0`) makes AppKit reuse the File window (window 118 moves to 144,31 and ta
 title to the Edit title (vncctl jumps the pointer).  Whether a real Mac closes the menu too (click on the title of a menu that the press itself switched to) was not observed (Mac VM not
 started); a person moving the pointer over the titles switches menus by hover on a Mac, so the test should press Escape between two menus, as s15 does.  Not a window server fault as far as the
 event stream shows (the press and the release both reach AppKit, window 0, in order, 0.45 s apart).
+
+## 9. The render contexts of released windows were never freed (2026-12-02, WindowServer 0fec8df..040dad0, SkyLight b1270f6..aa2530d, d e88b8ee)
+
+**Problem.** Section 6 raised the tables from 16 to 96 contexts per client, which only moved the failure: nothing ever freed a context, so after about 90 distinct menus, pop-ups and panels
+the next window of a long-running Finder was an empty frame again.  Root cause, by file: `WindowServer/src/ca_scene.c` (`MAXROOTS`, `MAXL` 4096 layers, `MAXSCENES` 16, `Q[32]` image queues;
+nothing in it removed a root, a layer or an image of a context that was gone; a deleted layer kept its shape, gradient and glass tables), `SkyLight/server/sls_carender.c` (`CA_WINS` 16 scenes,
+`CA_CTXS` 96 slots, `was_bound[256]`: render window, level and order slots that were never given back), `SkyLight/server/sls_window.c` (`layer_ctx[256]`, `shapes[256]`, `cprof[256]` ...: window state
+that was freed only when the whole connection closed) and `WindowServer/src/glass_gpu.c` (`seen[64]`: no luma reports after 64 distinct backdrops).
+
+**What ends a context on the Mac (evidence, QuartzCore of macOS 26.7.2, `~/.pear/extracted/QuartzCore`, llvm-objdump with symbols):**
+
+* `-[CAContext invalidate]` is a jump to `CA::Context::invalidate()`: in a transaction it calls `CA::Layer::set_visible(0)` on the context's layer, releases it and sets the invalidated flag (`+0x13a |= 0x20`).  It sends nothing to the render server.
+* `CA::Context::destroy()` (called by `CA::Context::unref` when the last reference goes) removes the context from `all_contexts()` and, when the context is connected (`+4 != 0`) and has its server
+  port (`+0xd8`, the out parameter of `_CASRegisterClient` in `connect_remote`), calls **`_CASDeleteClient(port)`**: a one-way simple message, header only (size 0x18, bits 0x13, **id 0x9d0b = 40203**,
+  the id of `CASRegisterClient` 0x9d0a plus one), to the port that `CASRegisterClient` gave this context.  Then it destroys the `ClientIPC`, deallocates the port and calls `CA::Render::Context::destroy`.
+* So the render server learns about a context from message 0x9d0b on the context's own port (the stub made that port in its answer to 0x9d0a), and about a dead client from the death of its ports.
+  A window that is released (`SLSReleaseWindow`) does NOT end its context: AppKit may bind the same context to another window; the Mac's WindowServer only stops showing it.
+
+**What the window server does now (each point is the Mac's behaviour above):**
+
+1. `carender-stub` (`d/darwin/carender-stub`) remembers the port and id of every `CASRegisterClient` and, on 0x9d0b, sends record **4** (`u32 pid of the sender, u32 context id`) to WindowServer and gives the port up.
+2. `ca_scene_context_release` (`ca_scene.c`) frees the context's root, layers (with shape, gradient and glass tables), images (not an image that a layer of another context shows), image queues;
+   the root slot is free for the next context; the tables shrink.  Nothing has a fixed size any more: scenes, roots, layers (chunks of 256 that never move) and images grow.
+3. `ca_context_gone` (`sls_carender.c`) releases the render window of that slot; the per-scene, per-slot state (render window, bound window, size, glass slots) is in tables that grow.
+4. `ws_release_window` calls `sls_render_window_released`: the render windows that show a released client window go with it (they were owned by nobody and stayed on the screen), and
+   `sls_window_state_released` frees the window's properties, shape, colour profile, transform, constraints, filter and context binding at once.
+5. `layer_ctx` (window to context) grows; the luma table of `glass_gpu.c` drops the backdrop seen longest ago when full.
+
+**Killed clients (the "ghost windows" after `kill -9` in the e2e tests).**  Two things kept them: the render scene of a client was dropped only when `kill(pid, 0)` said ESRCH, and `wsbridge`
+closes the client's SkyLight socket (which makes WindowServer release the client's windows) on the same test.  A process killed with SIGKILL that nobody has waited for is a **zombie** and still passes
+`kill(pid, 0)`: its windows and render windows stayed for as long as its parent did not wait (the e2e shells never do).  Now `wsd_pid_gone` (`sysctl kern.proc.pid`, `ki_stat == SZOMB`) is used by
+`wsd_ca_reap` (render scenes, once a second), by `reap_dead_conns` in `wsd.c` (the connections of Mach clients whose process is gone or a zombie are closed through `drop_conn`, the same path as a closed
+socket: buffers, surfaces, windows, cursors, render scene) and when a connection closes (`wsd_ca_client_closed`).  wsbridge itself is unchanged (it still sees only ESRCH).
+
+**Tests** (all in `WindowServer`, `make check`, CI runs it on FreeBSD; run on the build VM, `make check` rc 0):
+
+* `test/test_ctxfree.c`: a context goes with its layers, shapes, images, root, and the others stay; slot reuse; an image shown by another context stays; **500 windows opened and closed one after the other
+  (20 open at a time) leave the scene as small as it was** (slots, layers, images, process size do not grow); 500 open together; everything closed gives the chunks back.
+* `test/test_cadelete.c` (`run_cadelete.sh`): a running `WindowServer -t` fed with carender-stub's records: a context makes a window and record 4 removes it; deletes of nothing are harmless; 500 contexts,
+  20 open: 20 windows, the server's resident size does not grow; 200 open together; 30 windows of a client killed with SIGKILL **and left as a zombie** go within 4 seconds.
+  The same test against the WindowServer of the ISO (before the change) fails: the windows never go.
+* `test_roots`, `test_scroll`, `test_boxpx` updated for the dynamic tables.
+
+**Not verified (no Mac VM, no GPU VM, no headless stack was started):**
+
+* that the real Cocoa Finder sends 0x9d0b when AppKit releases a menu window (the stub prints `carender-stub: client N deleted by pid P` when it does) and how often AppKit really releases them: if it
+  keeps the contexts of closed menus for ever (section 6 said so), they are live on the Mac too and only the removal of the limits helps (a context costs its layers and one render window).
+* the new `carender-stub` was built (`d/darwin/carender-stub/build.sh`, llvm21, ld64.lld, on the build VM) but not run under darwinator.
+* `sls_render_window_released` with a client window bound to a context (needs the SkyLight Mach path): only the code was exercised by the unit test of the unbound case.
+* the stub keeps the ports of a client that was killed (no 0x9d0b comes) until its 1024-entry table recycles them; `wsbridge` still has `clients[64]` and `pmap[256]`.
