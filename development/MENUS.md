@@ -67,3 +67,39 @@ and the other fonts that programs name, from the owner's Mac, into the cache dis
   a pop-up of a program that is not the active application is at the place asked for, level 101; a click on an item runs the action and
   closes the menu; a right click opens the context menu under the pointer; Escape closes it.
 
+## 5. State after the fixes (2026-12-02, GPU VM on the new ISO, WindowServer with op 65 decoded, `Keyboard.ttf` copied in)
+
+Works (checked by log, `wswins` and screenshots):
+
+* **Desktop context menu of the Cocoa Finder** (right click on the desktop): the menu is drawn at the pointer with titles, disabled
+  items greyed, separators, sub-menu arrows (New Folder, Get Info, Change Desktop Background..., Use Stacks, Sort By >, Clean Up, Clean Up By >,
+  Show View Options).  Before the fix the menu was never placed (level 0, centred, invisible).
+* **Pop-up of a program that is not the active application** (`MT_ACCESSORY=1`, `popUpMenuPositioningItem`): the window is at the
+  asked place (500,395 for a request at 500,400), level 101, and a click on an item runs its action and closes the menu
+  (`menuWillOpen`, `menuDidClose`, `action: Rename`, `popUp returned 1`).  The widget workaround `NCPopup.m` is no longer needed for the placement.
+* The click path: `event 2` (button down) and `event 3` (up) reach the menu window's owner as CGEvent datagrams, window 136 -> owner 8.
+
+Test artefact found: with the program as a regular application, a click that comes with no pointer motion before it
+(`wsclick` at the place the pointer already is) closes the menu with no action (`popUp returned 0`): AppKit highlights an item on a mouse
+move, and the server sends a move only when the position changes, as the Mac's HID system does.  `tests/menus/run.sh` now moves the pointer
+over the item first.
+
+Still failing (not fixed):
+
+* **Menu bar menus of the Cocoa Finder (File, probably all): the menu window is placed and ordered in, but its content is not drawn.**
+  Click on "File": window 183 `frame 102,31 314x698`, `level 101`, ordered in (WSD_WINLOG), the screen shows only a faint empty frame of that size.
+  The File menu has about 30 items (314x698 is its real height), so this may be the layout that AppKit uses for a tall menu
+  (a scroll view inside the menu window) reaching the compositor (`ca_scene.c`: masksToBounds, hidden layers, flipped layers), not a missing
+  wire call: no undecoded operation is logged for this window.  Not investigated further (`ca_scene.c` is outside this task).  Next step:
+  `CA_RAW=dir` of the menu window's commits and `tools/caoffline`, and the same with a short menu (Go, Window) to see whether height matters.
+* Edit/View/Go/Window/Help were not reached: the guest session was logged out (login window) by something else on the shared VM while testing, and the
+  login by VNC did not succeed a second time.
+* `FCFileOps` "File > New Folder crashes the Finder" was not looked at (other agent's area).
+
+Infrastructure findings of this work (shared GPU VM): orphan Mach daemons spin in the kernel (`darwin_wq_kevent` -> `kq_for`) and cannot be
+killed after the stack's launchd is replaced; the hid-stub "receive error 10004002" spam fills `/var` (512M tmpfs) through
+`/var/log/launchd-stack.log`; repeated `macdesktop onestart` pile up supervisors; `/tmp` is only 20M; the login window needs a click at (640,738)
+before typing.
+
+Integration for the ISO: `macdeps/fonts.sh DEST IMAGE` must be run so the cache disk has `Keyboard.ttf`, `Apple Symbols.ttf` and the other fonts
+(the cache disk had 5 fonts); the ISO build must take SkyLight (97fbb97) and WindowServer from main.
