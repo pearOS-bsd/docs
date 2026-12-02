@@ -12,7 +12,7 @@ The VM is slow (9 to 20 frames per second) and **handles input late or loses it*
 0.45 s and a key for 0.16 s, wiggles the pointer after every action (without that the guest sits on the input for 4 to 7 s)
 and the checks poll and repeat actions (`try`); repeats are logged (`lost-input.txt`).  A FAIL is a real problem of the
 system (Finder, AppKit or window server), unless the table says "harness".  Items that are known and not reported: text and
-PDF files show a generic white page icon.  Modifier: the guest sees `Super_L` as Command (`Alt_L`, `Meta_L` do nothing).
+PDF files show a generic white page icon (cause and fix: `ICONS.md`: the Launch Services database had no types; with the new lsd and agent the pages of text, PDF, CSV, zip and script files show, PDF and CSV with their glyph).  Modifier: the guest sees `Super_L` as Command (`Alt_L`, `Meta_L` do nothing).
 
 ## Results
 

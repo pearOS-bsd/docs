@@ -31,3 +31,30 @@ tag bindings (extension, MIME, OSType, pasteboard, device model, Bluetooth), `UT
 `lsd --write FILE` builds the database into a file (no Mach service) for tests.
 The agent (`IconServices/agent/main.m`) now lets the framework's recipe draw a type icon (folders keep the file CoreTypes declares), and its fallback walks the conformance chain
 (`public.plain-text` -> `public.text` -> `public.data` -> `GenericDocumentIcon.icns`) instead of stopping at the exact type.
+
+## Result on the VM (2026-12-02, test builds of lsd and the agent swapped in for the system's by hand; `IconServices/test/istype`)
+| file | type (was) | type (now) | ISTypeIcon 128 pt |
+|---|---|---|---|
+| `Notes.txt` | nil (`dyn.ah62d4rv4ge81k8dy`) | `public.plain-text` | the generic document page (folded corner) |
+| `Report.pdf` | nil | `com.adobe.pdf` | page with the PDF glyph (`doc.richtext`) |
+| `budget.csv` | nil | `public.comma-separated-values-text` | page with the table glyph (`tablecells`) |
+| `Archive.zip`, `script.sh` | nil | `public.zip-archive`, `public.shell-script` | the generic page |
+| a folder | `public.folder` | `public.folder` | the blue folder (`GenericFolderIcon.icns`, unchanged) |
+
+`UTTypeConformsTo(public.plain-text, public.text / public.data / public.content)` is true now, `UTTypeCopyDescription` answers ("text", "PDF document", "Zip archive"), `NSWorkspace iconForFile:`
+returns the same pictures.  Every Mac program on pearOS gets the types, not only the Finder.
+
+## What still differs from the Mac, and why
+* The recipe draws only the glyph.  The page, the text lines of `txt-fill`, the "CSV" tag, the archive background and the `script-text-badge` are images of CoreTypes' `Assets.car`; `-[CUINamedImage image]` of
+  `txt-fill/image_1120` ends in SIGILL in CoreUI on pearOS (`IconServices/test/iscar CoreTypes.bundle/Contents/Resources/Assets.car txt-fill/image_1120`; the names list works: 441 names).  Fixing the CoreUI decode (the
+  next owner: CoreUI repository) makes the framework's recipe draw the real Tahoe document icons; the agent's composition (`ComposeOverPage`) steps aside by itself when the recipe's image fills more than 30 % of the square.
+* The kind strings of declarations without a `UTTypeDescription` of their own (`public.plain-text`: "text", the Mac's Finder says "Plain Text Document") come from the Mac's other declaring bundles (apps register
+  their own types too); lsd registers only CoreTypes.bundle and its `Contents/Library/*.bundle` so far.  Declarations of applications (`UTExportedTypeDeclarations` of TextEdit, Preview ...) are the next step in `lsd/types.m`.
+* Quick Look of the Cocoa Finder (`FCPanels.m`) is a window with the file's icon at 512 pt (or the picture); a real preview of PDF and text needs QuickLookUI / QuickLookThumbnailing, not available yet.
+* On the Mac VM the real Finder draws blank white pages for `.txt` / `.csv` (its icon cache there): the target is the Tahoe look, which the Cocoa Finder shows on the Mac with Apple's own agent (`~/.pear/finder-reference/cocoa-01-desktop.png`).
+
+## What the main agent has to do
+* Nothing in macdeps: CoreTypes.bundle (Info.plist, `Contents/Library/*.bundle`, `Resources`, `Assets.car`) is already on the cache disk and is read by lsd at run time.
+* The ISO build picks the new lsd (`LaunchServices/build-bsd.sh` builds `lsd/types.m`) and the new agent (`IconServices/build-bsd.sh`) by itself.  After a boot with them: `istype /Users/<user>/Desktop/<file>` as root prints
+  type, conformance and icon; the Finder's desktop shows the pages after the first icon requests (the agent answers a few per second on this VM).
+* The database is rebuilt at every lsd start (about 2 s on the VM for 1929 types and 228 applications).
