@@ -104,16 +104,41 @@ before typing.
 Integration for the ISO: `macdeps/fonts.sh DEST IMAGE` must be run so the cache disk has `Keyboard.ttf`, `Apple Symbols.ttf` and the other fonts
 (the cache disk had 5 fonts); the ISO build must take SkyLight (97fbb97) and WindowServer from main.
 
-## 6. Menus of the menu bar have no content (2026-12-02, work in progress)
+## 6. Menus of the menu bar have no content (2026-12-02)
 
-**Finding 1 (checked live, GPU VM, `WSD_WINLOG=1`, `WSD_CA_DEBUG=1` through `/var/run/wsbsd/wsd.env`).** The menu window of the bar menu is not
-missing a wire call.  Click on "File" of the Finder: transaction of context 8 (Finder's own context): ops 0x71, 0x42 (move to 102,31), 7, 0x46-0x4c,
-0xa, 0x76, 0x48, 0x66, 0x6a, 0xb, 0x60 (SetMenuBars), 0x2 (order in), 0x6 (level 101): everything is decoded, window 228 is on screen at level 101, and
-`SetWindowLayerContext window 228 context 103` arrives.  What fails is the render side: the scene of the Finder (`scene 3`, one scene per client) lists
-16 roots, `context 9..17` (the five bar images) and `context 31..41` (menu windows opened earlier), and context 103 is the 17th.  `ca_scene.c` op 7
-(`MAXROOTS 16`) and `sls_carender.c` (`CA_CTXS 16`) have no room for it: the context never becomes a root, nothing paints it, the window stays an empty
-frame (the faint 319x698 outline).  Every menu opened by AppKit (bar menus, sub-menus, context menus) takes one more context, and the server never
-frees one: AppKit orders the menu window out (`order mode 0`, `menu tracking 0`) and keeps it (the stale `level 101, alpha 0.00` windows 116-128 of
-`wswins` are the frames of earlier menus; the pairs with an owner-0 partner are the render windows).  So the first ~10 menus of a Finder session work
-(desktop context menu, sub-menus) and every menu after that is empty, whichever way it is opened: this is why a fresh process shows menus and the
-long-running Finder does not, and why the previous run saw "frame but no content window".
+**Root cause: the render scene of the Finder has room for 16 contexts, and AppKit keeps one for every menu it ever opened.**
+
+Evidence (GPU VM on `de.iso`, `WSD_WINLOG=1` and `WSD_CA_DEBUG=1` switched on through `/var/run/wsbsd/wsd.env`, no restart):
+
+* Click on "File" of the Finder: the transaction of the Finder's context 8 holds ops 0x71, 0x71, 0x42 (move to 102,31), 0x07, 0x46-0x4c, 0x0a, 0x76,
+  0x48, 0x66, 0x6a, 0x0b, 0x60 (SetMenuBars), 0x02, 0x02, 0x06 (level 101).  Every one is decoded (no "not decoded" line), window 228 is ordered in at level 101,
+  `SetWindowLayerContext window 228 context 103` arrives, and the events of the bar go to the right owner (the Finder, owner 5; `window 0` events as on the Mac).
+  So no wire call is missing and AppKit does create the menu window with a layer context: the bar menu goes the same way as a context menu.
+* The server paints a client's contexts from the *roots* of its scene.  `scene 3 (client 3811)` listed exactly 16 roots: contexts 9..17 (the bar images and
+  the desktop) and 31..41 (windows of menus opened earlier).  Context 103 was the 17th.  `ca_scene.c` (op 7, `MAXROOTS 16`) dropped it and
+  `sls_carender.c` (`CA_CTXS 16`) had no render window slot for it: the window stayed an empty frame (the faint 319x698 outline).  Nothing in the log said so.
+* AppKit orders a closed menu out (`order mode 0`, `menu tracking 0`) and keeps its window and context (the `level 101, alpha 0.00` windows of `wswins`
+  that stay for ever), and a rebuilt menu (the Finder rebuilds File when the selection changes) takes a new one.  So the first ten menus of a Finder session work
+  (desktop context menu, its sub-menus, the first bar menus) and every menu after that is empty, whichever way it is opened.  That is why a fresh process
+  shows its menus and the long-running Finder does not, and why a context menu "worked" earlier on the same VM.
+* Reproduced on the build VM (headless stack, Cocoa Finder, `/tmp/agent-bar/bar.sh`): with a window server whose limit is 6 roots, "File" (2nd context of the
+  menu bar) draws and the next menu, "View", is the bar highlight with an empty frame (window 15, no render window); with 96 roots the same click draws the menu.
+
+**Fix** (WindowServer 1c5fa3b + 4 after it, SkyLight 9cb3a2a):
+
+* `ca_scene.c`: `MAXROOTS` 96, a per-root changed flag (`rootdirty`, set by the commit of that root's context, `ca_scene_root_take_dirty`, `ca_scene_dirty_all`
+  for image queue frames and hosted scenes), and a log line when a context still has no room.
+* `sls_carender.c`: `CA_CTXS` 96; `ca_show` repaints a bound context only when it changed, its render window is new, or its window moved or was resized.
+  Without that every commit of the Finder repainted all its menus (a hundred 300x700 buffers per frame).  The order of the render window still follows
+  its client window on every call.
+* Test: `WindowServer/test/test_roots.c` (`make check`): 90 contexts of one client get 90 roots, the 17th is the 17th root, only the committing root is
+  marked changed, the table stops at `MAXROOTS`.
+
+**Not done / open**
+
+* Contexts of windows that AppKit released are not reclaimed (the server is not told: there is no release message in the streams seen).  96 is enough for
+  a Finder session of the e2e tests; a client that opens more than ~90 distinct menus or windows would hit the limit again (the new log line says so).
+* A click on another bar title while a menu is open switches menus on the Mac; on the build VM's headless stack `wsclick` (press + release 100 ms apart) closes
+  the menu instead.  Use `vncctl.py` (hold 0.45 s) on the GPU VM.
+* Something else can steal the bar: with another application's window key (`EvtTest` of a parallel worker) the clicks on the bar go to that application
+  (`ws_active_owner` = owner of the key window), as designed.
