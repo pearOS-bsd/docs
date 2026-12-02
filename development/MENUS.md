@@ -103,3 +103,17 @@ before typing.
 
 Integration for the ISO: `macdeps/fonts.sh DEST IMAGE` must be run so the cache disk has `Keyboard.ttf`, `Apple Symbols.ttf` and the other fonts
 (the cache disk had 5 fonts); the ISO build must take SkyLight (97fbb97) and WindowServer from main.
+
+## 6. Menus of the menu bar have no content (2026-12-02, work in progress)
+
+**Finding 1 (checked live, GPU VM, `WSD_WINLOG=1`, `WSD_CA_DEBUG=1` through `/var/run/wsbsd/wsd.env`).** The menu window of the bar menu is not
+missing a wire call.  Click on "File" of the Finder: transaction of context 8 (Finder's own context): ops 0x71, 0x42 (move to 102,31), 7, 0x46-0x4c,
+0xa, 0x76, 0x48, 0x66, 0x6a, 0xb, 0x60 (SetMenuBars), 0x2 (order in), 0x6 (level 101): everything is decoded, window 228 is on screen at level 101, and
+`SetWindowLayerContext window 228 context 103` arrives.  What fails is the render side: the scene of the Finder (`scene 3`, one scene per client) lists
+16 roots, `context 9..17` (the five bar images) and `context 31..41` (menu windows opened earlier), and context 103 is the 17th.  `ca_scene.c` op 7
+(`MAXROOTS 16`) and `sls_carender.c` (`CA_CTXS 16`) have no room for it: the context never becomes a root, nothing paints it, the window stays an empty
+frame (the faint 319x698 outline).  Every menu opened by AppKit (bar menus, sub-menus, context menus) takes one more context, and the server never
+frees one: AppKit orders the menu window out (`order mode 0`, `menu tracking 0`) and keeps it (the stale `level 101, alpha 0.00` windows 116-128 of
+`wswins` are the frames of earlier menus; the pairs with an owner-0 partner are the render windows).  So the first ~10 menus of a Finder session work
+(desktop context menu, sub-menus) and every menu after that is empty, whichever way it is opened: this is why a fresh process shows menus and the
+long-running Finder does not, and why the previous run saw "frame but no content window".
