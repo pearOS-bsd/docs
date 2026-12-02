@@ -1,0 +1,179 @@
+# Cocoa Finder: end-to-end test report
+
+Date: 2026-12-02.  Tested: the Cocoa Finder of `apps/finder-cocoa` (binary of 344 408 bytes, built 2026-12-01 23:26 on the
+build VM) in the pearOS ISO `da.iso` of 2026-12-01, running in the GPU test VM (QEMU/KVM, virtio-gpu with virgl, 1280x800,
+VNC `127.0.0.1:5909`, ssh port 2224).  The harness is `apps/finder-cocoa/test/e2e/` (`run-all.sh`, see its `README.md`):
+input goes in through the VNC server like a user's (pointer and keys), results are read from screenshots (OCR, pixel counts)
+and from the guest's file system.  Screenshots of the bugs are in `docs/development/finder-e2e/`.
+
+## How to read the results
+
+The VM is slow (9 to 20 frames per second) and **handles input late or loses it**.  The client therefore holds a click for
+0.45 s and a key for 0.16 s, wiggles the pointer after every action (without that the guest sits on the input for 4 to 7 s)
+and the checks poll and repeat actions (`try`); repeats are logged (`lost-input.txt`).  A FAIL is a real problem of the
+system (Finder, AppKit or window server), unless the table says "harness".  Items that are known and not reported: text and
+PDF files show a generic white page icon.  Modifier: the guest sees `Super_L` as Command (`Alt_L`, `Meta_L` do nothing).
+
+## Results
+
+Final run (`run-all.sh`, 2026-12-02 04:19-04:37, output `apps/finder-cocoa/test/e2e/out/20261202-041936/`): 2 of 15
+scenarios pass.  The "checks" column counts passed / total checks; "kind" says whether the failure is the system's (bug number)
+or the harness's.
+
+| # | Scenario | Result | Checks | What failed (kind) |
+|---|----------|--------|--------|--------------------|
+| 1 | Desktop shows `~/Desktop` files and the menu bar | FAIL | 14/15 | only the clock pixel check (harness threshold, fixed after the run); menu titles, the 5 items, live update pass |
+| 2 | Click, click on empty, rubber band, Cmd-click, Cmd-A | PASS | 7/7 | - |
+| 3 | Double click on a folder opens a window / on a file starts an application | FAIL | 2/4 | no window opens (bug 5); `Preview` does not start for `Delta.png`; the Finder survives double clicks on files |
+| 4 | New Folder (Cmd-Shift-N) and rename | FAIL | 1/5 | the folder `untitled folder` is created and selected, but there is no rename field: typing a name or pressing Return on an icon changes nothing (bug 10) |
+| 5 | Cmd-D duplicate, Cmd-Delete, Empty Trash | FAIL | 4/5 | duplicate and move to `~/.Trash` work; Cmd-Shift-Delete did not empty the Trash within 25 s (the confirm sheet was not verified) |
+| 6 | The four toolbar view buttons | FAIL | 9/12 | list view reversed and rows lost (bug 3); the "gallery differs from columns" check is a harness threshold (they differ by 1.6 %); icon, list, column, gallery buttons all switch |
+| 7 | Sidebar, Back/Forward, Cmd-Up | PASS | 9/9 | - |
+| 8 | Path bar, status bar, icon size slider | FAIL | 4/6 | path bar appears only on a later screenshot (bug 6); the slider drag changed nothing in this run (it did in run 1: icons grow to 128 px, with a stray knob, bug 9); Cmd-/ hides/shows the status bar |
+| 9 | Search field | FAIL | 4/5 | `Gamma` filters to 1 item (works); clearing the field did not restore the list in time (late redraw, bug 6) |
+| 10 | Get Info (Cmd-I) | FAIL | 0/3 | in run 1 it PASSED (info window with Kind and Size); in the final run the Finder had crashed in scenario 12 and the restarted one drew ghost windows (bugs 1, 7) |
+| 11 | Context menus on the desktop and on an icon | FAIL | 1/5 | no menu appears (bug 4); the screen still updates afterwards |
+| 12 | Drag a file onto a folder / out of the window | FAIL | 1/4 | the Finder dies (signal 4) when the drag starts (bug 1) |
+| 13 | Cmd-W closes a window; Dock Finder tile opens one | FAIL | 3/4 | Cmd-W works; the Dock tile click opened no window, but this ran on the Finder restarted after the crash of scenario 12, so it is not a confirmed bug |
+| 14 | Stability | FAIL | 2/4 | one `Finder died of signal 4` in dmesg; idle CPU 1.4 %, memory 204 MB |
+| 15 | Menus of the menu bar | FAIL | 10/13 | Edit, View, Go, Window, Help, File open and close, the screen keeps updating; OCR could not read the Edit, View and Help titles (harness; the screenshots show them); `File > New Folder` by click does nothing (bug 2) |
+
+Scenario 10 is the only one whose final-run result differs from a better earlier run; all others were reproduced in at least
+two of the four full runs made while the harness was tuned.
+
+## Bugs
+
+Source references are to `apps/finder-cocoa` (the main agent fixes them); where the probable cause is in AppKit or the window
+server the Finder line is only where the symptom starts.  "Real Finder" is what macOS 26 does.
+
+### 1. The Finder crashes (signal 4) when an icon is dragged in a window
+
+* Did: scenario 12: open a window on `~/Documents/e2e` (icon view), press on `Alpha.txt`, move the pointer 224 px to the
+  right over `Folder1` in 14 steps, release.  Reproduced in the 3 full runs that reached scenario 12 (the crash time in
+  `dmesg` is 0.2 s after the press each time).
+* Happened: `dmesg`: `Finder[4248] died of signal 4 at 0x7ff81c1aa813 (stack 0x7ff7bfffdf60, rax 0, fault address 0)`, the same
+  address every time; the window disappears and launchd restarts the Finder after 10 s
+  (`docs/development/finder-e2e/desktop-lag.png` shows the state afterwards in another scenario).  The restarted Finder is
+  in a bad state: its next window is a transparent ghost (only the outline is drawn), and after a `kill -9` of that Finder
+  the new one never gets windows (menu bar grows only to `Finder File Edit View`) until the VM is rebooted (bug 7).
+* Real Finder: dragging an item moves it onto the folder.
+* Probable cause: `FCBrowserViews.m:112-118` (`mouseDragged:`) calls `FCStartDrag` (`FCFileOps.m:100`), which calls
+  `-[NSView beginDraggingSessionWithItems:event:source:]` at `FCFileOps.m:104`; the crash is inside AppKit's drag session
+  (the item has no icon image: `FCFileOps.m:103` passes `nil`, and the dragged item is a text file, whose icon is the
+  generic white page).  Dragging icons on the desktop (rubber band, moving) does not crash.
+
+### 2. The File menu draws only its first item; the other titles stay blank and clicking an item does nothing
+
+* Did: click `File` in the menu bar (desktop, nothing selected); then click `New Folder`; also Return on it.
+* Happened: `docs/development/finder-e2e/file-menu-blank.png`: the menu is 698 px tall with scroll arrows, only `New Finder
+  Window` has a title, every other row is empty and every shortcut shows two `?` boxes instead of the modifier symbols.  The
+  item under the pointer gets drawn (highlight and text), the click does not run `cmdNewFolder:` (no folder appears), the
+  menu stays open and the Finder ignores Escape, Return and clicks until it is killed
+  (`docs/development/finder-e2e/menu-stuck.png`).  The other menus (Edit, View, Go, Window) draw their titles; disabled
+  items are drawn faint grey.
+* Real Finder: all rows are drawn, shortcuts use the symbols of the Command, Shift, Option, Control keys; the item runs.
+* Probable cause: AppKit's drawing of a scrolling menu (menu taller than the available height) and the symbol font for the
+  key-equivalent glyphs; the menu is built in `FCMenu.m:40` (33 items).  `main.m:44` (`validateMenuItem:`) and `main.m:88`
+  (`menuNeedsUpdate:` on the File menu, rebuilds "Open With") run each time the menu opens.
+
+### 3. List view: rows are drawn from the bottom, in reverse order, and two of them are lost
+
+* Did: window on `~/Documents/e2e` (7 items), click the list button of the toolbar.
+* Happened: `docs/development/finder-e2e/list-view-mirrored.png`: the header (Name, Date Modified, Size, Kind) is on top
+  but the rows below it are `Folder2, Folder1, Beta document.txt, Alpha.txt, A rather long file name that wraps.txt`;
+  `Gamma.csv` and `pic.png` are drawn above the header, under the toolbar (cut off).  The table is mirrored vertically.
+* Real Finder: ascending name order from the top: A rather long..., Alpha, Beta, Folder1, Folder2, Gamma, pic.
+* Probable cause: `FCListView.m:16` builds an `NSTableView` in an `NSScrollView` (AppKit); the document view of the clip
+  view is not flipped, so row 0 sits at the bottom.  (This is the "scroll-view content drawn mirrored" symptom.)
+
+### 4. No context menu: right click on the desktop, on an icon, in a window
+
+* Did: right button click (RFB button 3), also Ctrl-click and `wsclick x y 2` from the guest, on the empty desktop and on
+  an icon.
+* Happened: `docs/development/finder-e2e/context-menu-missing.png`: nothing is shown; the icon under the pointer gets selected
+  (so `mouseDown` of the menu path ran) but no popup appears.  (Opening the menu bar menus works, so popups are possible.)
+* Real Finder: a context menu with Open, Move to Trash, Get Info ... (icon) or New Folder, Get Info, Change Desktop
+  Background... (desktop).
+* Probable cause: `-menuForEvent:` is implemented (`FCDesktop.m:206`, `FCBrowserViews.m:124`) but AppKit's default
+  `rightMouseDown:` path that pops it up is not reached or the popup window is not shown; look at `NSView rightMouseDown:` /
+  `+[NSMenu popUpContextMenu:withEvent:forView:]` in the `AppKit` repo.
+
+### 5. Double click on a desktop folder only selects it
+
+* Did: two left clicks 0.26 s apart (each held 0.22 s) on `Alpha Folder` on the desktop.
+* Happened: `docs/development/finder-e2e/double-click-no-window.png`: the icon is selected, no window opens.  With two clicks
+  0.57 s apart the window did open.
+* Real Finder: two clicks within the double-click interval open the folder.
+* Probable cause: `FCDesktop.m:178` needs `e.clickCount == 2`; the click count that reaches the Finder is 1 for quick pairs
+  (WindowServer/AppKit event synthesis at 9 FPS: press and release of the first click and the press of the second may be
+  merged into one frame).  Not a Finder logic error.
+
+### 6. The desktop is redrawn late (or not at all) after file system changes and selection changes
+
+* Did: create/delete/rename files on the desktop from the guest, select icons, Cmd-Shift-N.
+* Happened: `docs/development/finder-e2e/desktop-lag.png` (taken 3 s after Cmd-Shift-N: the folder exists on disk, the
+  desktop does not show it); the same for the path bar (Cmd-Option-P, shown only on a later screenshot), the selection
+  pill, the new name after a rename.  Sometimes the whole desktop shows no icons although the folder is full; it appears
+  after the next input event.  The change is on screen only after further events reach the Finder (about 4 to 7 s without
+  pointer movement, 1 to 2 s with it).
+* Real Finder: changes are drawn at once.
+* Probable cause: the view invalidation (`setNeedsDisplay:` in `FCDesktop.m:235`, `reload` at `FCDesktop.m:61`) is flushed
+  by the run loop only when another event arrives (CoreAnimation transaction commit in QuartzCore / the render client of
+  SkyLight), so a vnode event handled on the main queue (`FCDesktop.m:125`) shows late.
+
+### 7. Window server: the screen stops updating after a popup menu or a Finder crash (infrastructure, not the Finder)
+
+* Did: open a menu of the menu bar or a widget's context menu, or let the Finder crash, then `kill -9` the Finder.
+* Happened: the window server keeps drawing its FPS counter, the pointer and the first frames, but the clock of the menu bar
+  freezes, new clients (Finder, Dock) get no windows (WindowServer log shows no `render context` for them), `wsbridge` and
+  input stop after a restart of the window server by hand.  A logout/login did not help; a reboot of the VM did.
+* Real Mac: not applicable.
+* Probable cause: window server (`WindowServer` repo): popup menu windows (level 101) and render clients that die abnormally.
+  `vmboot.sh` of the harness reboots the VM (5 minutes).
+
+### 8. Column view shows four empty columns
+
+* Did: column button of the toolbar on `~/Documents/e2e`.
+* Happened: `docs/development/finder-e2e/column-view.png`: the first column lists the items, then four blank, empty columns
+  follow to the right edge.
+* Real Finder: only the columns that have a selected folder, then the preview pane.
+* Probable cause: `FCColumnView.m:15` (`NSBrowser` with a default minimum column count / width; set
+  `minColumnWidth`, `maxVisibleColumns` or hide the empty ones).
+
+### 9. Gallery view: large preview is blank, a stray knob remains after using the icon-size slider
+
+* Did: gallery button; later dragging the status-bar slider in the icon view.
+* Happened: `docs/development/finder-e2e/gallery-view.png`: file name in the middle, thumbnail strip below with the first
+  thumbnail empty (white text file icon, known).  `docs/development/finder-e2e/slider-drag.png`: after the drag the icons
+  are larger (works), but a second round slider knob stays at the bottom left of the content area.
+* Real Finder: no stray control; the gallery has a large preview.
+* Probable cause: `FCGalleryView.m` (preview area, the file icon of a text file is white on white), slider re-layout in
+  `FCBrowser.m` `relayout` (the slider is `sizeSlider`, moved by `autoresizingMask`).
+
+### 10. New Folder and Return do not start a rename on the desktop
+
+* Did: click the desktop, Cmd-Shift-N, type `Named One`, Return; also select an icon and press Return, type a name, Return.
+* Happened: the folder `untitled folder` is created and selected (blue pill), but no rename field appears
+  (`docs/development/finder-e2e/desktop-lag.png`, `.../s04-renamed.png` in the run output) and typing changes nothing on disk.
+* Real Finder: the new folder's name is an edit field with the text selected; Return on an icon edits its name.
+* Probable cause: `FCDesktop.m:250-256` (`beginRename`: the `NSTextField` is added as a subview and made first responder;
+  either it is not shown or `makeFirstResponder:` fails on the flipped desktop view); the key path is `FCDesktop.m:228`.
+  Related to the late redraw of bug 6 (the field may be drawn only after the next event) but typing had no effect even
+  after waiting 10 s.
+
+## What works (checked by the harness)
+
+* The menu bar (`Finder File Edit View Go Window Help`) and the clock; the five fixture items on the desktop at the top of the
+  first column (not mirrored); live update of the desktop when a file is made (late, see bug 6).
+* Click selects with the blue label pill, click on the empty desktop deselects, rubber band, Cmd-click toggles.
+* Folder windows open with the right title and content; the toolbar view buttons switch the view (icon, list, column, gallery);
+  sidebar, Back, Forward, Cmd-Up navigate; Cmd-/ hides the status bar; the path bar shows `Macintosh HD > Users > alex >
+  Documents > e2e`; the icon-size slider enlarges the icons.
+* Cmd-Shift-N creates the folder, Cmd-D duplicates, Cmd-Delete moves to the Trash, Cmd-W closes a window, search filters the items, Get Info opens (run 1).
+
+## Harness bugs and limits
+
+* Everything that depends on timing was made tolerant, but a few checks may still fail without a Finder bug (the table says
+  so).  OCR is used for text; text that the Finder draws with a blur or in grey may not be read.
+* Keys typed faster than 0.16 s per key are lost by the VM (only `G` of `Gamma` arrived).
+* `run-all.sh` needs about 25 minutes; the VM must be healthy at the start (`vm_ok`).
