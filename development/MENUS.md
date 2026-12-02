@@ -1,0 +1,69 @@
+# Menus and pop-ups of Mach-O AppKit programs
+
+Status 2026-12-02.  What was wrong, what was found, how it is tested.  The programs under test: the Cocoa Finder
+(`apps/finder-cocoa`), and `tests/menus/MenuTest.m`, a plain AppKit program (the Mac's AppKit from the shared cache) that has
+a menu bar with every modifier combination, a window that pops a context menu on a right click, an `NSPopUpButton`, and writes
+every `menuWillOpen`, action and `menuDidClose` to `/tmp/menutest.log`.
+
+## 1. Pop-up menus were never placed, raised or shown (fixed)
+
+**Symptom.** A context menu (`+popUpContextMenu:withEvent:forView:`, `-popUpMenuPositioningItem:atLocation:inView:`, a pop-up button)
+opens (`menuWillOpen:` runs, the tracking loop runs) but nothing is on the screen; Escape, Return and clicks do nothing because the
+program sits in the tracking loop of a menu that is not there ("the Finder ignores Escape until it is killed", bug 4 and 2 of
+`FINDER-E2E.md`, and the Notification Center widgets that had to draw their own menu, `WIDGETS.md`).
+
+**Evidence** (WindowServer log with `WSD_WINLOG=1` and `WSD_TRACE=1`, switched on at run time through `/var/run/wsbsd/wsd.env`):
+
+```
+WindowServer: winlog window 127 frame 556,310 168x141                      <- the server centres a window it never got a place for
+WindowServer: window 127 (level 0, off screen) takes the size of its root layer: 168x141, centred
+WindowServer: payload of context 49 (pid 9528): transaction of 1318 bytes, connection 10
+WindowServer: transaction op 0x71 ...                                       <- SetWindowTags
+WindowServer: transaction op 0x41 (1294 bytes left, pid 6501)               <- operation 65
+WindowServer: transaction op 0x429 not decoded: 10 85 10 8f 10 64 10 ab 00 07 10 8f ...
+```
+
+Operation 65 of the table of the SkyLight of macOS 26.7.2 (`SkyLight/docs/skylight-26.7.2-opcodes.txt`) is
+`SetWindowOriginRelativeToWindow`.  AppKit places every pop-up menu window with it: the window has no position of its own on the
+wire, only an offset from the window the menu belongs to (here window 133, the offset is the pointer minus the window's origin: 100, 171).
+The same stream then sets the level (101) and orders the window in.  The transaction decoder (`SkyLight/server/sls_transaction.c`)
+stopped at the first operation it did not know (`return 1001`), so the level, the order-in and the offset were dropped.  The window stayed
+at level 0, off screen, and the server's rule "a window that has no frame takes the size of its root layer and is centred" put it in the
+middle of the screen, invisible.  (The menus of the menu bar did not hit this: the Finder's menu-bar menus are placed with operations
+that were decoded.)
+
+**Decompile** (SkyLight, `PKGTransactionSetWindowOriginRelativeToWindow` -> `PKGWindowSetOriginRelativeToWindow`): arguments: the base
+window id, the window to move (packed ids), dx, dy (doubles), a flag byte.  The new origin is the bounding box origin of the base
+window's region plus (dx, dy), set with `WSWindowMove`; with the flag the moved window also gets the base as its movement parent
+(`PKGWindowSetMovementParent`).  Operations 83 to 89 (movement and ordering groups) have the layouts read the same way.
+
+**Fix.** `SkyLight/server/sls_transaction.c`: cases 1065 (SetWindowOriginRelativeToWindow), 1083/1084 (AddWindowTo / RemoveWindowFrom
+WindowMovementGroup), 1085 (ClearWindowMovementGroup), 1087/1088/1089 (ordering groups; the numbering of macOS 26.7.2, `WSD_OPSET=26`,
+the numbering the ISO runs with).  The message `SetWindowOriginRelativeToWindow` (30186) and the operation share
+`sls_set_origin_relative` (`sls_window.c`), which now also sets the movement parent when the flag is set (the message handler ignored it).
+Test: `WindowServer/test/test_opset26.c` (`make check`), a stream of operations 65, 6 and 1 as AppKit sends them.
+
+## 2. Debugging aids added to the window server
+
+* `WSD_WINLOG=1`: every move, resize, level change and order of a window is written to the log, in the order it came.
+* `/var/run/wsbsd/wsd.env` (or `$WSD_ENV_FILE`): once a second the server looks at this file; lines `NAME=value` set, `NAME=` or `NAME`
+  remove an environment variable of the server.  The trace switches (`WSD_TRACE`, `WSD_WINLOG`, `WSD_CA_DEBUG` ...) are read where they are
+  used, so a trace is switched on and off without restarting the server (a restart of the server means a restart of the whole desktop).
+
+## 3. Key equivalents show boxes with "?" (font missing on the cache disk)
+
+The glyph column of a menu item (command, shift, option, control and the key) was drawn as three boxes: that is the **LastResort** font
+(a box with a small picture of the Unicode block, "?" for Basic Latin).  AppKit draws the key equivalent with
+`CTFontCreateUIFontForLanguage(kCTFontUIFontMenuItemCmdKey)`; the Mac's font for it is `Keyboard.ttf` (and `Apple Symbols.ttf` as the
+fallback of the arrows and technical signs).  There is no font daemon on pearOS: CoreText reads `/System/Library/Fonts`, which on the ISO
+is filled from the cache disk (`/System/Volumes/Fonts/*`, rc script `wsbsd_macdeps`), and the cache disk had only `SFNS`, `SFNSItalic`,
+`SFNSMono`, `Helvetica` and `LastResort` (copied by hand on 2026-11-20).  `macdeps/fonts.sh` now brings `Keyboard.ttf`, `Apple Symbols.ttf`
+and the other fonts that programs name, from the owner's Mac, into the cache disk.  (Apple's files stay out of the repositories.)
+
+## 4. Tests
+
+* `WindowServer/test/test_opset26.c`: the pop-up stream (65, 6, 1), movement parent, groups, rights, truncated streams.
+* `tests/menus/MenuTest.m`, `build-bsd.sh`, `run.sh`: the program above and an end-to-end check run in the guest (`wswins`, `wsclick`, `wskey`):
+  a pop-up of a program that is not the active application is at the place asked for, level 101; a click on an item runs the action and
+  closes the menu; a right click opens the context menu under the pointer; Escape closes it.
+

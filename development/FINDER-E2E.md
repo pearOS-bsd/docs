@@ -177,3 +177,14 @@ server the Finder line is only where the symptom starts.  "Real Finder" is what 
   so).  OCR is used for text; text that the Finder draws with a blur or in grey may not be read.
 * Keys typed faster than 0.16 s per key are lost by the VM (only `G` of `Gamma` arrived).
 * `run-all.sh` needs about 25 minutes; the VM must be healthy at the start (`vm_ok`).
+
+## Fix status (2026-12-02, drag and desktop work)
+
+Details and evidence of the drag crash: `DRAG-AND-DROP.md`.
+
+| bug | cause found | fix | state |
+|---|---|---|---|
+| 1 crash on drag | `HIToolbox` `TTheme::Open` aborts without `Resources/Extras2.rsrc` (the theme file of the drag image's badge); darwinator turned the `abort()` into SIGILL because `__pthread_kill` took the thread port name for a thread id | `macdeps/framework-resources.sh` brings the HIToolbox resources; `darwinator` `darwin_thread_port_tid` | the Finder survives the start of a drag (tested), see `DRAG-AND-DROP.md` for the rest |
+| 5 double click | the window server wrote click state 1 into every mouse event (`ws_evrec_make_mouse(..., 1, ...)`); on the Mac the HID system counts clicks | `WindowServer/src/wsd.c` `count_click`: same button, same window, within 0.5 s and 4 points of the last press continues the series | see the session notes below |
+| 10 no rename field | the desktop window is a borderless `NSWindow`, which answers NO to `canBecomeKeyWindow`: no key window, no first responder for the rename field, no Return | `FCDesktopWindow` (canBecomeKeyWindow YES) in `FCDesktop.m` | see the session notes below |
+| 6 late redraws | the guest saturates its CPUs: every Mach daemon of the stack (`lsd-stub`, `tccd`, `launchservicesd`, `cfprefsd`, ...) spins at 99 % CPU in `darwin_workq_kernreturn` (`darwin_wq_kq_ids`, state R, not killable) about 10 to 15 minutes after the boot: load average 60 to 90 on 8 CPUs, 1 FPS in the window server.  Events and redraws are then seconds late for every program.  Early after a boot (load 1) the Finder redraws at once (21 FPS) | not fixed: it is darwinator's workqueue (`syscalls_workq.c` `wq_park_loop`: polling threads, `tsleep` returns at once) | open, needs the owner of darwinator |
