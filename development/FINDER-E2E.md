@@ -206,3 +206,23 @@ Details and evidence of the drag crash: `DRAG-AND-DROP.md`.
 
 Details and evidence: `SCROLL-VIEWS.md`.
 
+
+## Run 2 (2026-12-02 15:37, ISO `de.iso` = image of 15:05 with darwinator af0a9fa, Dock-cocoa, Notification Center)
+
+3 of 15 scenarios pass (s04 New Folder and rename, s11 context menus, s14 stability: 37 minutes, no Finder death, load 0.3).
+Run 1 on the earlier image was 0 of 15 (Finder died in libdispatch `_dispatch_kq_poll`, 5 Dock tiles blank, windows without icons).
+
+What the screenshots show now (`out/20261202-153709/`): icons of windows are drawn (folders, text, images), the sidebar navigates, widgets are drawn, no crash.
+
+Failing checks and what they are:
+
+| check | what it is |
+|---|---|
+| list / column / gallery buttons (s06) | the click on the toolbar's segmented control does not change the view (screenshot still shows icons): tracking loop of NSSegmentedControl or hit test of the toolbar items |
+| Cmd-W, Cmd-A (s02, s13) | key equivalents that go through the menu bar items (Close Window, Select All) are not performed: the bar's menus have no content window (open: MENUS.md) |
+| menu titles in the bar (s15) | File/Edit/View/Go/Window/Help show an empty frame (AppKit creates no content window for bar menus) |
+| icon size slider (s08), search filter (s09) | the slider drag and the typing into the search field do not change the view |
+| drag between windows (s12) | not working yet (drag session and drop) |
+| Dock Finder tile | blank: Info.plist of the Cocoa Finder had no CFBundleIconFile/Name (fixed in apps c6308c8, not yet verified in an image) |
+| Get Info (s10) | the window opens; its text is not recognised by OCR (Kind/Size) |
+| clock, new file appears by itself (s01) | harness threshold / file watcher |
