@@ -305,3 +305,25 @@ socket: buffers, surfaces, windows, cursors, render scene) and when a connection
 * the new `carender-stub` was built (`d/darwin/carender-stub/build.sh`, llvm21, ld64.lld, on the build VM) but not run under darwinator.
 * `sls_render_window_released` with a client window bound to a context (needs the SkyLight Mach path): only the code was exercised by the unit test of the unbound case.
 * the stub keeps the ports of a client that was killed (no 0x9d0b comes) until its 1024-entry table recycles them; `wsbridge` still has `clients[64]` and `pmap[256]`.
+
+**Checked on the GPU VM** (2026-12-02 22:47 laptop time, ISO `dh` rebooted by another worker, WindowServer = main at 95cc3dc/0e23cc3 swapped in with `redeploy`, `WSD_INPUT_LOG=1 WSD_TRACE=1`;
+screenshots `~/.pear/tmp/mnu/s5mont.png` (montage), `s5_A_*.png`, `s5_B_hover.png`, log `s5.log`):
+
+* A held click (`vncctl down X 14, 0.45 s, up`) on File, Edit, View and Go, each made with NO earlier move of the pointer (the case that failed in the first trace), opens the menu with its
+  content every time (Escape and a click on the desktop between them).  The wire order is now: `input BTN down` -> `event 11` (track exit of the desktop) -> `event 1 for window 0` ->
+  `event 2 for window 0` -> `menu tracking 1` (before: `event 2 for window 90`, the desktop).
+* Hover while a menu is open: pointer moved from File to Edit with no click, 3 s later the Edit menu is shown (`s5_B_hover.png`): AppKit switches menus on hover, so a click on the
+  title that hover has just opened closes it (finding 2) is what AppKit does with this stream; a test that wants a menu open presses Escape or clicks the desktop first, as s15 does.
+* Not verified: the full e2e run s11/s15/s16 on the new WindowServer (not run: the lock was busy and each slot cost a login), the desktop right click (same input path, not
+  repeated), a slow guest where move and press share one report (reasoned from the code and the unit test only).
+* Login after a redeploy: the typed `pear` + Return worked WITHOUT a click first (variant 1 of `slot5.sh`).  Earlier slots (clicking at 640,738 first, then typing) left the login
+  window with an empty password field three times in a row; with the old window server the same click had landed on a different place (this very bug), so what worked "needs a
+  click at (640,738)" in older notes was relying on it.  Use type-then-Return, and a click on the field only if it has no focus.
+
+**Not understood / open** (could not be reached): the e2e run `20261202-204502` in which *every* input of the Finder was lost (Cmd-A, double clicks, menu titles not even highlighted): the
+state is gone (VM rebooted).  The input bug above explains clicks that came with a move, not a Finder that ignores all input; if it comes back, `WSD_TRACE=1` shows whether the datagrams reach
+it ("pushed" lines) and `procstat -kk` of the Finder's main thread shows where it sits.  A wake-up that is not repeated is a candidate (`wsd_datagram_push` sends the wake message only while
+`dg_wake` is 0 and `do_get_stream` clears it; a wake that the client never answers stops all further wakes), not seen.
+
+**What the main agent must integrate:** WindowServer 0e23cc3 (and 4412b8c before it, superseded) into the next ISO; `make check` runs `test_input` (new cases).  Nothing in apps/finder-cocoa or test/ref was touched.
+Do not redeploy the window server on the shared VM with a session up unless you can log in by typing without a click (the e2e `vmboot.sh` login uses monitor keys and is fine).
