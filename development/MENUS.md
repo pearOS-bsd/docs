@@ -241,3 +241,12 @@ So a click on "File" that comes together with the pointer's move reached the des
 on the bar: no menu, no frame.  A click that is preceded by a separate move (the `click` of vncctl moves, waits 0.4 s, presses) did not hit this, which is why some
 menus opened and others did not.  Real tablets and touch screens hit it on every first tap.  Fix: `flush_motion()` applies the collected motion (absolute and relative)
 and posts the move before the button changes.  Test: `WindowServer/test/test_input.c` (press and release in a report with a move; fails without the fix).
+
+**Found 2 (live, GPU VM, `dh.iso` WindowServer, trace in `~/.pear/tmp/mnu/a.log`): a held click on another bar title while a menu is open ends in a closed menu.**
+Sequence File, Edit, View, Go, Escape, Help with a held click (0.45 s) on each title, 1.2 s apart: File opens, Edit shows nothing, View opens, Go shows nothing, Help opens
+(`~/.pear/tmp/mnu/amont.png`): open / closed alternate, which looks like "menus do not open on every click".  The wire shows why: with File open, the press on Edit (`event 2 for
+window 0`) makes AppKit reuse the File window (window 118 moves to 144,31 and takes the Edit menu's size 221x283, ordered out and in), then the release (`event 3`,
+`menu tracking of connection 9: 0`) ends the tracking and the window is ordered out.  AppKit gets no hover switch before the press: only one move event arrives for the jump from the File
+title to the Edit title (vncctl jumps the pointer).  Whether a real Mac closes the menu too (click on the title of a menu that the press itself switched to) was not observed (Mac VM not
+started); a person moving the pointer over the titles switches menus by hover on a Mac, so the test should press Escape between two menus, as s15 does.  Not a window server fault as far as the
+event stream shows (the press and the release both reach AppKit, window 0, in order, 0.45 s apart).
