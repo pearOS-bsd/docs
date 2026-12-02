@@ -24,3 +24,19 @@ of the main thread into the log (where a hang sits).
   An earlier run hung at another place of the same activation (`CFPasteboardCopyData` waiting for the pasteboard).
 * The slider drag: the first events arrive at once, then the tracking loop gets nothing for ~10 s; the remaining
   drag events and the mouse-up arrive together after the stall.
+
+## Finding: part of the "bugs" is the e2e harness (not the platform)
+
+`apps/finder-cocoa/test/e2e/lib.sh` `winfind` locates the Finder window by the bounding box of the pixels that have the
+colour of the red close button (255,95,87, tolerance 20) in the region 0,40 .. 1280,600, and takes the centre of that box
+as the position of the red button (RX, RY); every toolbar / slider / search click is `RX + W_*`.  Since the Notification
+Center widgets exist in the image (run 2: calendar widget at the top left of the desktop) the red "today" circle of the
+calendar widget (screen 76,107) is in that region too; `notes.txt` of run 2 and run 3 say `window at: 76 106` while the
+red button of the window is at 206,94 (the window is at 180,68, `s06-list.png`).  `lost-input.txt` of both runs lists the
+clicks the harness made: `V click 434 106` and `V click 381 99` (for W_LIST = 358 and W_COL = 398 that is RX = 76, RY = 106)
+and the slider drag at RX + W_SLIDER = 910: none of them is on a toolbar button or on the slider (list button 564,93; slider
+1040,568), so "no effect" is the right result.  The search field click (RX + W_SEARCH = 810, 106) is inside the field
+(797..1087, 80..110), which is why it focused (blue ring) and typing then did nothing: that part is real (see above).
+Hit testing was checked with `wshit` (WindowServer/tools/wshit.c: FindWindow over a grid): every point of the toolbar,
+the slider, the sidebar and the content area of the window returns the Finder's window (owner 8, level 0); nothing else
+(Dock window, Spotlight window, desktop windows) takes events there.
