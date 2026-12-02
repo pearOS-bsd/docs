@@ -44,6 +44,10 @@ The agent (`IconServices/agent/main.m`) now lets the framework's recipe draw a t
 `UTTypeConformsTo(public.plain-text, public.text / public.data / public.content)` is true now, `UTTypeCopyDescription` answers ("text", "PDF document", "Zip archive"), `NSWorkspace iconForFile:`
 returns the same pictures.  Every Mac program on pearOS gets the types, not only the Finder.
 
+Second run (agent with `ComposeDocument`, icon index cleared, 20:35): `ISTypeIcon public.plain-text` 128 pt = the page with the text lines of CoreTypes' `txt-fill` (63 % of the visible pixels white instead of 82 %,
+agent log `background txt-fill/image_1120: 1120x1120`, `composed document icon`).  Not verified after that run: PDF / CSV / zip / script with the new composition (the test process died in `NSWorkspace iconForFile:` before the other files; the
+first run, before `ComposeDocument`, gave page + glyph for PDF and CSV), and the Finder desktop itself (the VM sat at the login window; the Finder's icons come from the same `ISTypeIcon` requests).
+
 ## What still differs from the Mac, and why
 * The recipe draws only the glyph; the page and the fills do not come out (the reason inside IconRendering / CoreImage is not found yet; `test/isgen` shows the glyph alone for CSV and PDF and nothing for text).
   CoreUI itself works on CoreTypes' `Assets.car` (`test/iscar`, 441 names): `txt-fill/image_1120` is the text lines of a document (the "Here's to the crazy ones" text, 8-bit gray + alpha and a 16-bit
