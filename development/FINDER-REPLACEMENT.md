@@ -29,6 +29,8 @@ Done in `apps/finder-cocoa` (compiles with the real SDK on the Mac VM and builds
 the whole menu bar, Finder windows with the four views, sidebar, status and path bars, search, icon size, Get Info, Quick Look window, Settings, Open With, copy / paste / duplicate / alias / compress / trash.
 `apps/notificationcenter-cocoa`: the widget host (placement and instances of `com.apple.notificationcenterui` read; Calendar month drawn; placeholders for extensions).
 Found on the way: the render server accumulates `geometryFlipped` down the layer tree (a scroll view's document layer inherits the flip: WindowServer `ca_scene.c`), the Dock now draws the wallpaper (the Finder no longer does).
+Window (2026-12-02): the Finder window follows the real one item by item (full-height sidebar from `NSSplitViewController`, toolbar groups, status and path bar off by default, preview pane in column and gallery view, list columns and formats, Get Info inspector, Settings panes incl. Sidebar): table and measurements in `FINDER-MAC-TEST.md` ("The window, item by item").
+
 Not done: real WidgetKit extension hosting (chronod, PlugInKit), Tags, Spotlight search (mds), AirDrop / Network / iCloud sidebar items, Burn folders, Share, tabs, full-screen, the real QLPreviewPanel, per-folder icon sizes in `icvp`.
 
 ## On the Mac VM as THE Finder (2026-12-02)
