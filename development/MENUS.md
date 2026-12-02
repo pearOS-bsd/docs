@@ -140,7 +140,13 @@ login by VNC, Cocoa Finder): the bar menus draw with their content: File (30 ite
 reached on this fresh session (the 17th-context case itself was reproduced only on the build VM with a smaller limit, see above), so "no more empty menus after
 a long session" is argued from the old log (16 roots, context 103 unrooted) and the build VM test, not yet seen on a Finder that has opened 20+ menus.
 Not every held click opened a menu in that run (the Finder, Go and Help titles and the first Edit showed nothing, not even a frame): not understood yet, probably
-the click that closes the previous menu (the tracking is sticky) and the 1 s wait after Escape; `go1.png` / `go2.png` runs below.
+the click that closes the previous menu (the tracking is sticky) and the 1 s wait after Escape.  A targeted run on Go and Help (log of the ops, screenshots) was queued
+behind the other worker's hold of the VM lock for 40 minutes and cancelled: it is the next thing to look at (`WSD_WINLOG=1`, `WSD_CA_DEBUG=1`, one menu per run after a click on the desktop).
+
+**What the main agent must integrate:** WindowServer (1c5fa3b and the commits after it) and SkyLight 9cb3a2a from main into the next ISO; `make check` in WindowServer
+now runs `test_roots`.  Nothing in apps/finder-cocoa was touched.  To deploy a test WindowServer on the GPU VM without a reboot: copy it over
+`/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/Resources/WindowServer`, `service wsbsd_macstack onestop; service macdesktop onestop`, `pkill -9` the stub daemons,
+`service macdesktop onestart; service wsbsd_macstack onestart` (run it with nohup; ~1 minute, then log in by VNC).  The headless build-VM harness is `/tmp/agent-bar/bar.sh` (copy of `/root/cur/appml.sh`).
 
 **Not done / open**
 
