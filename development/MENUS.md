@@ -182,8 +182,9 @@ that dump are the accessibility API's bits (1 Shift, 2 Option, 4 Control, 8 no C
 * The row of tag colours of the File menu is a view item (`FCTagsRow`); a click sets or clears the colour's tag (`NSURLTagNamesKey`, Apple's own extended attribute).
   Colours and metrics from the picture, not measured.
 * The glyphs of the items are SF Symbols read by `FCSymbol` (CoreGlyphs); the name-to-title table is by eye from the pictures (a name the catalog lacks gives no icon).
-* The Help menu has the search field row (Return opens Apple's support search) and "Mac User Guide" and "Tips for Your Mac" (open Apple's support pages; there is no Help
-  Viewer or Tips on pearOS).  No Help Book is installed, so AppKit does not add the search field itself.
+* The Help menu has "Mac User Guide" and "Tips for Your Mac" (they open Apple's support pages; there is no Help Viewer or Tips on pearOS).  The real menu starts with a search
+  field row; AppKit does not add it (no Help Book), and a search field built by the Finder while it builds the main menu made the Finder run without ever drawing
+  (see the findings below), so it is not there yet.
 
 **Context menus** (`FCBuildContextMenu`): the desktop's is the real one (`real-04-desktop-contextmenu.png`: New Folder, Get Info, Change Wallpaper…, Edit Widgets…, Use
 Stacks, Sort By, Clean Up, Clean Up By, Show View Options, with the icons).  The menus of an icon and of a window's background are what macOS 26's Finder shows as far as the
@@ -192,3 +193,24 @@ author knows them, **not captured on the real Finder** (the Mac VM was stopped):
 **Not done:** New Smart Folder, Print, Share…, Slideshow, Fill/Center and the rest of the rows without a command stay disabled (the real ones are enabled): the commands do
 not exist in this Finder.  New Tab opens a window (no tabs).  Show View Options has no panel.  The glyphs of the key equivalents are boxes until `Keyboard.ttf` is on the
 cache disk (`macdeps/fonts.sh`; the cache disk of the GPU VM has 5 fonts: it needs the Mac VM, which was not started).
+
+**Checked on the GPU VM** (2026-12-02 18:48, `dg.iso`, the Finder of apps f32e121; WindowServer of the ISO, 16 roots): the File, Edit, View, Go, Window and Help menus open with
+their content, the new rows, glyph icons, the tag colour row and the dim of disabled items (`~/.pear/tmp/me2/mt1.png`, a montage of the held clicks).  Escape closes the File menu.
+Not verified live (the shared VM was rebooted, logged out or redeployed by other workers during every later slot, 8 attempts, see below): the Window/Edit rows after
+the "let AppKit add them" change, Library only with Option, hover, File > New Folder by click (**no crash was reproduced**: the click ended with the Finder alive and no
+`/tmp/finder-crash.txt`; the folder creation itself is exercised by scenario 4), the context menus of icons and of the window background.
+Findings of the attempts that are not about menus:
+
+* Click outside a menu: in one run a click on the desktop (640,600) did not close the open Go menu (`s16-go-outside`, the render side was the old 16-root WindowServer
+  then); the desktop window is the Finder's own, so the CGEvent goes to the same process that tracks the menu.  Not understood; `WSD_TRACE=1` of that click (event
+  type 1/2 for which window) was not captured.  Scenario 16 checks it.
+* A Finder with a text field built during `applicationDidFinishLaunching` (the Help search field) ran (pid alive, no crash file) but the desktop never showed its
+  menu bar or windows; without the field the same code drew.  Tied to the text-field hang in `EVENTS.md`.
+* Menu text drawn light on the light blur: after 17:00 UTC (the stack's day/night switch) a Finder menu showed icons and key glyph boxes but no item text, and the
+  list view lost the text of most rows.  Not analysed (QuartzCore / appearance).
+* The login window did not take typed keys after a redeploy of the window server (`service macdesktop onestart` while a user session is up): a reboot is the only way back.
+* `launchd-stack.log` (`/var`, 512 MB tmpfs) fills in seconds when orphan `hid-stub` processes of an older stack spin ("receive error 10004002"): truncate it and
+  `kill -9` the orphans, else the window server cannot write its log and the VM wedges.
+* Deploying a Finder with `kill -9` while the session runs often leaves the new Finder with no windows ("bug 7"); the e2e `vm_recover` then reboots the VM under the lock of
+  whoever is testing, and several workers deploy their own Finder into the same VM, so a test result is only trustworthy when `ls -la` of the Finder binary is checked
+  right before the run.
