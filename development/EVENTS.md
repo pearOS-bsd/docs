@@ -54,3 +54,42 @@ So bug 4 is not a platform bug. Suggested harness fix (not made: `apps/finder-co
 `winfind` must require the three traffic-light colours (red 255,95,87; yellow 254,188,46; green 40,200,64) at the same y
 and 20 px apart, or look only below y = 40 in a region that excludes the widget column (x < 380 and y < 400), and the
 selection check of s02 should compare against the screenshot, not `pills` of 6 slots.
+
+## Root cause 1 (slider drag, every redraw during a tracking loop): CASSynchronize is not answered (found with USR1 stack)
+
+`tests/events` run with `ET_TICK=1`, slider drag, `kill -USR1` during the stall: the main thread is in
+
+    NSSliderCell trackMouse -> NSControlTrackMouse -> nextEventMatchingMask (tracking mode) -> CFRunLoopRun
+      -> observer NS_setFlushesWithDisplayLink -> CATransaction commit -> CALayer display_if_needed -> CALayer _display
+      -> CABackingStoreUpdate_ -> CABackingStorePrepareUpdates_ -> CABackingStoreSynchronize
+      -> CA::Context::synchronize -> CA::Render::Context::wait_for_synchronize   (mach_msg)
+
+The first three actions of the drag arrive at once, then the loop sits there for about ten seconds, then the rest arrives
+(`ACTION slider` at +0.07 s, +0.11 s, +0.28 s, then +10.4 s).  Disassembly of QuartzCore 26.7.2 (llvm-objdump of the file extracted
+from the Mac, `~/.pear/extracted/QuartzCore`, symbols `__CASSynchronize`, `__XSynchronize`, `CA::Context::synchronize`,
+`CA::Render::Context::wait_for_synchronize`, `CA::Render::send_synchronize_reply`):
+
+* request: Mach id 0x9d09 (CASSynchronize), complex, size 0x44, one port descriptor (the client's send-once right, word 7), NDR, five
+  u32 at 0x30..0x40: a, b, c (the sequence number of the commit the client waits for: `ebx` of `CA::Context::synchronize`), d, e;
+* reply: simple message to that port, id `0x73796e63` ('sync'), size 0x24, three u32 (the real server sends: b, the last applied sequence
+  number of the context, the last painted one); the client succeeds when the third value is not below c;
+* `wait_for_synchronize(port, NULL, &x, &y, 1000)`: one second per try and `CA::Context::synchronize` tries again up to nine times: a
+  stub that never answers freezes the main thread for 9 to 10 seconds, and it does it at EVERY redraw of a backing store while the
+  application is in a tracking loop (a slider, a pressed segmented control, a scroller, window resize), which is also the reason why
+  controls look "dead" in the e2e screenshots taken a few seconds after the click.
+
+`d/darwin/carender-stub/carender-stub.c` did not know id 0x9d09.  Fix (d, commit "carender-stub: answer CASSynchronize"): the
+answer `sync` with (b, c, c) at once, because everything a client commits is applied at once in the stub.
+
+## Root cause 2 (the hang after a click into a text field): the render server's fence port
+
+Click into any NSTextField (EvtTest content field, toolbar search field): AppKit activates the text input context,
+TextInputUIMacHelper creates an NSWindow (`-[TUINSWindow init]`) and the window coordinator asks for a fence
+(`+[CAFenceHandle newFenceFromDefaultServer]` -> `_CASCreateFencePort`, message 0x9d10): `mach_msg` never returns although
+carender-stub logged `fence port made`.  In the stub only the first 64 fences of its whole life were tracked (`fences[64]`,
+`nfence` never went down); every later fence port stayed in the stub's port table for ever and an exhausted table
+(darwinator: 1024 entries per task) makes `mach_port_allocate` fail, after which the reply carried a port descriptor that names
+nothing: the send failed and the client waited for ever.  Changes (d, commit "carender-stub: fences in a ring of 512"): ring of 512,
+the oldest fence is given up when a new one comes, an allocation failure answers with an error reply and is logged with the size of the
+stub's port table (`fence port NOT made, allocate ... ports ...`), and every 16th fence logs the table size.  The port table size is
+the number to watch: if the logs of a long session show it climbing to 1024, per-context ports (render contexts, 0x0ca0c7e1) leak too.
