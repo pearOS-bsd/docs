@@ -195,3 +195,14 @@ Details and evidence of the drag crash: `DRAG-AND-DROP.md`.
 - Not verified: a drag that runs to its end (`draggingEntered`, drop, move into a folder, Trash). The runs before the level-500 change froze with the badge stuck at the release point; the drag image window (level 500, the size of the screen) was in the way of the pointer events.  `WindowServer/src/server.c` `ws_find_window` now skips level 500; this is not tested live, because the GPU VM could not be restarted again (see below).
 - Not verified live: click counting (`desktop mouseDown: clickCount N` log line, with `/tmp/finder-debug`), the rename field after New Folder / Return, `__pthread_kill` in darwinator (needs a restart of every Mach process), the pasteboard server `pboard` answering a drag's pasteboard.
 - Restarting the window server and the Mac stack of a VM that is more than a few minutes old leaves the old daemons spinning at 50 to 60 % CPU each (load 45 within 5 minutes, the login screen at 6 FPS and no login by keyboard).  Test runs of the drag work need a fresh boot of the VM with the new files already on the image or the cache disk (not a restart of the stack), i.e. an ISO build with the changes.
+
+### Update: list, column and icon view (scroll views work)
+
+| bug | cause | state |
+|---|---|---|
+| 3 list view reversed | two causes: (1) the compositor did not accumulate `geometryFlipped` down the tree and ignored the bounds origin of flipped parents, masksToBounds and hidden layers (`WindowServer/src/ca_scene.c`, commits 146bf7e, 540bcf5, 27acf7e, `test/test_scroll.c`); (2) the rows came out in descending order from the application: the SDK header declared `NSComparisonResult` as an int enum (`dyld/tools/sdk/patch-foundation-headers.py`, 078ce9d) | verified in the guest: header on top, rows in ascending order below it |
+| 8 column view | `FCColumnView.m`: the NSBrowser filled the width with default columns; now fixed-width columns and the browser is as wide as its columns (f56f486) | built; guest check pending (see `SCROLL-VIEWS.md`) |
+| 9 stray knob | hidden layers were painted; now skipped | not reproduced, not re-checked after the fix |
+
+Details and evidence: `SCROLL-VIEWS.md`.
+

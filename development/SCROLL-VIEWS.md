@@ -46,6 +46,35 @@ bit `0x28` `masksToBounds`, `0x2a` `hidden`, `0x2b` `geometryFlipped`, `0x30` `c
 NSHostingView's layer, `SwiftUI/docs/EVIDENCE.md`).  `CA::Render::Layer::compute_frame_offset` returns "complex" when `(flags & 0x8800) != 0`, so a flipped
 layer's frame goes through `compute_frame_transform` (a matrix) on the Mac; `ca_scene` does the equivalent for the flip with `flipped_y`.
 
+## Verified in the guest (2026-12-02, new ISO, WindowServer with the fixes)
+
+* List view: the header is on top, the rows start below it, nothing is drawn over the toolbar, the icon column shows file, file, folder, folder, file.
+* Icon view: the icons start at the top of the content area.
+* The remaining "list view reversed" symptom was NOT the compositor: the rows came out in descending order from the application
+  (`resort` ran with `asc=1`, every comparison returned -1, the result was `Gamma.csv,Folder2,Folder1,Beta.txt,Alpha.txt`).  The layer tree the
+  window server received had the widest text (Gamma.csv, kind "CSV document") in the first row, so the rows were in the order the Finder sent.
+  Cause: the headers of ravynOS' Foundation (`Foundation/upstream/ravynos-Foundation/Headers/Foundation/NSObject.h`) declare
+  `typedef enum NSComparisonResult { -1, 0, 1 }`, a 32-bit enum; on the Mac it is an `NSInteger`.  A comparator block compiled against it returns -1 as
+  `0x00000000ffffffff` in rax, which Apple's Foundation reads as +4294967295 ("a is greater than b"), so every `sortUsingComparator:` sorted backwards
+  (only blocks that compute the value themselves; a block that returns the result of a message send passes rax through and works, which hid it).
+  Fix: `dyld/tools/sdk/patch-foundation-headers.py` makes it `enum NSComparisonResult : long` (commit 078ce9d); every program built with
+  `try-appkit.sh` / `build-appkit-bsd.sh` headers gets it.  Programs built against an already assembled `sdk/ravyn` copy must be rebuilt after the SDK
+  headers are assembled again.
+* Column view: `FCColumnView.m` sizes the NSBrowser to its columns (commit f56f486 in `apps`); verified in the guest only for the part that does not
+  depend on it (the first column lists the items in order); the four empty columns still showed with the old Finder binary, the rebuilt one was not
+  looked at because the shared guest was saturated (load 50, 5 to 9 FPS).
+* Stray knob after the slider drag: not reproduced again; with hidden layers skipped and `masksToBounds` clipped the old culprit (a hidden layer drawn
+  unclipped) is gone; not verified in the guest.
+
+## The File menu (menu bar) is not a compositor problem
+
+On the guest `WindowServer.log` of the click on "File": window 260 (frame 102,31 314x698) is created, placed, level 101, ordered in, and **no second
+window and no render context ever follow** (`render context N (client ...): window M at the window of the client` is missing).  A right-click context
+menu creates two windows: the frame window (261, 251x235) and a content window (262) that gets a render context and is ordered in relative to the
+frame window.  So for the menu bar menus AppKit never creates (or never attaches a context to) the content window; `ca_scene.c` has nothing to draw.
+Next step is on the AppKit side: what the menu bar tracking does differently from `popUpMenuPositioningItem` (not a scroll view problem: the menu is
+not painted at all).  The guest was too slow (load 50) for more experiments: menus took more than 10 s to fill in.
+
 ## The scroll pocket (not done)
 
 `NSScrollViewMirrorView` (titlebar, 720x52) holds an `NSPortalView` with a `CAPortalLayer`: the Mac shows the top of the scroll content blurred under the
