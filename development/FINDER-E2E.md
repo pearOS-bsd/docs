@@ -53,7 +53,7 @@ server the Finder line is only where the symptom starts.  "Real Finder" is what 
   `dmesg` is 0.2 s after the press each time).
 * Happened: `dmesg`: `Finder[4248] died of signal 4 at 0x7ff81c1aa813 (stack 0x7ff7bfffdf60, rax 0, fault address 0)`, the same
   address every time; the window disappears and launchd restarts the Finder after 10 s
-  (`docs/development/finder-e2e/desktop-lag.png` shows the state afterwards in another scenario).  The restarted Finder is
+  (see `s12-onto-folder.png` in the run output).  The restarted Finder is
   in a bad state: its next window is a transparent ghost (only the outline is drawn), and after a `kill -9` of that Finder
   the new one never gets windows (menu bar grows only to `Finder File Edit View`) until the VM is rebooted (bug 7).
 * Real Finder: dragging an item moves it onto the folder.
@@ -154,7 +154,7 @@ server the Finder line is only where the symptom starts.  "Real Finder" is what 
 
 * Did: click the desktop, Cmd-Shift-N, type `Named One`, Return; also select an icon and press Return, type a name, Return.
 * Happened: the folder `untitled folder` is created and selected (blue pill), but no rename field appears
-  (`docs/development/finder-e2e/desktop-lag.png`, `.../s04-renamed.png` in the run output) and typing changes nothing on disk.
+  (`s04-renamed.png` in the run output) and typing changes nothing on disk.
 * Real Finder: the new folder's name is an edit field with the text selected; Return on an icon edits its name.
 * Probable cause: `FCDesktop.m:250-256` (`beginRename`: the `NSTextField` is added as a subview and made first responder;
   either it is not shown or `makeFirstResponder:` fails on the flipped desktop view); the key path is `FCDesktop.m:228`.
