@@ -156,3 +156,39 @@ now runs `test_roots`.  Nothing in apps/finder-cocoa was touched.  To deploy a t
   the menu instead.  Use `vncctl.py` (hold 0.45 s) on the GPU VM.
 * Something else can steal the bar: with another application's window key (`EvtTest` of a parallel worker) the clicks on the bar go to that application
   (`ws_active_owner` = owner of the key window), as designed.
+
+## 7. The Cocoa Finder's own menus (2026-12-02, `apps/finder-cocoa/FCMenu.m`, `main.m`)
+
+Work of the Finder side, after the empty-bar-menu cause (section 6) was found in the render side.  How the real macOS opens an app's bar menu, as far as it matters
+here: the bar is the window server's (it draws the titles, `SLSSetMenuBars` gives it the images the app made); a click on it is posted to the application that owns the bar,
+AppKit sets the connection property `kSLMenuBarTrackingIsActive`, creates the menu's frame window and its content window (a CA context of its own), places it with
+`SetWindowOriginRelativeToWindow`, orders it in at level 101 and tracks in its own run loop.  Our stack did all of that already (sections 1 and 6); nothing
+in the Finder had to change for the bar menu to open.
+
+**Menus of the bar now are the real ones** (`~/.pear/finder-reference/real-06-menus.txt`, the accessibility dump of the real Finder on macOS 26.7.2, and the pictures
+`real-03-menu-*.png`): every title, key equivalent, enabled state, separator and submenu row of Finder, File, Edit, View, Go, Window and Help.  The modifier numbers of
+that dump are the accessibility API's bits (1 Shift, 2 Option, 4 Control, 8 no Command, 16 Fn), and the table in `FCMenu.m` uses them as they are.  Details found on the way:
+
+* The dump lists the **alternate items** (shown while their modifiers are held): Empty Trash, Open in New Tab / Open and Close Window / Always Open With, Close All, Show
+  Inspector, Get Summary Info, Duplicate Exactly, Slideshow, Add to Dock, Delete Immediately, the two extra Ejects, Find by Name, Copy as Pathname / Copy as Link,
+  Move Item Here / Paste Exactly, Deselect All, Clean Up Selection, Minimize All, Zoom All, Arrange in Front, the Enclosing Folder variants.  AppKit hides an alternate
+  only when it has the key equivalent of the item above it; "Library" of the Go menu (no key) is hidden by the Finder itself until Option is held.
+* AppKit adds the AutoFill / Start Dictation / Emoji & Symbols rows of Edit and the Fill / Center / Move & Resize / Full Screen Tile / Remove Window from Set rows of
+  Window itself: rows of ours with the same titles but no action showed up twice (seen on the VM), so the Finder leaves them to AppKit.
+* Fn shortcuts (Start Dictation, Emoji, Enter Full Screen, Fill, Center) are `NSEventModifierFlagFunction`.
+* Titles that name the selection are set in `menuNeedsUpdate:` (every menu of the bar has the controller as delegate): New Folder with "x" / N Items, Copy "x",
+  Copy "folder" as Pathname, Paste / Paste Item / Paste N Items, Move Item(s) Here, Use Stacks (desktop) / Use Groups (window).  Empty Trash is disabled while the
+  Trash is empty (as the dump).
+* The row of tag colours of the File menu is a view item (`FCTagsRow`); a click sets or clears the colour's tag (`NSURLTagNamesKey`, Apple's own extended attribute).
+  Colours and metrics from the picture, not measured.
+* The glyphs of the items are SF Symbols read by `FCSymbol` (CoreGlyphs); the name-to-title table is by eye from the pictures (a name the catalog lacks gives no icon).
+* The Help menu has the search field row (Return opens Apple's support search) and "Mac User Guide" and "Tips for Your Mac" (open Apple's support pages; there is no Help
+  Viewer or Tips on pearOS).  No Help Book is installed, so AppKit does not add the search field itself.
+
+**Context menus** (`FCBuildContextMenu`): the desktop's is the real one (`real-04-desktop-contextmenu.png`: New Folder, Get Info, Change Wallpaper…, Edit Widgets…, Use
+Stacks, Sort By, Clean Up, Clean Up By, Show View Options, with the icons).  The menus of an icon and of a window's background are what macOS 26's Finder shows as far as the
+author knows them, **not captured on the real Finder** (the Mac VM was stopped): unverified.  Capture them with `test/ref/capture-mac.sh` when the Mac VM is up.
+
+**Not done:** New Smart Folder, Print, Share…, Slideshow, Fill/Center and the rest of the rows without a command stay disabled (the real ones are enabled): the commands do
+not exist in this Finder.  New Tab opens a window (no tabs).  Show View Options has no panel.  The glyphs of the key equivalents are boxes until `Keyboard.ttf` is on the
+cache disk (`macdeps/fonts.sh`; the cache disk of the GPU VM has 5 fonts: it needs the Mac VM, which was not started).
