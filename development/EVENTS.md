@@ -93,3 +93,56 @@ nothing: the send failed and the client waited for ever.  Changes (d, commit "ca
 the oldest fence is given up when a new one comes, an allocation failure answers with an error reply and is logged with the size of the
 stub's port table (`fence port NOT made, allocate ... ports ...`), and every 16th fence logs the table size.  The port table size is
 the number to watch: if the logs of a long session show it climbing to 1024, per-context ports (render contexts, 0x0ca0c7e1) leak too.
+
+## Verified on the GPU VM (2026-12-02, ISO de.iso, the new carender-stub overlaid with `mount -t nullfs /tmp/lx /usr/libexec/pearos` and `service wsbsd_macstack restart`, then login with `vncctl settle 2 type pear key Return`)
+
+* `tests/events/run.sh` (EvtTest, window at level 30): button, content segmented control, toolbar segmented control (selects segment 2), slider drag
+  (7 actions in the first 0.7 s of the drag, last value 82.4; before the fix: 3 actions, then nothing for 10.4 s), Cmd-D (Duplicate), Cmd-A (Select All): **ok**.
+  `carender-stub: synchronize answered, seq ... kr 0` in `/var/log/launchd-stack.log`.
+* The real Cocoa Finder, clicks at the REAL positions of the controls: list button (564,93) switches to the list view (columns Name / Date Modified / Size / Kind),
+  column button (604,93) to the column view (`~/.pear/tmp/events-evidence/finder-list-view-works.png`, `finder-column-view-works.png`).  Bug 1 was the harness.
+* Cmd-A selects all desktop icons and Cmd-W closes the window (run 3 screenshots, see above).
+
+## Open: text input hangs the application (bug 3 is real)
+
+Reproduced in the real Finder: click into the toolbar search field -> the focus ring appears, the window is left half laid out (the title label jumps to the
+bottom left), the main thread sits in `machmsg` at 0 % CPU for ever and nothing is typed (`~/.pear/tmp/events-evidence/finder-search-click-hangs.png`).
+In EvtTest: `tests/events/repro-pasteboard-hang.sh` (and check 4 of `run.sh`, which FAILS on this image) show where the main thread stops; it is always inside
+HIToolbox's input source cache that a text view builds when it becomes first responder (`TISCreateInputSourceList` -> `islGetInputSourceListWithAdditions` ->
+`InitializeInputSourceCache` -> `IntlFCOpenComponentData` -> `CCFFetchComponentData`):
+
+* most often in `CacheFMMapData` -> `CFPasteboardCopyData` -> `___onqueue_CFPasteboardRequestDataFromDaemon` -> `CFRunLoopRun` (a request to `com.apple.pasteboard.1`
+  that gets no answer; the pasteboard daemon, Apple's pboard run by the launchd job `com.apple.pboard`, is idle in `wqpark`; killing it does not change the hang);
+* once in `SetCCFFileLock` <- `OpenCCFFile` (the cache file's lock) while another process (the hung Finder) sat inside the same code: a hung process keeps every later program
+  out of the cache, so one hang becomes many;
+* another variant (old stub, after many windows): `-[TUINSWindow init]` -> `_CASCreateFencePort` (see root cause 2).
+It is flaky: a program that goes through the same steps in another order does not hang, and `repro-pasteboard-hang.sh` passes with the pasteboard daemon dead and the
+file lock free.  Run 1 of the e2e (earlier image, before the `com.apple.pboard` job existed: lsd-stub answered the pasteboard's "create") typed into the search field and
+filtered; so the first suspect is the pasteboard service of this image (Apple's pboard with our libxpc / darwinator: the data request's reply never arrives).  Not
+solved here: needs a message trace of the request (`kern.darwinator.debug=2` fills the 4 KB dmesg with Dock / wsbridge noise in seconds; trace only the pid of the program).
+Next steps for whoever takes it: (1) trace the XPC message of `CFPasteboardRequestDataFromDaemon` and pboard's reaction (does pboard receive it, does it reply, to which port);
+(2) as a stop gap start the image without the `com.apple.pboard` job (the lsd-stub fallback) and compare; (3) make the program give up instead of waiting for ever.
+
+## Open: EvtTest at level 0 died at launch (twice)
+
+`Assertion failed: MACH_PORT_VALID(txn->completionPort), SLSTransactionPostCommit` (SkyLight client) a few seconds after the start of EvtTest with the window at level 0,
+twice in a row on a VM that had been up for 1.5 h; not seen again after a reboot (level 30 or 0).  A failed `mach_port_allocate` in the program (port table, see the
+stub's port numbers) is the likely cause; the counts of EvtTest are ~190 ports, so the table of the program is not full: not understood.
+
+## Commits
+
+* d: `carender-stub: fences in a ring of 512 ...`, `carender-stub: answer CASSynchronize (0x9d09) ...` (d/darwin/carender-stub/carender-stub.c, libSystem.tbd)
+* WindowServer: `tools: wshit` (FindWindow over a grid)
+* tests: `events/EvtTest.m`, `build-bsd.sh`, `run.sh`, `repro-pasteboard-hang.sh`
+* docs: this file
+
+## What the main agent must integrate
+
+1. The ISO needs the new `carender-stub` (d/darwin/build.sh builds it: `sh d/darwin/build.sh`); until then every redraw in a tracking loop freezes the program for ~10 s.
+2. Fix or work around the e2e harness (apps/finder-cocoa/test/e2e, not touched here): `winfind` (calendar widget's red dot is taken for the window's close button: bugs 1, 2 and
+   the Cmd-W / Cmd-A verdicts); click positions of the toolbar are `RX + 319 / 358 / 398 / 440` from the real red button (206,94 here).  With the right RX, RY the s06 / s08 checks
+   should pass on the new stub.
+3. The text input hang (above) is the remaining real bug of the four; it also blocks s09.
+4. How to try a stub on a running guest without an ISO build: copy `/usr/libexec/pearos` to `/tmp/lx`, replace the file, `mount -t nullfs /tmp/lx /usr/libexec/pearos`, kill every
+   `launchd` and stand-in daemon (`ps | grep /usr/libexec/pearos`), `service wsbsd_macstack restart`, wait 50 s, log in again (`vncctl.py settle 2 type pear key Return`; a second
+   loginwindow left over from an earlier restart keeps the shield windows (level 2000) on top and eats every click: `wswins | grep 2000`).  Reboot to undo.
