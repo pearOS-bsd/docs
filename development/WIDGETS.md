@@ -10,7 +10,7 @@ Owner request (2026-12-01): the Finder must be complete "with widgets like the M
 | glass behind the card | done: the system's `NSGlassEffectView` (variant 5, the `widgets` glass), a drawn translucent card when AppKit lacks it |
 | preferences (`widgets.instances`, `widgets.DesktopWidgetPlacementStorage`) | read and written back in the Mac's format; round trip tested on pearOS and with python's `plistlib` (`apps/notificationcenter-cocoa/tests/check-widgets.py`); the Mac's own file read, one widget changed, everything else (the intent of Weather) byte for byte unchanged |
 | widgets drawn here | Calendar **Month** (small, medium, large), Calendar **Date** (small, medium), **World Clock** (small, medium); placeholders for Weather and Photos with the Mac's own wording |
-| editing | context menu (sizes, Remove Widget, Edit Widgets...), drag on the 180 point grid with snapping and no overlap, the **Edit Widgets** gallery; see "What works" for what could be tried on pearOS |
+| editing | context menu (sizes, Remove Widget, Edit Widgets...), drag on the 180 point grid with snapping and no overlap, the **Edit Widgets** gallery; all three tried on pearOS (see "Tested on pearOS") |
 | WidgetKit extensions (real Weather, Photos, Notes ...) | **not run**: they need chronod, ExtensionKit and a renderer, see the plan below |
 | battery widget | not done: pearOS has no power source data in IOKit yet |
 
@@ -145,4 +145,18 @@ What is read from the Mac VM must be written down before it is built: the chrono
 * "Edit Widgets" of the real application (a gallery over all the extensions, with search and the widget's own configuration sheets) is a window of our own with the five widgets that can be drawn.
 * `ExtraLarge` size is accepted in the files but no widget offers it; the real grid rules for another screen size, a second group (`Origin`) and a second display are untested.
 * Colour / monochrome follows the frontmost application only where `NSWorkspace` knows it.
-* Context menus of an accessory process (see the report of 2026-12-02 in the repository history): on pearOS `NSMenu` pop-ups of a process that is not active are not placed by WindowServer yet; see "What works" below for the way we show the menu there.
+* Context menus: on pearOS the pop-up window of an `NSMenu` of a process that is not the active application is not placed by WindowServer (it appears at level 0, centred, off screen, and the tracking loop swallows the events), so the widget host draws its own menu window (`NCPopup.m`, level 101, with a click catcher at 100); a Mac build uses `NSMenu`.  Find out why WindowServer does not place it (the Finder's own pop-ups are placed) and drop `NCPopup`.
+* `+[NSEvent mouseLocation]` does not follow the pointer on pearOS (it answers the screen centre); the drag therefore follows `locationInWindow`.
+* `NSWorkspace.frontmostApplication` is nil, so the "Automatic" colour / monochrome style is always colour.
+* A one-shot `NSTimer` aligned to the minute did not fire in this process; the 2 second timer that watches the appearance also redraws when the minute changes.
+
+## Tested on pearOS (GPU VM, 2026-12-02)
+
+Windows: `wswins` lists one window per widget at level -2147483601, 180 x 180 / 360 x 180 / 360 x 360 at x = 8 + 180 * column, y = 38 + 180 * row (the Mac's numbers).  Look: system glass (blurred wallpaper, rounded corner 22, 8 pt inset), text in the ink of the appearance; Calendar Month as in the A/B image of the Mac (same label, weekday row and grid positions), World Clock with four zones, Weather and Photos placeholders with the Mac's wording.
+Edit: right click shows the menu and Small / Medium / Large resizes (a Large month moved to the nearest free cells), Remove Widget removes (instance and item), Edit Widgets... opens the gallery, a click on a preview adds that widget at the first free cell, a drag moves a widget and snaps it (a drop at (993, 543) landed on column 5, row 3).  After these edits the preferences file written by the program passes `check-widgets.py` (7 instances, 7 placed items).
+Test harness notes: `vncctl` / `vncshot` connect to the VM's VNC server, and QEMU delivers a click at the pointer when a client connects (a widget or a gallery preview under the pointer is hit): take screenshots with `wsshot`, click with `wsclick`.  A session restart of the VM (the Finder end-to-end tests do it, and `pkill -x NotificationCenter` at the start of each run) kills the host; the program has to be started again by launchd.
+
+## Integration still to do (main agent)
+
+* `iso/build.sh`: build `apps/notificationcenter-cocoa` with `build-bsd.sh` into `/usr/libexec/pearos/NotificationCenter.app` (binary `Contents/MacOS/NotificationCenter`, `Info.plist`) and install `launchd/com.apple.notificationcenterui.plist` into `/usr/libexec/pearos/jobs/`; the current ISO has neither (the job file and the app are missing, `wsbsd_macstack` only loads what is in `jobs/`).  Until then the host is started by hand: `daemon -u alex env HOME=/Users/alex USER=alex WS_SOCKET=/var/run/WindowServer.sock .../NotificationCenter`.
+* The Finder's end-to-end tests kill the host at their start because the widgets cover the icon column; the icons of the Finder and the widgets share the 8 / 38 margin of the same grid, so on the Mac the icon grid avoids the widgets' cells (not implemented: the Finder does not read the placement yet).
