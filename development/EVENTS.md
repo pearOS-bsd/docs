@@ -40,3 +40,17 @@ and the slider drag at RX + W_SLIDER = 910: none of them is on a toolbar button 
 Hit testing was checked with `wshit` (WindowServer/tools/wshit.c: FindWindow over a grid): every point of the toolbar,
 the slider, the sidebar and the content area of the window returns the Finder's window (owner 8, level 0); nothing else
 (Dock window, Spotlight window, desktop windows) takes events there.
+
+## Finding: Cmd-A and Cmd-W work; the harness judged them with the same wrong locator
+
+Run 3 (`out/20261202-171031/`, same image, fresh boot):
+* `s02-all.png` (taken after `V key cmd+a`) shows every desktop icon selected (blue labels). The check "Cmd-A selects
+  every icon" failed because `pills` / the selection pattern it compares does not match this layout, not because the key
+  did nothing.
+* `s13-closed.png` (after `V key cmd+w`) shows no Finder window: Cmd-W closed it. The check `! winfind` failed because
+  `winfind` still finds a "red button": the calendar widget's red circle at 76,107 (see above).
+* Cmd-D, Cmd-Shift-N, Cmd-Delete passed, as before.
+So bug 4 is not a platform bug. Suggested harness fix (not made: `apps/finder-cocoa/test/e2e` belongs to another session):
+`winfind` must require the three traffic-light colours (red 255,95,87; yellow 254,188,46; green 40,200,64) at the same y
+and 20 px apart, or look only below y = 40 in a region that excludes the widget column (x < 380 and y < 400), and the
+selection check of s02 should compare against the screenshot, not `pills` of 6 slots.
