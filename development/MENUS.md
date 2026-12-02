@@ -194,23 +194,29 @@ author knows them, **not captured on the real Finder** (the Mac VM was stopped):
 not exist in this Finder.  New Tab opens a window (no tabs).  Show View Options has no panel.  The glyphs of the key equivalents are boxes until `Keyboard.ttf` is on the
 cache disk (`macdeps/fonts.sh`; the cache disk of the GPU VM has 5 fonts: it needs the Mac VM, which was not started).
 
-**Checked on the GPU VM** (2026-12-02 18:48, `dg.iso`, the Finder of apps f32e121; WindowServer of the ISO, 16 roots): the File, Edit, View, Go, Window and Help menus open with
-their content, the new rows, glyph icons, the tag colour row and the dim of disabled items (`~/.pear/tmp/me2/mt1.png`, a montage of the held clicks).  Escape closes the File menu.
-Not verified live (the shared VM was rebooted, logged out or redeployed by other workers during every later slot, 8 attempts, see below): the Window/Edit rows after
-the "let AppKit add them" change, Library only with Option, hover, File > New Folder by click (**no crash was reproduced**: the click ended with the Finder alive and no
-`/tmp/finder-crash.txt`; the folder creation itself is exercised by scenario 4), the context menus of icons and of the window background.
-Findings of the attempts that are not about menus:
+**Checked on the GPU VM** (`dg.iso`, WindowServer of the ISO with 16 roots; 2026-12-02, runs at 18:48 and 21:21 (Finder of apps 1197e3a on top of the window agent's work), screenshots under
+`~/.pear/tmp/me2/`, not kept):
 
-* Click outside a menu: in one run a click on the desktop (640,600) did not close the open Go menu (`s16-go-outside`, the render side was the old 16-root WindowServer
-  then); the desktop window is the Finder's own, so the CGEvent goes to the same process that tracks the menu.  Not understood; `WSD_TRACE=1` of that click (event
-  type 1/2 for which window) was not captured.  Scenario 16 checks it.
-* A Finder with a text field built during `applicationDidFinishLaunching` (the Help search field) ran (pid alive, no crash file) but the desktop never showed its
-  menu bar or windows; without the field the same code drew.  Tied to the text-field hang in `EVENTS.md`.
-* Menu text drawn light on the light blur: after 17:00 UTC (the stack's day/night switch) a Finder menu showed icons and key glyph boxes but no item text, and the
-  list view lost the text of most rows.  Not analysed (QuartzCore / appearance).
+* File, Edit, View, Go, Window and Help open with their content, the new rows, glyph icons (SF Symbols), the tag colour row, disabled items dimmed.  Library of Go is hidden.
+* **Escape closes** the File menu, **a click outside closes** the Go menu (both seen in the 21:21 run; the earlier "outside click does nothing" was a session whose
+  menus had run out of render contexts, section 6).  A held click on an item runs it: **File > New Folder by click creates `untitled folder` and the Finder stays up
+  (pid unchanged, no `/tmp/finder-crash.txt`)**: the crash of "File > New Folder" could not be reproduced with this Finder; the earlier "crash" was most likely the
+  drag crash of scenario 12 (signal 4) or the Finder restart after a menu-less session.  If it comes back, `/tmp/finder-crash.txt` has the call stack.
+* The desktop context menu is drawn as the real one (picture compared by eye with `real-04-desktop-contextmenu.png`: New Folder, Get Info, Change Wallpaper…, Edit Widgets…,
+  Use Stacks, Sort By >, Clean Up, Clean Up By >, Show View Options, icons, separators; the dimmed rows are the ones without a command here).
+* The icon context menu (Open, Open With >, Move to Trash, Get Info, Rename, Compress "x", Duplicate, Make Alias, Quick Look "x", Copy "x", Share…, tag colours, Tags…) is drawn.
+* Not verified live: the Window/Edit rows after the "let AppKit add them" change, hover highlight, the window-background menu (a right click in a Finder window's empty
+  area showed no menu in one try: the click may have missed the icon view; not investigated), Cmd-key equivalents of the new masks, the glyph font.
+
+Findings of the attempts that are not about menus (8 slots on the shared VM were lost to reboots, logouts, redeploys and `kill -9` of the Finder by other workers):
+
+* A Finder with a text field built during `applicationDidFinishLaunching` (a Help search field) ran (pid alive, no crash file) but never drew its menu bar or desktop;
+  without the field the same code drew.  Tied to the text-field hang in `EVENTS.md`.  The field is not in the Help menu for now.
+* Menu text drawn light on the light blur: in one session after 17:00 UTC (the stack's day/night switch) a Finder menu showed icons and key glyph boxes but no item text,
+  and the list view lost the text of most rows.  Not analysed (QuartzCore / appearance); may have been the hung Finder above.
 * The login window did not take typed keys after a redeploy of the window server (`service macdesktop onestart` while a user session is up): a reboot is the only way back.
 * `launchd-stack.log` (`/var`, 512 MB tmpfs) fills in seconds when orphan `hid-stub` processes of an older stack spin ("receive error 10004002"): truncate it and
   `kill -9` the orphans, else the window server cannot write its log and the VM wedges.
 * Deploying a Finder with `kill -9` while the session runs often leaves the new Finder with no windows ("bug 7"); the e2e `vm_recover` then reboots the VM under the lock of
   whoever is testing, and several workers deploy their own Finder into the same VM, so a test result is only trustworthy when `ls -la` of the Finder binary is checked
-  right before the run.
+  right before the run.  `flock` is only a convention: nothing keeps a worker from rebooting the VM without it.
