@@ -134,6 +134,14 @@ Evidence (GPU VM on `de.iso`, `WSD_WINLOG=1` and `WSD_CA_DEBUG=1` switched on th
 * Test: `WindowServer/test/test_roots.c` (`make check`): 90 contexts of one client get 90 roots, the 17th is the 17th root, only the committing root is
   marked changed, the table stops at `MAXROOTS`.
 
+**Checked on the GPU VM** (2026-12-02 18:12, `de.iso` with the new WindowServer swapped in and the desktop restarted by `service macstack/macdesktop onestop; onestart`,
+login by VNC, Cocoa Finder): the bar menus draw with their content: File (30 items, tall), Edit, View, Window (screenshot montage `~/.pear/tmp/dt1.png`:
+3 rounds of Finder/File/Edit/View/Go/Window/Help held clicks, 0.6 s).  The Finder's scene grew from 7 to 9 contexts during that run; the 16-root limit was *not*
+reached on this fresh session (the 17th-context case itself was reproduced only on the build VM with a smaller limit, see above), so "no more empty menus after
+a long session" is argued from the old log (16 roots, context 103 unrooted) and the build VM test, not yet seen on a Finder that has opened 20+ menus.
+Not every held click opened a menu in that run (the Finder, Go and Help titles and the first Edit showed nothing, not even a frame): not understood yet, probably
+the click that closes the previous menu (the tracking is sticky) and the 1 s wait after Escape; `go1.png` / `go2.png` runs below.
+
 **Not done / open**
 
 * Contexts of windows that AppKit released are not reclaimed (the server is not told: there is no release message in the streams seen).  96 is enough for
