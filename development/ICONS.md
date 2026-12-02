@@ -45,9 +45,13 @@ The agent (`IconServices/agent/main.m`) now lets the framework's recipe draw a t
 returns the same pictures.  Every Mac program on pearOS gets the types, not only the Finder.
 
 ## What still differs from the Mac, and why
-* The recipe draws only the glyph.  The page, the text lines of `txt-fill`, the "CSV" tag, the archive background and the `script-text-badge` are images of CoreTypes' `Assets.car`; `-[CUINamedImage image]` of
-  `txt-fill/image_1120` ends in SIGILL in CoreUI on pearOS (`IconServices/test/iscar CoreTypes.bundle/Contents/Resources/Assets.car txt-fill/image_1120`; the names list works: 441 names).  Fixing the CoreUI decode (the
-  next owner: CoreUI repository) makes the framework's recipe draw the real Tahoe document icons; the agent's composition (`ComposeOverPage`) steps aside by itself when the recipe's image fills more than 30 % of the square.
+* The recipe draws only the glyph; the page and the fills do not come out (the reason inside IconRendering / CoreImage is not found yet; `test/isgen` shows the glyph alone for CSV and PDF and nothing for text).
+  CoreUI itself works on CoreTypes' `Assets.car` (`test/iscar`, 441 names): `txt-fill/image_1120` is the text lines of a document (the "Here's to the crazy ones" text, 8-bit gray + alpha and a 16-bit
+  extended-gray twin, on a 1120 x 1120 canvas), `ArchiveBackground_16/image_1120` the archive fill.  So the agent composes the Tahoe document the way the recipe would: page (`GenericDocumentIcon.icns`) + the type's
+  background image (found up the conformance chain from `UTTypeIcons/UTTypeIconBackgroundName`) + the recipe's glyph (`ComposeDocument` in `IconServices/agent/main.m`); it steps aside when the recipe draws its
+  own page (more than 30 % of the square).
+* Found on the way: writing a CGImage that CoreUI returned for those gray renditions straight to a PNG with ImageIO (`CGImageDestination`) dies in `_CFRelease.cold.2` (CF's HALT, SIGILL); drawing it into an RGBA
+  bitmap first works (`test/iscar`, `ISCAR_RGBA=1`).  An ImageIO / CoreGraphics bug for gray + alpha images on pearOS, for whoever writes thumbnails or Quick Look pictures.
 * The kind strings of declarations without a `UTTypeDescription` of their own (`public.plain-text`: "text", the Mac's Finder says "Plain Text Document") come from the Mac's other declaring bundles (apps register
   their own types too); lsd registers only CoreTypes.bundle and its `Contents/Library/*.bundle` so far.  Declarations of applications (`UTExportedTypeDeclarations` of TextEdit, Preview ...) are the next step in `lsd/types.m`.
 * Quick Look of the Cocoa Finder (`FCPanels.m`) is a window with the file's icon at 512 pt (or the picture); a real preview of PDF and text needs QuickLookUI / QuickLookThumbnailing, not available yet.
