@@ -227,10 +227,11 @@ Findings of the attempts that are not about menus (8 slots on the shared VM were
 
 Report of the worker that looked at "File / Edit / View / Help and the desktop context menu often show no menu at all" (e2e run `20261202-204502`, scenarios s11, s15, s16, ISO `dh`).
 
-**Found 1 (confirmed live on the GPU VM, fixed in WindowServer 4412b8c): a button that arrives in the same input report as a pointer move is pressed at the OLD place.**
-`WindowServer/src/input.c`, `ws_input_feed`: absolute positions (ABS_X, ABS_Y of a tablet, VNC, a touch screen) were applied only at `EV_SYN`, but the button
-(`EV_KEY BTN_LEFT`) was handled at once with the position of the previous report.  QEMU's VNC and every tablet send `ABS_X, ABS_Y, BTN, SYN`, so the press went to the window
-under the place the pointer had *left*.  Trace (`WSD_TRACE=1`, `vncctl.py down 126 14` after a click on the desktop):
+**Found 1 (confirmed live on the GPU VM, fixed in WindowServer 0e23cc3): a button that arrives in the same input report as a pointer move is pressed at the OLD place.**
+`WindowServer/src/input.c`, `ws_input_feed`: absolute positions (ABS_X, ABS_Y of a tablet, VNC, a touch screen) are applied at `EV_SYN`, but the button
+(`EV_KEY BTN_LEFT`) was handled the moment it came, with the position of the previous report.  `WSD_INPUT_LOG=1` on the GPU VM shows the order FreeBSD's tablet driver uses
+inside one report: **BTN (type 1, code 272), ABS_X, ABS_Y, SYN**, button first (`~/.pear/tmp/mnu/s2.log`).  So the press went to the window under the place the pointer
+had *left*.  Trace (`WSD_TRACE=1`, `vncctl.py down 126 14` after a click on the desktop, WindowServer 4412b8c-before):
 
 ```
 event 2 (down) for window 154 (the Finder's desktop window)   <- the press, pointer still at 640,500 for the server
@@ -239,10 +240,12 @@ event 3 (up) for window 154                                    <- the grab of th
 event 1 for window 0 ...                                       <- only now the pointer is on the bar
 ```
 
-So a click on "File" that comes together with the pointer's move reached the desktop (it only selected nothing, took the key window) and AppKit never saw a click
-on the bar: no menu, no frame.  A click that is preceded by a separate move (the `click` of vncctl moves, waits 0.4 s, presses) did not hit this, which is why some
-menus opened and others did not.  Real tablets and touch screens hit it on every first tap.  Fix: `flush_motion()` applies the collected motion (absolute and relative)
-and posts the move before the button changes.  Test: `WindowServer/test/test_input.c` (press and release in a report with a move; fails without the fix).
+So a click on "File" that comes together with the pointer's move reached the desktop (it took the key window and selected nothing) and AppKit never saw a click on the bar: no
+menu, no frame.  A click that is preceded by a separate report with the move (vncctl's `click` moves, waits 0.4 s, presses) did not hit this, which is why some menus opened and others did
+not; when the guest is slow the move and the press can also end up in one report.  Real tablets and touch screens hit it on every first tap.
+My first fix (flush the motion when the button comes) did not help because the button is BEFORE the position in the report (a live run showed the same trace again);
+the working fix collects the buttons of the report and tells the server at `EV_SYN`, after the motion (`btn_next`, `btn_dirty` in `ws_input`).
+Test: `WindowServer/test/test_input.c` (button first and button after the position, press and release with a move; fails without the fix).
 
 **Found 2 (live, GPU VM, `dh.iso` WindowServer, trace in `~/.pear/tmp/mnu/a.log`): a held click on another bar title while a menu is open ends in a closed menu.**
 Sequence File, Edit, View, Go, Escape, Help with a held click (0.45 s) on each title, 1.2 s apart: File opens, Edit shows nothing, View opens, Go shows nothing, Help opens
