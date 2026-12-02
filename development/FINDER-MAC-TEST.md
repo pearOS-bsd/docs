@@ -43,7 +43,7 @@ or one of the Finder bugs below.
 1. **The empty desktop got no click** (no deselect, no context menu, no rubber band): the Mac's window server hit-tests a transparent window by its pixels, a click on alpha 0 goes to the window below (pearOS' server hits the whole window).  Fix: the desktop view fills its dirty rect with alpha 1/255 (`FCDesktop.m`).
 2. **Rename on the desktop ended at once**: making the rename field first responder replaces the window's field editor and AppKit posts `controlTextDidEndEditing:` for it before the edit has begun, which ended the rename.  Fix: ignore the notification while the edit starts (`FCDesktop.m`).
 3. **Cmd-A in the search field selected every icon**: the Edit menu items have the controller as explicit target, so the field editor never saw Select All / Cut / Copy / Paste.  Fix: hand them to the field editor while a text field is being edited (`main.m`).
-4. **Kind strings**: `UTTypeCopyDescription` says "text" / "comma-separated values", the real Finder shows "Plain Text Document" (Get Info) / "CSV Document" (Launch Services' localized description).  Fix: `NSURLLocalizedTypeDescriptionKey` first (`FCFileOps.m`).
+4. **Kind strings**: `UTTypeCopyDescription` says "text" / "comma-separated values", the real Finder shows "Plain Text Document" (Get Info) / "CSV Document" (Launch Services' localized description).  Fix: `NSURLLocalizedTypeDescriptionKey` first (`FCFileOps.m`; verified on the Mac: "Plain Text Document", "CSV Document", "Folder"; the Kind column is too narrow for the long names, the real list shows "Plain Text" for .txt).
 (`cgev`, our event poster, needed key codes: AppKit text fields ignore the unicode string of a key event.)
 
 ## Differences from the real Finder
@@ -62,9 +62,14 @@ desktop 0.6 %, icon view 5.2 %, list 7.0 %, columns 5.6 %, gallery 13.6 %, menus
 * **Dock**: the Dock is the Mac's own (its tile list is not pearOS' list: Safari, Numbers...); it is the same in the real-Finder and Cocoa-Finder pictures.
 
 ## Not verified / left
-* The real Finder was only driven by the scripted capture (`capture-mac.sh real`); the scenario suite was not completed on the real Finder: the Mac VM stopped answering ssh (memory pressure on the host) while it ran, and the window scenarios use the toolbar offsets of our window (the real toolbar has another layout).  Findings from the partial run: see "Real Finder runs" below.
+* The scenario suite was run on the real Finder only for the desktop-side scenarios (see "Real Finder runs"); the window scenarios (6 to 9, 12) use the toolbar and sidebar offsets of our window and the real toolbar has another layout, so they were not ported.
 * No pixel parity yet (percentages above); the pearOS side of the comparison needs the same scene (`test/ref/capture-mac.sh --fixture` makes the files; window frame 920x520 at 180,64).
 * Not done in the Finder: widgets, Tags, Spotlight search, AirDrop / iCloud sidebar items, burn folders, Share, tabs, full screen (see `FINDER-REPLACEMENT.md`).
 
-## Real Finder runs (harness against the real Finder)
-(filled in below)
+## Real Finder runs (the same harness against the real Finder, `mac-e2e.sh OUT real ...`)
+Run: `~/.pear/finder-e2e-mac/final-real/` (the first two lines come from an earlier run of the same harness).
+PASS: s01 (menu titles, the five files, live update), s02 (selection, rubber band, Cmd-A), s04 (New Folder, rename by typing), s05 (duplicate, trash, Empty Trash), s11 (context menus), s13 (Cmd-W, Dock tile), s14 (stability), s15 (menus, File > New Finder Window).  s03 failed two checks that are about the harness, not the Finder: the window did open and listed inside.txt, but the real window opens at its own saved frame (title at another place than the OCR crop for our window) and TextEdit did not start within 10 s (Preview did).  So the scenarios describe the real Finder's behaviour: the same checks pass on both for the desktop, rename, trash, menus and context menus.
+Observed on the real Finder while doing so: its window opens in the last view mode used (here gallery), at (180,96) with the full-height sidebar; Cmd-N keys work as ours; the desktop icons of text and CSV files are blank white pages on this VM.
+
+## Host problem met on the way
+The Mac VM froze for 20 minutes: the host disk (`/`) was full (100 MB free; the qcow2 of the VM and other jobs grow), QEMU paused the VM with `io-error` (`query-status` over `~/.local/share/reims-ctl/vms/mac/qmp.sock`; `cont` after freeing space resumes it, no corruption).  Freed 2.9 GB (npm and apt caches).  The disk is still at 100 %: whoever starts the next big build should free space first.
