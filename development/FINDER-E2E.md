@@ -363,4 +363,6 @@ What was seen live (ISO 12, GPU VM, harness helper `deploy-test.sh` of the autho
 * s17 live (run 00:43): with the preference 1 a click hides the window (it slid up and out of the screen over the menu bar, red button gone, window region changed, desktop icons stay).  Found and fixed: vertical moves (the sliver showed over the menu bar: now left or right only), the daemon read the preference from a cache (`CFPreferencesAppSynchronize` before reading, so `0` now holds);
 * the window server of the VM lost its menu bar, desktop icons and widgets after the reboot at 00:24 (known degradation, one run void);
 
+* s09 5/5 and s10 3/3 live (ISO 12, Finder of apps e5ae2b6 on a fresh desktop fixture): the earlier failures were the harness: s09 read the status bar before the filter had settled on a lagging VM, s10 read the whole screen (dffee07 crops the info window); nothing in the Finder had to change.
+
 Not verified live yet: the return to the old place after the second click with the fixed daemon, removing a widget with its minus badge (s18 only checks the context menu), the animation frames.
