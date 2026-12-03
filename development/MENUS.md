@@ -422,3 +422,8 @@ Desktop context menu: New Folder, Get Info, Change Wallpaper, Edit Widgets (dimm
 
 **Other notes.**  `carender-stub` logs a memory entry that fails to map for a reason other than "not a memory entry" (kr 4) or a dead name (d e36770f).  The window server's resident size after many openings (900 MB, section 11) was
 not looked at.  **For the next ISO: darwinator 9ef41bf** (and d e36770f, c86aeb2 / 9266b5e for the stub's own hygiene).
+
+**s16 on the new module (2026-12-04 01:10, GPU VM, the Finder of another worker with the wallpaper-reveal / widgets work, `wmpref 0`)**: Help menu (Mac User Guide, Tips for Your Mac), desktop context menu (Change Wallpaper, Edit Widgets row read from a crop)
+and **File > New Folder by menu click now pass** (7 of 11; 5 of 11 on the ISO's module).  The 4 failures are all "the File menu does not open on the click at 126,15" in that run (Help at 373 opens): a Finder-build / widget-layout matter
+(the widgets had been moved on the desktop by earlier tests), not the render path: the same click opened the File menu 29 times of 30 in the `mloop` run before (Finder of apps 4641325).  Re-run s16 with that Finder in the next ISO.
+The harness reboots the VM when `probe_window` says degraded, which brings the ISO's module back: deploy the module again after such a run.
