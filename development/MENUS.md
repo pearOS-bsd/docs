@@ -395,3 +395,30 @@ colour dots in the wrong order from the 8th and a missing menu from the 9th.  Th
 names (`wscarender: out-of-line data 449/0, /2 ... /8, /40, /55` pushed, 59 asked) because `carender-stub` `map_entry` (`mach_vm_map` of the memory entry's port) fails for the others: something in the stub's (or darwinator's) Mach port / mapping
 resources runs out after about 10 menu openings.  Next step: run the stub with `CARENDER_TRACE=1` (it prints `port descriptor N name .. is not a memory entry` for a failed mapping) over the 9th opening and look at `procstat -v` / the kernel's port table
 of the stub (120 mappings at the end of the run).  The window server's resident size reached 900 MB after the 26 openings (contexts are never released: the Finder keeps them), worth a look too.
+
+## 12. ROOT CAUSE of the menus without text after ~9 openings: darwinator's table of port names had 1024 entries (2026-12-03, darwinator 9ef41bf)
+
+**Cause.**  `darwinator/src/mach_ipc.c` kept the port names of a task in a fixed table, `struct kent e[KE_N]` with `KE_N = 1024`.  When the table is full, `right_in` (the receive of a right) gets no entry
+and hands the receiver `MACH_PORT_DEAD` (0xffffffff) instead of a name, and `mach_port_allocate` fails.  XNU has no such limit.  `carender-stub` (the render server stand-in) holds one name per CAContext
+(its port), per fence (512 kept), per remembered client port (64) and receives one name for every shared-memory image of every commit (59 for one opening of the File menu, plus ~110 other descriptors:
+colour dots, symbols).  With the contexts of the Finder, Dock, Control Center and the menu openings (AppKit makes a new window and CAContext per opening) the table was full after about nine openings:
+from then on the descriptors of a commit named `MACH_PORT_DEAD`, `map_entry` failed for them (`mach_vm_map` of a dead name) and the window server got 10 of 59 images (the rows without text, the stripe of
+noise where a label was never delivered, the colour dots in the wrong order from the 8th opening, a missing menu from the 9th).  Everything the earlier sections found (layer ids reused across contexts, `ool_drop`,
+giving up the memory-entry names, `vm_deallocate` of the stub's out-of-line copies) was real and moved the first bad opening from the 4th to the 9th; it each time only freed a few names.  The `ca_scene`
+and render-server tables of section 9 had no part in it.  Evidence: `tests/c/portnames.c` on the build VM with the old module: `allocation stopped at 1012` (1024 minus the task's own names), `mach_port_names lists 1024`.
+
+**Fix (layer 0, darwinator 9ef41bf).**  The names of a task are in chunks of 1024 entries that are made when the names run out and never move (`ch[]`, `KENT(t, i)`, `KE_CNT(t)`; up to 256 chunks);
+the chunks go back when the task dies.  `tests/c/portnames.c` (a Mach-O: 5000 receive rights, `mach_port_names` lists them, a send right for each): `ok` 4 of 4 with the new module.  Build line in the file's comment.
+
+**Result on the GPU VM** (ISO 12, darwinator 9ef41bf loaded by hand, see below; `mloop.sh`: File and Go alternately, OCR of the File menu after every opening): **30 openings, 29 with the text** (the 29th: the
+click did not open a menu at all, the screenshot shows the desktop; the 28 before and the 30th after are right), where the same loop on the ISO's module failed from the 9th.  Help menu: "Mac User Guide", "Tips for Your Mac".
+Desktop context menu: New Folder, Get Info, Change Wallpaper, Edit Widgets (dimmed: `cmdEditWidgets:` has no editor yet, the OCR of the whole menu skips dimmed rows, s16 now also reads a crop of that row).
+
+**Deploying a kernel module on the shared GPU VM without a reboot** (the ISO's root is read-only, so `cp` over `/boot/modules` and `/usr/libexec/pearos` fails): stop the session, kill every Mach process
+(`service macdesktop onestop; service wsbsd_macstack onestop`, then `pkill -9 -f` the paths `/sbin/launchd`, `/usr/libexec/`, `/System/`, `/tmp/big/`, `/usr/sbin/notifyd`, WindowServer, `/tmp/wm-stub`;
+`kldunload darwinator` says "Device busy" while one lives), `kldload /root/darwinator.ko.new` (built on the 2222 build VM against `/tmp/isowork/src/usr/src/sys`: `dzreload.sh` builds it), then
+`mount -t nullfs /root/carender-stub.new /usr/libexec/pearos/carender-stub` for a new stub, `service macdesktop onestart; service wsbsd_macstack onestart`, and type `pear` + Return at the login window with the monitor's
+`sendkey`.  A reboot (also the harness's `reboot_vm` when `probe_window` says degraded) brings the ISO's module back.
+
+**Other notes.**  `carender-stub` logs a memory entry that fails to map for a reason other than "not a memory entry" (kr 4) or a dead name (d e36770f).  The window server's resident size after many openings (900 MB, section 11) was
+not looked at.  **For the next ISO: darwinator 9ef41bf** (and d e36770f, c86aeb2 / 9266b5e for the stub's own hygiene).
