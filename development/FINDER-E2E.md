@@ -272,3 +272,13 @@ Not Finder, found by the run:
 | s12 | drag never ends (see above) | WindowServer / SkyLight |
 
 Open Apple questions: none new.  Evidence for what the Finder does is in the commits (`git log apps/finder-cocoa`).
+
+### Run 3b: s11 / s15 / s16 alone (menus worker, 2026-12-03 03:00 laptop time, Finder of apps 2539c22 on `dj.iso`)
+
+| scenario | alone | cause of the run-3 failure |
+|---|---|---|
+| s11 context menus | 5/5 (also on a fresh boot) | collateral: a window and a never-ending drag session (s12/s13) left the Finder in a bad state; the click at 600,450 landed in the open window |
+| s15 menu bar menus | 10/13 before the fix; 13/13 after the harness fix | the test looked for disabled (dimmed) rows: Undo, as Icons, Minimize; the real Finder dims them with only the desktop and OCR cannot read dimmed text; now Select All, Sort By, Cycle Through Windows |
+| s16 | 5/11 on a fresh boot (File menu content, Escape, outside click, Go pass; rows changed to New Finder Window / Get Info) | after the 24 openings the menu has icons and no text and the following menus never show: render server tables of the ISO's WindowServer (MENUS.md 9, fixed in the sources, not in `dj.iso`) |
+
+Rule for every scenario that follows a drag test: restart the Finder (`kill -TERM`, launchd starts a new one, not `kill -9`) before the menu scenarios, or run the drag scenario last (`run-all.sh` does).  Details and the menu fidelity list: `MENUS.md` section 10.

@@ -327,3 +327,44 @@ it ("pushed" lines) and `procstat -kk` of the Finder's main thread shows where i
 
 **What the main agent must integrate:** WindowServer 0e23cc3 (and 4412b8c before it, superseded) into the next ISO; `make check` runs `test_input` (new cases).  Nothing in apps/finder-cocoa or test/ref was touched.
 Do not redeploy the window server on the shared VM with a session up unless you can log in by typing without a click (the e2e `vmboot.sh` login uses monitor keys and is fine).
+
+## 10. Menus after the e2e run 3 (2026-12-03, apps 2539c22 and later)
+
+**s11 / s15 / s16 re-run alone** (`test/e2e/one.sh s11 s15`, fresh Finder, one slot each):
+
+* **s11 passes 5/5 alone.**  Its failure in run 3 was collateral: the window of s13/s12 was still open (the click at 600,450 landed in it) and a drag session of s12 that never ends keeps the Finder in CoreDrag's
+  loop (no key or click reaches a window).  Fresh `kill -TERM` of the Finder (launchd starts a new one) clears it; every probe of this section restarts the Finder first.
+* **s15 failed 3 of 13 for a harness reason**: the menus open and draw (screenshots `out/mnu-025615/s15-*.png`), but the rows the test looked for ("Undo", "as Icons", "Minimize") are DISABLED with only the desktop,
+  exactly as in the real Finder (`real-06-menus.txt`), and OCR does not read dimmed text on the light blur.  The test now looks for an enabled row of each menu (Select All, Sort By, Cycle Through Windows).
+* **s16** looked for "New Folder with Selection" and "Open With" in the File menu: dimmed / submenu rows; it now looks for "New Finder Window" and "Get Info" (enabled in the real dump with no selection).
+
+**Key glyphs ("?" boxes) fixed: `Keyboard.ttf` was missing from the cache disk.**  The Mac VM cannot start next to the other VMs (24 of 31 GB used), so the fonts of `macdeps/fonts.sh` were read OFFLINE from the stopped Mac VM's disk:
+`sudo modprobe nbd; sudo qemu-nbd -r -c /dev/nbd3 ~/.local/share/reims-ctl/vms/mac/disk.qcow2; sudo chmod a+r /dev/nbd3p2; apfs-fuse -v 3 /dev/nbd3p2 /mnt/mac` (volume 3 is the System volume; `apfs-fuse` is in `~/.local/bin`),
+files from `/mnt/mac/root/System/Library/Fonts`, kept in `~/.pear/macdeps-fonts/` (Apple's files, outside every repository).  `macdeps/fonts.sh` takes `FONTS_FROM=<that directory>` (2a8626e) and `e2e/vmboot.sh` copies
+`~/.pear/macdeps-fonts/*` into `cache.img` while the VM is down (`FONTS=none` skips).  Checked live on the GPU VM (Keyboard.ttf and Apple Symbols.ttf copied into the guest's `/System/Library/Fonts`, Finder restarted):
+the Edit menu draws `⌘ Z`, `⇧⌘ Z`, `⌘ X ...`, `fn D`, `fn E` and the submenu arrow of AutoFill instead of boxes with "?".  The cache disk itself was NOT written while a VM was using it: the next `vmboot.sh` does it.
+
+**Window-background context menu (and the item menu) in the list, column and gallery views** (`FCMenu.m` `FCFillContextMenu`, the three view classes set `menu` with their delegate's `menuNeedsUpdate:`; before, only the icon view and the
+desktop had one, so a right click in a list window showed nothing).  A right click on an item selects it unless it is selected, on nothing deselects and shows the background menu.  Checked live in all four views
+(`~/.pear/tmp/mnu2/t2/bg-*.png`, `item-*.png`): icons, list and columns show New Folder / Paste / Get Info / Use Groups / Sort By / Clean Up / Clean Up By / Show View Options; item menus show Open (Open in New Tab / Open in New Window for
+a folder), Move to Trash, Get Info, Rename, ..., the tag colours row.  Gallery: the strip's selected item always has the item menu (the preview box is not our view, a right click there shows nothing).
+**The rows of the background menu are NOT from the real Finder** (the Mac VM was not available; the rows of the icon view come from what macOS shows to the author): capture `real-07-window-contextmenu` when the Mac VM runs.
+
+**Edit / Window / View rows**: AppKit's own AutoFill, Start Dictation..., Emoji & Symbols rows (Edit) and Move & Resize, Full Screen Tile, Remove Window from Set (Window) show in the right place (`s15-Edit.png`, `s15-Window.png`);
+the rows were compared one by one with `real-06-menus.txt` (titles, order, key bits, alternates): equal.  Differences that are on purpose: with no window `Hide Sidebar` / `Hide Toolbar` are shown (they read `Show Sidebar` /
+`Show Toolbar` before: AppKit's `toggleToolbarShown:` validates against the desktop window, now `cmdToggleToolbar:`); Go > Recents, AirDrop, Network, iCloud Drive, Shared and Connect to Server... are disabled because the Finder has no
+destination for them yet (the real ones are enabled), Help > the two guides open a web page.
+
+**Help search field: NOT in the menu.**  Tried in `menuNeedsUpdate:` of the Help menu (a text field made at launch kept the Finder from drawing, section 7): the row draws with its magnifier and "Search" placeholder
+and takes the focus ring on a click, the Finder does not hang, but typed characters do not appear in it and **Escape and a click outside no longer close the Help menu** (every later e2e step failed: the menu stayed open, the
+menu bar did not answer).  Taken out again (apps 4641325).  The real row is AppKit's own `helpMenu` search item on a Mac; it needs the text-field input fix of `EVENTS.md` first.
+
+**Hover highlight**: in the popup (context) menus the row under the pointer gets the accent-coloured pill with white text (`~/.pear/tmp/mnu2/t2/bg-0.png`, `bg-2.png`: New Folder).  In the menu bar's menus the hovered row
+turns its text white but NO pill is drawn behind it (`~/.pear/tmp/mnu2/e01.png`, Edit > Select All, fresh Finder, 3 s after the pointer arrived; the pixel difference to the unhovered picture is the text only).  AppKit tracks the
+state (the text colour follows it), so the missing piece is the fill that HIToolbox / CoreUI draws for a bar menu's selected row: open, not a Finder problem (layer 3: HIToolbox, CoreUI, Solarium).
+
+**Result of the final run** (fresh boot of the GPU VM with the Finder of apps 4641325, `out/mnu-final2`): **s11 5/5, s15 13/13, s16 5/11.**  The six s16 failures are one cause: after the 24 openings of File and Go
+(the loop of the scenario) the File menu draws its icons but NO text (`out/mnu-final2/s16-file-again.png`), and the Help menu, the desktop context menu and File > New Folder after it are never shown (the old File menu stays on the
+screen).  This is the exhaustion of the render server's tables that section 9 fixed in the sources (WindowServer 0fec8df..040dad0, SkyLight b1270f6..aa2530d, carender-stub e88b8ee: ca_scene images/queues, 96 contexts per client, contexts never freed): **the ISO's
+WindowServer of `dj.iso` has none of it**, so s16 stays red until an ISO with those commits is booted (not built here: no full ISO was allowed).  The "menu text drawn light on the light blur after 17:00 UTC" of section 7 is the
+same thing (icons and key glyphs drawn, no text), not a day/night effect: it showed after many menu openings, not at a time of day.
