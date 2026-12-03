@@ -368,3 +368,30 @@ state (the text colour follows it), so the missing piece is the fill that HITool
 screen).  This is the exhaustion of the render server's tables that section 9 fixed in the sources (WindowServer 0fec8df..040dad0, SkyLight b1270f6..aa2530d, carender-stub e88b8ee: ca_scene images/queues, 96 contexts per client, contexts never freed): **the ISO's
 WindowServer of `dj.iso` has none of it**, so s16 stays red until an ISO with those commits is booted (not built here: no full ISO was allowed).  The "menu text drawn light on the light blur after 17:00 UTC" of section 7 is the
 same thing (icons and key glyphs drawn, no text), not a day/night effect: it showed after many menu openings, not at a time of day.
+
+## 11. Menu rows without text after the 4th opening (2026-12-03, WindowServer cfeb45f..HEAD, SkyLight "carender: out-of-line data")
+
+**Symptom (e2e s16, `out/20261203-144653`, `-170829`).**  The File menu is right for the first four openings; from the fifth on the rows below "New Tab" have their icons and no text, one row shows a diagonal stripe of noise
+where a label should be, the colour dots come in the wrong order and, later, the Help menu and the desktop context menu are not shown.  Stable after that (30 openings: the same picture), so it is a state that goes wrong once, not a leak that grows.
+Measured with a loop that opens File and Go alternately and counts dark pixels of the menu (`loop.sh` pattern: crop 100,30 280x640 after every opening): 4 openings equal, then a step.
+
+**What the wire log shows (`WSD_CA_DEBUG=1 CA_DEBUG=1` through `/var/run/wsbsd/wsd.env`).**  AppKit makes a NEW window and a NEW CAContext for every opening of a menu (File: contexts 30, 32, 34, 36, 38; Go: 31, 33, ...) and
+releases them late or never.  The layers of the 5th File menu have the SAME ids as the layers of the 1st (the id is the address of the CALayer, the heap gives the freed addresses again: 29 of 773 layer ids appeared in two to five
+contexts).  The commit streams of context 36 and 38 are identical in structure (107 images, the same sizes), so the data arrive right; the render server mangles them.  Three things in the server fitted that and were fixed, each with a
+test in `WindowServer/test/test_ctxfree.c`:
+
+1. `ca_scene.c` `get()`: a layer id that another context had was taken over with all its OLD state (images, sub-layer order, positions): a layer must start with its defaults when a different context commits it
+   (the Mac's render server keeps the objects of every context apart), except a `CALayerHost` (ControlCenter's status items move a live host layer to a newer context, which only sends what changed).  A late commit of an OLDER
+   context (the teardown of a closed menu: hide, unhook) must not take a layer back from a newer one; it goes to a scratch layer.  Contexts are numbered in the order the client made them.
+2. `ca_scene.c`: the table of image queues (`Q[32]`, the backing stores of text and symbols) was fixed and global: it grows now (`queue_register`).
+3. `SkyLight/server/sls_carender.c`: the out-of-line data of a message stayed in a 512 entry table until it was evicted; a commit takes only what it decodes, so the leftovers filled the table after about five openings and the newest
+   messages' images came out of recycled slots.  The data of a message is dropped once the commit that names it is decoded (`ool_drop`) and the table has 8192 slots.
+
+Where this stands is in the "Result" paragraph below (the last live run); the order of events in `get()` is the one thing to remember: **the same layer id in two contexts is normal for AppKit**.
+
+**Result (live, GPU VM, 21:20 laptop time).**  The loop (File and Go alternately, a crop of the File menu after every opening) before this section's fixes: 4 good openings, then rows without text or noise.  Each fix moved the first bad
+opening: layer reset / ghost + image queues + out-of-line data: 5 good, then noise; `carender-stub` giving up the memory entries' port names (d 9266b5e): 9 good (screenshot `m11-*`); `vm_deallocate` of its out-of-line memory (d, last commit): 8 good, the
+colour dots in the wrong order from the 8th and a missing menu from the 9th.  The cause of the final failure is NOT found.  What the last logs show: in the bad openings the window server receives only 10 of the 59 shared-memory images a commit
+names (`wscarender: out-of-line data 449/0, /2 ... /8, /40, /55` pushed, 59 asked) because `carender-stub` `map_entry` (`mach_vm_map` of the memory entry's port) fails for the others: something in the stub's (or darwinator's) Mach port / mapping
+resources runs out after about 10 menu openings.  Next step: run the stub with `CARENDER_TRACE=1` (it prints `port descriptor N name .. is not a memory entry` for a failed mapping) over the 9th opening and look at `procstat -v` / the kernel's port table
+of the stub (120 mappings at the end of the run).  The window server's resident size reached 900 MB after the 26 openings (contexts are never released: the Finder keeps them), worth a look too.

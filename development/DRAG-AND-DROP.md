@@ -108,3 +108,28 @@ an unknown context port gives size 0x24 and the code 0x38.
   AppKit-defined event, `wsd.c` ~line 366, which the window server sends with `f.x, f.y` of the centred window; `SLSGetWindowBounds`).  Next step: decompile `NSCoreDragTrackingProc` / `-[NSDragDestination _draggingEntered]`
   (AppKit 0x7ff8070b613c) and see which call gives the origin.  The e2e check "dragging a file from the window to the desktop puts it on the desktop" passes vacuously: the fixture puts
   `Beta document.txt` on the Desktop already; look at the Finder log (`touch /tmp/finder-debug`, lines `drag: session ended, operation 16`) instead.
+
+## Where AppKit's `draggingLocation` comes from (2026-12-03, decompiled AppKit 26.7.2, dyld cache 0x7ff8070b6d74)
+
+`-[NSDragDestination draggingLocation]` (the object behind `NSDraggingInfo`):
+
+1. `CoreDragGetMouseLocation(dragRef, &p, NULL)` (HIServices) returns the drag's `mouse` field (drag info + 0x28): the **global** pointer position, written by `SampleMouseAndKeyboard`
+   from `CGSCurrentInputPointerPosition` (or the location of the CGEvent when the drag is fed by events).  Nothing converts it before.
+2. `CGSGetCatenatedWindowTransform(connectionID, [NSApp ...], windowNumber, &t)` (SkyLight `SLSGetCatenatedWindowTransform`) gives six doubles `a b c d tx ty`;
+   `x' = a*x + c*y + tx`, `y' = b*x + d*y + ty` (the code adds `0x20` / `0x28` of the matrix, the translation).
+3. The result is `(x', windowFrame.height - y')`: the Cocoa window point (origin bottom left).
+
+So the screen to window conversion of a drag lives entirely in that transform: **the transform of a window at (ox, oy) has to carry `tx = -ox`, `ty = -oy`**.
+With the identity (what `SLS_MSG_GetWindowTransform` answered, "recorded on a macOS runner" for a window without a transform) the location is `(screen x, H - screen y)`,
+exactly the wrong value measured in e2e s12 for a window at {{180,268},{920,436}}.  `SLSGetCatenatedWindowTransform` asks the server through `__CGSGetWindowTransform`
+(message 30034, entry 0x7fffff00) when the window has no mapped shared state (`GetWindowShmemReference` fails on pearOS) and reads six floats from the window's shared state otherwise.
+`-[NSEvent _initWithCGEvent:eventRef:]` uses the same call but keeps the event's own point when `a == d == 1`, which is why events (clicks) were never affected.
+
+### Fixed (2026-12-03): the shared window state carries the translation (WindowServer, `wsd.c` `wsd_window_state_moved` / `wsd_window_state_sync`)
+
+The Finder never asks the server for the window transform (no message 30034 in the trace): its windows are "mapped" (`GetWindowShmemReference`), so `SLSGetCatenatedWindowTransform` reads six floats at 0x14 of the
+window's shared state, and the server had written the identity there (the layout read on the Mac VM for a window that is not on the screen).  The server now writes `tx = -x`, `ty = -y` (floats at 0x24 / 0x28) when it
+places or moves a window and re-checks once per loop for windows the client moves itself.  Live (GPU VM, e2e fixture window at {{180,162},{920,436}}): the drag of `Alpha.txt` onto `Folder1` ends with
+`drag: session ended, operation 16` and the file is in `Folder1` (before: operation 0, nothing moved).  Evidence for the sign: the decompiled `draggingLocation` above (global point -> `x' = ... + tx` -> window point);
+nothing was compared with a Mac (the Mac VM was not started).  After a successful drop the Finder died once, two seconds later, in a malloc error while drawing glyph shadows (`finder-crash.txt`: `malloc_zone_error` <-
+`tiny_malloc_from_free_list` <- `symmetric_convolve` <- `CABackingStoreUpdate_`): heap corruption somewhere before, not located (the file had moved).
