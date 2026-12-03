@@ -55,3 +55,56 @@ served by the `com.apple.pasteboard.1` Mach service (Apple's `/usr/libexec/pboar
 ## What still fails / not verified
 
 See the end of `FINDER-E2E.md` ("Fix status 2026-12-02").
+
+## Root cause of "the drag starts and never ends" (2026-12-03, e2e s12)
+
+The suspicion of the earlier round (the cursor / button bytes of the event scoreboard, the window server's event path) was wrong: they work.  Measured on the GPU VM:
+
+* WindowServer (`WSD_TRACE=1 WSD_INPUT_LOG=1`, set at run time through `/var/run/wsbsd/wsd.env`) pushes every motion and the release to the Finder as datagrams, the Finder's
+  event thread pulls each one at once (`GetPortStreamOutofline`), the scoreboard follows every motion (`scoreboard cursor x,y`) and the button byte goes 1 -> 0 at the release
+  (`WSD_SB_LOG=1`).  A test client reads cursor and buttons right (`CGEventSourceButtonState(0, 0)`).
+* After the 5th motion event the Finder sends the window server nothing more, and its main thread sits in `mach_msg`.  `kill -TRAP` on the stuck Finder makes its own crash
+  handler (`main.m` `FCCrashHandler`) write the main thread's call stack (`/tmp/finder-crash.txt`):
+
+      mach_msg -> -[CAContext createSlot] (QuartzCore) -> -[CDImageComponent dictionaryRepresentationInCAContext:] (HIToolbox)
+      -> -[CDImageData createDictionaryRepresentationInCAContext:] -> __DragInfoPtrCreateDictionaryRepresentationForImageData
+      -> BuildIPCPackage -> SendDragIPCMessage (HIServices) -> CoreDragStartDraggingAsync -> -[NSCoreDragManager _dragUntilMouseUp:initialEvent:async:] (AppKit)
+
+  `CoreDragStartDraggingAsync` builds the IPC package of the drag image (the package that goes to the drag target) *before* its tracking loop starts; the image dictionary needs
+  a CoreAnimation slot, and `-[CAContext createSlot]` sends request 0x9d13 (40211, `__XCreateSlot` on the server side) to the render server and waits for the answer (id
+  0x9d77).  `carender-stub` (the CARenderServer of pearOS, `d/darwin/carender-stub`) did not know the request, never answered, and the main thread waited for ever: the loop that moves
+  the badge and sees the button go up (`SampleMouseAndKeyboard`) never ran.  Everything else the drag does after that was never reached.
+
+Fix: `carender-stub` answers 0x9d13 like `__XCreateSlot` + `CA::Render::Context::new_slot` of QuartzCore 26.7.2 (decompiled with `llvm-objdump` of the extracted image): header-only request to the
+context's port, simple answer 0x9d77 of size 0x28 (return code at 0x20, the slot at 0x24); the slot is a random non-zero 32-bit number that is not in the process-wide slot table;
+an unknown context port gives size 0x24 and the code 0x38.
+
+### Also found on the way (window server / SkyLight, fixed, test in `WindowServer/test/test_props.c`)
+
+* `CGEventSourceButtonState` / `FlagsState` / `KeyState` with a source other than 0 (the HID system state, id 1: AppKit's `[NSEvent pressedMouseButtons]`, `modifierFlags`) send
+  `GetEventSourceState` (32039) through `CGSEventSourceCache::server_get_event_source_state_for_id`.  It got the recorded error reply, the client shut the event server port down and
+  the next call deadlocked in `psynch_mutexwait` (a test tool hung for ever in `CGEventSourceButtonState(1, 0)`).  `SkyLight/server/sls_session.c` now answers like the real server:
+  complex, id 32139, size 0x40, two MOVE_SEND port descriptors, NDR and an int; the memory (0x3c8 bytes from offset 0) has the layout of the first source's state: flags @0x188, the
+  source id @0x18c, buttons @0x194, a valid byte @0x3c0; the HID state follows the hardware.  Source 0 keeps the error reply of the harvest.
+* `WSD_TRACE` is read on every request (it was latched at the first one, so `wsd.env` could not turn it on), `WSD_SB_LOG=1` traces the scoreboard, the datagram wakes and the stream pulls are traced.
+* How to look at a stuck AppKit program on pearOS: `procstat -kk` only shows the kernel side; a SIGTRAP to the Finder gives the user stack (thread-directed signals are not delivered to the
+  right thread by this darwinator build, so a probe thread cannot dump the main thread); `truss` and `dtrace` do not see Mach-O system calls.
+
+### State after the fixes (2026-12-03, GPU VM, `d` de9ad12 + darwinator e9d37be + SkyLight/WindowServer 2026-12-03)
+
+* **The drag now ends**: the badge follows and goes away at the release, `drag: session ended` is logged, the Finder survives; a drag from a Finder window to the desktop moves the item (the
+  log says `operation 16` and the window shows one icon less: a Folder2 / pic.png moved to `~/Desktop`).  Click and double click are unaffected: e2e s03 (double click) 6/6, s02 (selection) 6/7 (Cmd-A, flaky since before).
+* **Sandbox extensions** (second thing the drag needed): reading a file URL from the drag pasteboard (`FCPathsOfDrag` -> `-[NSPasteboard readObjectsForClasses:]`) killed the Finder with SIGSEGV
+  in `_platform_strcmp` <- `sandbox_extension_consume` <- `_CFPasteboardConsumeSandboxExtensionData`.  pboard asks the kernel for a token (`__sandbox_ms("Sandbox", 5, ...)`, libsystem_sandbox
+  `sandbox_extension_issue_file`); darwinator's `__mac_syscall` said "success" and left the token buffer empty, so the data was empty, `CFDataGetBytePtr` gave NULL and consume (`strcmp(token,
+  "invalid")`) crashed.  darwinator (`syscalls_compat.c`) now writes a token `pearos-ext;<class>;<path>` for call 5 and gives a handle for call 6 (consume).  Loading it into the GPU VM needs every Mach
+  process stopped: `kldunload darwinator; kldload new.ko` as in `/root/cur/dzreload.sh` (the redeploy script of this work: stop macstack and macdesktop, kill the Mach daemons, reload, start; log in again by typing `pear` + Return).
+  carender-stub on the ISO sits on a read-only file system: `mount -t nullfs /tmp/cs.new /usr/libexec/pearos/carender-stub` puts a new one in place.
+* **Still open: the drop onto a folder icon inside a window** (s12 check 1 and 2).  The drop is performed (`performDragOperation`) but at the wrong place, because AppKit's `draggingLocation`
+  is wrong: for the pointer at screen (780, 191) and a window whose frame is {{180, 268}, {920, 436}} (correct in AppKit and on the screen) it is {780, 245} = (screen x, window height - screen y),
+  i.e. computed with the window's origin at the top left of the screen.  The Finder's view conversion, `window.frame` and `viewinwin` are right.  `GetDragTarget` asks the window server with
+  `SLSFindWindowAndOwner` (30014): its reply now carries the point in the window (`windowPoint`, two ints at 0x24 / 0x28, decompiled; the value is the point minus the window's origin, not yet
+  compared with a Mac) but the location did not change, so AppKit takes the window origin from somewhere else (candidates: the window bounds AppKit keeps from the server's `window moved`
+  AppKit-defined event, `wsd.c` ~line 366, which the window server sends with `f.x, f.y` of the centred window; `SLSGetWindowBounds`).  Next step: decompile `NSCoreDragTrackingProc` / `-[NSDragDestination _draggingEntered]`
+  (AppKit 0x7ff8070b613c) and see which call gives the origin.  The e2e check "dragging a file from the window to the desktop puts it on the desktop" passes vacuously: the fixture puts
+  `Beta document.txt` on the Desktop already; look at the Finder log (`touch /tmp/finder-debug`, lines `drag: session ended, operation 16`) instead.
