@@ -255,3 +255,20 @@ Not Finder, found by the run:
 * **Menu bar clock (s01)**: ControlCenter's clock status item is drawn at the bottom left of the screen ("Wed Dec 2 ..." at 5,790) on some boots instead of the top right; on other boots it is right.
 * **Dock tile click (s13)**: with no window open the Finder does not open one when its Dock tile is clicked; the Dock (`dock-cocoa`) never posts `com.wsbsd.dock.reopen`, the Finder relies on the reopen Apple Event of Launch Services (`applicationShouldHandleReopen:hasVisibleWindows:`), which does not arrive.
 * **Menus of the menu bar (s15, s16)** are the menus work.
+
+### Result of the last run of this round (ISO 10, fresh boot, `out/20261203-021...` = the run after the confirmation window and status bar fixes)
+
+7 of 16 scenarios pass: s02 selection (Cmd-A included), s04 New Folder and rename (desktop and window), s05 duplicate / trash / Empty Trash (the confirmation window), s07 sidebar / Back / Forward / Cmd-Up, s08 bars and icon-size slider, s10 Get Info, s14 stability (no Finder death).
+(s06 14/15 and s01 14/15, s03 5/6, s09 4/5.)
+
+| scenario | what is left | whose |
+|---|---|---|
+| s01 | the clock: ControlCenter's status item is at the bottom left on some boots | ControlCenter / menu bar |
+| s03 | Preview did start (its log is in `/tmp/Finder.log`), the check looked with `pgrep` on the host: fixed in `lib.sh` `PWAIT` after the run, not re-run | harness (fixed) |
+| s06 | `Cmd-1` (View > as Icons) from the column view leaves the content white (the icon grid has its 7 entries, `/tmp/finder-debug` shows the layout; the popup route to the icon view works): a view created after the column view is not painted | Finder window code / compositor, open |
+| s09 | filtering works; the status text "1 item, N GB available" is drawn left of the window's content, under the sidebar (cut to "t available"): the field's frame is wrong after the bar is created later | `FCBrowser.m` `makeStatusViews` / `relayout`, open |
+| s13 | the Dock tile click does not make the Finder open a window (see above); the first check failed because the Get Info window of s10 left the list window inactive (gray traffic lights, `winfind` looks for the red one) | Dock / Launch Services, harness |
+| s11, s15, s16 | popup and bar menus after a window problem; s11 passed in an earlier run of the round (5/5) | menus work |
+| s12 | drag never ends (see above) | WindowServer / SkyLight |
+
+Open Apple questions: none new.  Evidence for what the Finder does is in the commits (`git log apps/finder-cocoa`).
