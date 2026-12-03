@@ -14,6 +14,10 @@ Owner request (2026-12-01): the Finder must be complete "with widgets like the M
 | WidgetKit extensions (real Weather, Photos, Notes ...) | **not run**: they need chronod, ExtensionKit and a renderer, see the plan below |
 | battery widget | not done: pearOS has no power source data in IOKit yet |
 
+## Edit mode (2026-12-03)
+
+"Edit Widgets..." now does what the Mac does in outline: the Finder's desktop menu item (`cmdEditWidgets:` in `apps/finder-cocoa/main.m`) posts the distributed notification `com.wsbsd.widgets.edit` (a name of our own, like `com.wsbsd.wallpaper.changed`: how the Mac's Finder reaches Notification Center is not known), `NCHost` shows the gallery **and puts every widget into edit mode**: a grey minus badge (22 pt, at the card's top left corner) on each widget; a click on a badge removes that widget (instance and placement, saved at once), dragging still moves a widget, **Done** (or the gallery's close button) ends the mode.  The context menu of a widget has the same items as before (sizes, Remove Widget, Edit Widgets...).  Badge size and position are our reading of macOS screenshots, not measured.
+
 ## Measured geometry (Mac VM, macOS 26.7.2, 1280 x 800, 2026-12-01)
 
 | | |
