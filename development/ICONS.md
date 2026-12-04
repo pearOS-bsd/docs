@@ -97,9 +97,11 @@ source open.  It is the second place where GPL material lives, next to `metal2vu
 The BSD-2-Clause repositories do not contain and do not link any of that code; Apple's `CoreUI` (a different process image, loaded from the Mac cache disk) reads the data file.
 Never copy anything from Apple's glyphs: the symbol NAMES (`chevron.right`, `square.grid.2x2` ... what AppKit, the Finder and the Control Center request) are API and are the keys; the pictures are ours.
 
-**Switch.**  `GLYPHS=own sh iso/build.sh` (opt-in; `GLYPHS_CAR=/path/CoreGlyphs.car` takes a catalogue that is already built): the image gets our catalogue at `/usr/share/pearos/glyphs/CoreGlyphs.car`,
-`etc/rc.d/wsbsd_macdeps` links it in place of Apple's `Assets.car` of the CoreGlyphs bundle at boot, and the legacy Apple catalogues for the GNUstep file panels
-(`DesktopServicesPriv.car`, `CoreGlyphs.car`, `CoreTypes.car` under `/usr/local/share/wsbsd/coreui`) are not installed.  Without the switch the image is unchanged.
+**Switch.**  Since 2026-12-05 (owner decision: "we use our own glyphs, and we put them in the repo where the Apple ones are now, so we remove the Apple ones") our glyphs are the DEFAULT of `sh iso/build.sh`:
+the image gets our catalogue at `/usr/share/pearos/glyphs/CoreGlyphs.car` and our pictures at `/usr/share/pearos/icons/CoreTypes/*.icns` (section "Pictures of our own" below);
+`etc/rc.d/wsbsd_macdeps` links them in place of Apple's `Assets.car` of the CoreGlyphs bundle and of the same-named icns of the Mac's CoreTypes bundle at boot.  `GLYPHS=apple` is an opt-out for debugging only
+(it installs Apple's legacy catalogues for the GNUstep file panels from a build tree that has them: no repository does any more).  `GLYPHS_CAR=/path/CoreGlyphs.car` and `GLYPHS_ICONS=/dir` take files that are already built.
+The same generated `CoreGlyphs.car` is also stored in the CoreUI repository at `assets/CoreGlyphs.car` (the place where Apple's file used to be copied to), with `assets/LICENSE-DATA.md`: **a GPL-3.0 data file inside a BSD-2-Clause repository** (owner's choice); the code of CoreUI stays BSD-2-Clause.
 
 **How the catalogue is made (what `CoreUI` reads).**  `CoreGlyphs.car` of macOS 26 is a BOM store (`CARHEADER`, `KEYFORMAT` = 16 attribute ids, `FACETKEYS`: symbol name -> element 85, part 181, identifier, set 5,
 `RENDITIONS`: one `ISTC` record per weight and size).  Per symbol the vector renditions are part 59, layout 1017, an SVG document (the template of the SF Symbols: `viewBox`, `matrix(0.00634765 ...)`, one `<path>` per layer,
@@ -119,6 +121,39 @@ LZFSE stream made of one uncompressed block (`bvx-` n bytes `bvx$`).  With these
 (`chevron.left/right`, `square.grid.2x2`, `list.bullet`, `rectangle.split.3x1`, `square.and.arrow.up`, `tag`, `gearshape`, `sidebar.left` ...) and the sidebar (`clock`, `folder.badge.person.crop`, `appstore`, `menubar.dock.rectangle`, `doc`, `arrow.down.circle`, `icloud`, `house`, `internaldrive`, `airdrop`, `trash`, `circle.fill`).
 The Dock draws no symbols of its own (one use, in its Settings pane): its tiles are application icons.
 
-**What is not replaced yet.**  `CoreTypes.bundle` icons (document and folder pictures, `Assets.car`/icns), the `DesktopServicesPriv` folder pictures, `CoreGlyphsPrivate` (App Store / AirDrop private names are drawn here under their names), the side files of the
-CoreGlyphs bundle (`name_availability.plist`, `symbol_categories.plist` ... come from the Mac cache disk and are only name tables), and the `.car` files in the public CoreUI repo (Aqua.car, DarkAqua.car, catalogs/...; they are Apple's appearance and
-glyph assets and stay until the owner says what replaces them).  The document / folder icon art of Mayonnaise (`applications/finder/file_icons.cpp`, kept pristine in `glyphs/upstream/`) is the next source.
+**What is not replaced yet.**  See "Pictures of our own" below: the Mac's CoreTypes Assets.car (type backgrounds such as `txt-fill`), the device pictures (Macs, iPhones, displays) and the Sidebar template icns are still read from the user's Mac cache disk;
+`CoreGlyphsPrivate` (App Store / AirDrop private names are drawn here under their names).
+
+## Pictures of our own (2026-12-05)
+
+**Who needs which Apple file (traced in the code, 2026-12-05).**
+
+| picture | read by | from where on the image |
+|---|---|---|
+| folder, open folder, special folders (Desktop, Documents, Downloads, Home, Library, Movies, Music, Pictures, Public, Applications, Sites, Users, System ...), generic document, generic application, Unknown, network, URL, alias badge | Cocoa Finder (desktop and windows) and every `NSWorkspace iconForFile:` through `iconservicesagent` (`IconServices/agent/main.m`: `UTTypeIconFile` of CoreTypes' Info.plist, `GenericDocumentIcon.icns` page) | `CoreTypes.bundle/Contents/Resources/*.icns`, from the Mac cache disk (macdeps `system-resources.sh`) |
+| Trash (empty / full), Downloads folder in the Dock | Dock (`apps/dock-cocoa/DockView.m`, `ISIcnsIcon` of `TrashIcon.icns`, `DownloadsFolder.icns`) | same |
+| text / archive page backgrounds (`txt-fill`, `ArchiveBackground`) | IconServices agent `ComposeDocument` through CUICatalog | `CoreTypes.bundle/.../Assets.car`, Mac cache disk |
+| symbols (sidebar, toolbar, menus, Control Center) | AppKit `imageWithSystemSymbolName:`, `CCSymbolImage` | `CoreGlyphs.bundle/.../Assets.car` = OURS (default since 2026-12-05) |
+| window buttons, menu materials, colours | the real AppKit / CoreUI | `SystemAppearance.bundle/.../Aqua.car, DarkAqua.car`, Mac cache disk (never from a repository) |
+| legacy GNUstep file panels (`AppKit/back-wsd/WsdFilePanel.m`), `SDK/src/WorkspaceIcons.m` | the old GNUstep stack | `/usr/local/share/wsbsd/coreui/{DesktopServicesPriv,CoreTypes,CoreGlyphs}.car` (only `GLYPHS=apple` installs Apple's); they draw a fallback when a file is missing |
+
+**What was drawn.**  `pearOS-bsd/glyphs` (now the artwork repository, GPL-3.0) has `artwork/` + `gen_icons.py`: 32 pictures under the same file names as CoreTypes.bundle (`GenericFolderIcon`, `OpenFolderIcon`, `GenericDocumentIcon`,
+`GenericApplicationIcon`, `TrashIcon`, `FullTrashIcon`, `UnknownFSObjectIcon`, `GenericNetworkIcon`, `GenericURLIcon`, `AliasBadgeIcon`, `DownloadsFolder`, `DesktopFolderIcon`, `DocumentsFolderIcon`, `HomeFolderIcon`, `LibraryFolderIcon`,
+`MovieFolderIcon`, `MusicFolderIcon`, `PicturesFolderIcon`, `PublicFolderIcon`, `ApplicationsFolderIcon`, `SitesFolderIcon`, `UsersFolderIcon`, `SystemFolderIcon` ...).  The format IconServices reads for them is `icns`
+(PNG renditions 16 ... 1024 px; the container is public, `artwork/icns.py` is our writer; nothing is copied from the system's files).  The ink sits where the system's pictures put it (measured: folder 18..1012 x 126..918 of 1024,
+page 128..896 x 2..994), so the page composition of the agent (page + type background + glyph) finds the page where it expects it.  The shapes are our drawings; the symbols on the special folders are our glyphs.
+**Wiring**: `iso/build.sh` makes the icns with `gen_icons.py` (needs py-cairo + py-numpy on the build machine, installed by `pkg` if missing) into `/usr/share/pearos/icons/CoreTypes/`; `wsbsd_macdeps` links each over the file of the same name in
+the tmpfs copy of `CoreTypes.bundle/Contents/Resources` at boot.  All other icns files and the Assets.car of that bundle still come from the user's Mac.
+
+**Tested on the GPU VM (2026-12-05, ISO 16 `dp.iso`, our `CoreGlyphs.car` + our icns linked over the Mac's by hand exactly as `wsbsd_macdeps` does, `iconservicesagent` of IconServices 336a11b nullfs-mounted).**
+The desktop (folders, text, csv, zip pages), the Finder windows (icon, list, column, gallery views: Folder1/Folder2, text pages), the sidebar and toolbar symbols, and the Dock (Downloads folder, Trash) show our pictures; the menus are unchanged.
+Pixel difference of the Finder scenes, before (Mac's pictures and glyphs) -> after (ours), % of pixels that differ by more than 24 levels, masked clock/FPS corner; the run-to-run noise of two identical captures is 0.00 - 0.08 %:
+desktop 0.88, icon view 1.76, list 1.45, column 1.25, gallery 1.59.  (Captures: `apps/finder-cocoa/test/ref/capture-pear.sh`, ONLY="01-desktop 02-window-icon ...".)
+Found on the way: (1) a type that declares its own icon file (Trash `com.apple.trash-empty`, Downloads) was drawn by the framework's compiled-in picture, so the icns replacement did not show in the Dock: IconServices agent 336a11b now shows the declared file first
+(needs the next ISO); (2) after restarting `iconservicesd`/the agent the Finder must be restarted too (its XPC connection is dead, no icons); (3) `capture-pear.sh` reboots the VM whenever its first probe fails (a VM left in the Dark theme by the last run does that), which throws a hand deployment away:
+set `theme light`, deploy, restart agent + Dock + Finder (in that order), then capture.
+Still the Mac's: the text/archive page backgrounds (`txt-fill`, `ArchiveBackground`, CoreTypes `Assets.car`), PDF has no glyph on its page (blank page, as before), Mac/iPhone/display pictures and the Sidebar template icns: they come from the user's Mac cache disk.
+
+**Apple files removed from the repositories (2026-12-05, `git rm`; history still has them, rewriting it needs the owner's explicit OK).**  CoreUI: `assets/Aqua.car`, `assets/DarkAqua.car`, `assets/DesktopServicesPriv.car`,
+`assets/CoreTypes-Info.plist`, `assets/name_aliases.strings`, `assets/test/*` (bvg and Deepmap samples cut from Apple's catalogues) and all of `catalogs/` (70 extracted `.car` files).  `CoreUI/test_car.c` now tests the reader against our own
+`assets/CoreGlyphs.car`; the checks against Aqua.car / DarkAqua.car run only when `CAR_TEST_AQUA_DIR` points at files from a Mac.
