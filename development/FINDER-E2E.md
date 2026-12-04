@@ -365,4 +365,6 @@ What was seen live (ISO 12, GPU VM, harness helper `deploy-test.sh` of the autho
 
 * s09 5/5 and s10 3/3 live (ISO 12, Finder of apps e5ae2b6 on a fresh desktop fixture): the earlier failures were the harness: s09 read the status bar before the filter had settled on a lagging VM, s10 read the whole screen (dffee07 crops the info window); nothing in the Finder had to change.
 
-Not verified live yet: the return to the old place after the second click with the fixed daemon, removing a widget with its minus badge (s18 only checks the context menu), the animation frames.
+* **s17 7/7** (run 02:13, after the daemon moved windows by transform, see DESKTOP-REVEAL.md);
+
+Not verified live yet: removing a widget with its minus badge (s18 only checks the context menu), the animation frames.
