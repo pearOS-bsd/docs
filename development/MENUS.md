@@ -427,3 +427,44 @@ not looked at.  **For the next ISO: darwinator 9ef41bf** (and d e36770f, c86aeb2
 and **File > New Folder by menu click now pass** (7 of 11; 5 of 11 on the ISO's module).  The 4 failures are all "the File menu does not open on the click at 126,15" in that run (Help at 373 opens): a Finder-build / widget-layout matter
 (the widgets had been moved on the desktop by earlier tests), not the render path: the same click opened the File menu 29 times of 30 in the `mloop` run before (Finder of apps 4641325).  Re-run s16 with that Finder in the next ISO.
 The harness reboots the VM when `probe_window` says degraded, which brings the ISO's module back: deploy the module again after such a run.
+
+## 13. ROOT CAUSES of the degraded window server (2026-12-04, darwinator 3fb07eb, WindowServer 837da07, d cca8a58)
+
+**Symptom** (FINDER-E2E.md Run 4, Run 7; s06 / s09 / s13 / s18 fail only in this state): after ten windows or a quarter of an hour the chrome of new Finder windows is drawn in the wrong place (the title of the window at x 180 / 0,
+the status text half a width to the left: the **position of a layer is lost** and the layer is drawn with its anchor point at 0), later windows stop following (the Edit Widgets gallery stays after Done, a dragged
+widget moves only in the model), the Dock shows blank tiles, in the end the Dock and the menu bar are gone.  Same family as the rows without text of section 11 / 12 (the Finder's drag that "starts and never ends" of
+DRAG-AND-DROP.md, a main thread waiting in `mach_msg` inside `-[CAContext createSlot]`, is another face of it).
+
+**Reproduction.**  A private copy of the GPU VM on the laptop (`~/.pear/wsvm2`: the ISO 13 started with `run-vm.sh`, ssh 2225, VNC :11; no lock needed, 6 GB of RAM are enough), the e2e harness with
+`E2E_SSHPORT=2225 E2E_VNC=5911 E2E_VMDIR=...` and its own `reboot_vm`/`reset` (the harness' `reboot_vm` would reboot the shared VM).  A loop of "open a Finder window, open the File menu, close" (60 cycles, resource counts after
+every one) stays healthy even at 250 windows; the e2e scenarios s18 (Edit Widgets) and the others after them reproduce the state within minutes (s18: `Done` diff 0, drag diff 0, 8 of 10 checks, exactly Run 7).
+
+**Cause 1 (layer 0, `darwinator/src/mach_ipc.c`): a send to a port with a full queue dropped the message.**  The queue of a port held 64 messages and `send_msg` returned `MACH_SEND_NO_BUFFER` for the 65th, which
+no caller handles (MIG stubs, CoreAnimation, SkyLight).  XNU's `ipc_mqueue_send` makes the sender wait (up to the timeout with `MACH_SEND_TIMEOUT`; `MACH_SEND_TIMED_OUT` for timeout 0), and a message whose destination
+is a send-once right (a reply) always goes in.  Evidence (a kernel that prints the drops, `dmesg` of the private VM after one e2e run: **5376 messages dropped**): `Finder` and `NotificationCenter` id **0x9c42** (CoreAnimation commit)
+to the port of carender-stub, `NotificationCenter` id **0x76dd** (`SLS_MSG_TransactionCommitAsync`) and 0x7767 (HMDEnabled, polled) to the port of wsbridge, `wsbridge` id 0x1 (events) to a client port.  A commit that is
+dropped never arrives: the layers it created have no position, a layer's later commits carry only what changed, so the position is never repaired; an order-out or move transaction that is dropped leaves the window
+where it was.  The queue is full when the receiver is slow: carender-stub is one thread that writes the images of every commit to the window server's socket (it sits in `sbwait`), wsbridge answers one request at a time,
+and both wait for a window server that needs 30 to 40 ms per frame on the virgl GPU (14 FPS) and more with every window; the more windows, the more drops.  `procstat -kk` of the stub and wsbridge: `soreceive`/`sbwait`.
+Fix: the send waits for room (`sx_sleep` on the port's queue, woken by the receive and by the death of the port; at most 10 s so that a daemon of ours that stopped reading cannot freeze its senders for good: XNU has no cap),
+`MACH_SEND_TIMEOUT` (0x10) is honoured, the drops that still happen (timeout 0, or after the cap) and the messages the kernel cannot take (`MACH_SEND_INVALID_DATA`: more than 64 port descriptors, 32 out-of-line areas) are
+logged.  `carender-stub` and `wsbridge` passed 0x80 as "MACH_SEND_TIMEOUT" (it is MACH_SEND_OVERRIDE; the timeout bit is 0x10, as `notifyd` has it): they now send with a real timeout of 0 so that a client that does not read
+costs them nothing.  Test: `darwinator/tests/c/mqfull.c` (a Mach-O; build line in the file; `ok` 7 of 7 on the new module): 64 messages queue, a send with `MACH_SEND_TIMEOUT` returns `MACH_SEND_TIMED_OUT` at once and after 100 ms,
+the queued messages arrive in order, a plain send blocks until the receiver takes messages (80 messages from a thread, all in order).
+
+**Cause 2 (layer 3, `WindowServer/src/ca_scene.c`): the images of a scene were never freed.**  A layer that gets a new backing store for every update brings a new image id; the old image stayed in the table until its
+context was deleted (`CASDeleteClient`, which AppKit's windows never send: 0 of 408 contexts of the private VM were ever deleted).  The window server of the GPU VM grew by **2.7 MB a second while the desktop was idle**
+(`dtrace -p`: `malloc(4100096)` in `wsd_ca_read` 8 times in 12 s: a 1280 x 800 image per commit; one 435 000 page mapping growing), 1 GB after ten minutes and 2.7 GB after twelve minutes of scenarios, and `getimg` walks
+the whole table for every layer that is painted, so every frame took longer: the slowdown of cause 1 grew with it.  Fix: after every commit the images that no layer of the scene shows any more are freed (a binary search over
+the sorted image ids of the layers; run when 32 MB of images came since the last time or the table doubled), which is what the Mac's render server does (an image lives while an object holds it).  Test:
+`test_ctxfree` ("700 updates of one layer": 700 images before, a few after; the shown one keeps its pixels).  Result on the private VM: **idle growth 28 KB in 30 s** (was 2.7 MB a second), the same three scenarios that took
+the window server from 1.0 to 2.65 GB leave it at 230 to 240 MB.
+
+**Seen and not fixed (other layers, other owners).**  (1) AppKit never sends `CASDeleteClient`: the Finder keeps the NSWindows and CAContexts of closed windows (4 windows and 2 contexts per open/close cycle, 65 kqueue
+descriptors, 1 MB of window backing each); every window the server ever saw is composited again and again.  The window server cannot know; whoever owns the Finder / AppKit side should find out why `NSWindow`s are
+not released (isReleasedWhenClosed, retained by the Finder's controller).  (2) `carender-stub` leaks one receive right per `gflr` (`send_gflr` allocates `fp` and never destroys it): 3 names per fence, 2600 names after 650 fences.
+(3) Commands 0x21 (early in the first commits of the Dock / menu bar contexts) and 0x26 (last 10 bytes of a commit) of the commit stream are not decoded and end the commit (`unknown command` lines, 200 in ten minutes now logged);
+the 1:1 effect is not known.  (4) `get()` in `ca_scene.c` decides by the *order of context numbers* whether a commit of an older context touches a layer of a newer one (ghost layer): AppKit creates a window's context
+before its layers, so an older context can legitimately commit a layer whose id a newer context's freed layer had; the Mac keys objects by (context, id).  Not seen to happen (`CA_HOST_DEBUG` now logs it); if it does, key the
+layer table by (context, id) instead of the heuristics.  (5) The e2e probe (`probe_window`) calls windows degraded that are drawn right when a window cascades (225,141 instead of 206,122): on the private VM `reset` left a
+Finder window open in front of the desktop and s18 clicked into it.
