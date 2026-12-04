@@ -249,3 +249,50 @@ Finder's drop/reload code (heap clean when the drag ends without a drop), libmal
 messages: test the drag with that module), (3) a different order of the nested local-port calls than on a Mac.  Next steps: run the drag with darwinator >= 3fb07eb loaded; get the message order of `CoreDragMessageHandler` on the Mac VM (`log stream --predicate 'category == "DragAndDrop"'`
 shows `Handle message: ...` per message) and on pearOS (os_log did not reach stderr with OS_ACTIVITY_DT_MODE); try `FC_KEEPSESSION=1` (never releases the session: if the Finder survives, the late message is harmless on a live session and the stale pointer is the only problem; the build in apps aaf0121,
 the run did not complete because the VM had been rebooted and the wrapper was gone).
+
+## Heap corruption after a drop, round 3: the late message is CoreDrag's own (2026-12-04 afternoon, ISO 15)
+
+**Still happens on ISO 15** (darwinator 3fb07eb, launchd-started Finder, `drag-once.sh`): the Finder dies after the drop in every run (6 of 6; `Incorrect checksum for freed object` in `tiny_malloc_from_free_list`).  With the Finder kept from releasing its drag session it survives (`FC_KEEPSESSION=1`, 2 of 2).
+
+**Tool: `FC_DRAGTRACE=1`** (`apps/finder-cocoa/FCHeapWatch.m`; `FC_DRAGSAMPLE=1` adds main-thread stack samples).  It patches the stubs of HIServices (`jmp *slot`; the dyld cache coalesces the GOTs, so the slot is found from the stub) for `CFMessagePortSendRequest`
+and `CFMessagePortCreatePerProcessLocal` (CoreDrag's port `com.apple.coredrag` is a per-process local port; its callout is wrapped) and logs every send (with the call stack) and receive of CoreDrag messages to `/tmp/dragtrace.log`.  Use `wrap-finder.sh "FC_DRAGTRACE=1"`; do not `rm` the log while the Finder runs (it keeps the old inode).
+
+**What arrives after DropEnded, and from where** (one run; times in s, all on the main thread):
+
+    4596.446 SEND 7 Drop                      from DragInApplication (CoreDragStartDraggingAsync)
+    4596.453 RECV 7                           (the handler runs the drop: Finder's performDragOperation)
+    4596.574 SEND 11 DropEnded                from CoreDragMessageHandler (case 7: "Send async drag ended")
+    4596.610 RECV 11  -> CoreDragEndDragging  frees nothing yet; it sends
+    4596.720 SEND 5 LeaveWindow   (sync, reply handled in a nested run loop)   from EndDragInApplication
+    4596.722 SEND 3 EnterLeaveHandler (sync)                                   from CoreDragEndDragging
+    4596.849 SEND 2 LeaveApplication (async, send timeout .25, no reply)        from CoreDragEndDragging -> SendLeaveApplication
+    4596.880 SEND 12 Completed (async)                                          from CoreDragEndDragging -> SendOneDragCompletedMessage
+    ...  CoreDragEndDragging then calls the session's completion (AppKit -[NSCoreDragManager _dragSession:completed:]): the Finder's draggingSession:endedAtPoint:, then the manager drops the session, -[NSDraggingSession dealloc] -> CoreDragDispose -> DisposePtr: the drag info is FREED
+    4597.973 RECV 11 done (1.1 s after the last send: the completion and the dispose are slow here)
+    4598.113 RECV 2 LeaveApplication         <- the late message: its handler (CoreDragMessageHandler case 2) does `if (DAT_098 != 0)` and UnpackIPCPackage(data, DAT_098): it writes the freed drag info
+    4598.113 RECV 12 Completed (nested in the handler of 2)
+
+So the late message is **not duplicated, not reordered and not sent by a timer**: it is CoreDrag's own LeaveApplication (and Completed), queued to its own port by `CoreDragEndDragging` *before* it releases the session, and delivered when the handler of DropEnded has returned and the run
+loop comes round again.  The global current drag (`DAT_098`) is only cleared by the tail of a handler call after 2 or 12 (`Dispose drag reference`), i.e. after the free: Apple's own handler writes the freed block.  On a Mac this is hidden by timing: the message follows within microseconds, when the freed
+block is still the allocator's last free (not yet on a free list, no checksum to break; the write copies the same values into the block).  Here 35 to 140 ms pass between the end of the DropEnded handler and the next message (the run loop's observers: display of the windows, a CA commit through the
+render-server stand-in), by then other frees have put the block on a free list and the write destroys its checksum.  (Ruled out as the cause of the *delay*: port set starvation.  darwinator served a port set in the order of the task's name table, not of the arrival of the messages, which can starve
+a late port: fixed to arrival order, `tests/c/psetorder.c` fails on the old module and passes on the new one, but the gap stayed: with the new module 140 ms and 35 ms.)
+
+**What makes the main thread slow here (stack samples of the main thread, `FC_DRAGSAMPLE=1`).**  Between RECV 11 and the end of its handler: ~70 ms in `SLSConnectionGetPID` (a window server round trip; every message of CoreDrag asks for the pid of the target connection, a round trip through
+wsbridge costs 10-70 ms here), **~970 ms in `DisposeDragWindow` -> `SLSReenableUpdate` -> `CGSUpdateManager::enable_updates_common` -> `dispatch_semaphore_wait` (the one second time-out, "enable_updates_common timed out waiting for updates to reenable")**,
+~120 ms in `SLSRemoveAllSurfaces`; after the handler ~190 ms more (a main-queue block of `WMClientWindowManager`, `SLSGetSessionUID` round trips, a CA commit) before the run loop reaches the late message.
+The second item is a deviation from Apple that was ours: `ReenableUpdateForConnectionSync` (30038) carries a Mach semaphore of the client as its port descriptor and the real window server signals it when the displays were updated; our server ignored the descriptor (closed it),
+so SkyLight always waited its full second.  Fixed: `wsbridge` makes the descriptor one end of a socketpair flagged as a semaphore channel, WindowServer writes a datagram to it when the reenable was done (`wsd_sema_signal`), the bridge calls `semaphore_signal` on the port
+(d d5a02df, WindowServer cc0d607, SkyLight 872f558; `test_props` checks the datagram and the close).  The drag no longer stands the application still for a second.
+
+**Fix for the use after free (Finder, apps):** `draggingSession:endedAtPoint:operation:` keeps the session alive for 3 s (a block that uses the session, held by `dispatch_after`), so that the two queued messages find a live drag info, and the drag info is freed by the *handler's own tail*
+("Dispose drag reference", `CoreDragDisposeReceiver`, after message 12 was handled), which is the order Apple's handler is written for, instead of by the session's `dealloc` inside `CoreDragEndDragging`.  (The first version of this hold was a block that did not use the
+variable: the compiler dropped the capture and nothing was held; the log lines `drag: session ... released` 3 s after `session ended` show that the hold works.)  `FC_NOHOLD=1` is the test switch that releases at once.  `FC_KEEPSESSION=1` never releases.
+Not a darwinator / WindowServer matter beyond the semaphore: the write after the free is Apple's own HIServices code; other Mac programs that drag from their own windows can still hit it when their main thread is slow after a drop.
+
+**Harness note.** `scenarios.sh` `fixture_check` only looks at the Desktop: when `s12` runs twice in a row the second run starts with the files of the first one (Folder1 and Beta document.txt on the Desktop) and fails its first check.  Run `. ./lib.sh; fixture` between two runs of s12.
+
+**Result (GPU VM, ISO 15 + darwinator f588e62 + WindowServer cc0d607 + wsbridge d5a02df + Finder apps 11fc5b4, `fixture` before each run, `./one.sh s12`):** 3 of 3 clean in a row (the Finder stayed the same process), then 4 of 5 more clean; the one that failed was a run in which the window server was already in the
+degraded state of MENUS.md 13 (blank Dock tiles, no desktop icons in the screenshot after the drag; the Finder died in the first drag there, in `CoreDragCreateInternal`'s malloc).  Before: 1 of 6 (ISO 15, the check "to the desktop" failed 5 of 6).
+Contributions measured: semaphore fix + no hold (`FC_NOHOLD=1`): 1 clean, 1 dead Finder (the window is shorter, not closed); hold on the old window server: first drag survives (the late message finds a live drag info); both: clean.
+`tests/c/psetorder.c` (darwinator f588e62) is the port set fairness fix of the investigation; it is correct (XNU serves a set in arrival order) but did not change the gap by itself.
