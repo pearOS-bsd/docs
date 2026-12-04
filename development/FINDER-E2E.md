@@ -394,7 +394,7 @@ Run of 02:32 (VM up 46 minutes, ISO 13): 13 of 18.  Findings:
 
 ## Run 9 (2026-12-04 evening: the Dock tile clicks that never arrive; GPU VM, ISO 15 + the fixes below)
 
-Result with the fixes on the GPU VM: `./one.sh s13 s13 s13` 4/4 three times, then 20 clicks on the Dock's Finder tile (`lat.sh` pattern: `CLICK_LOG` of `vncctl.py` gives the press time, the Dock's `dock: mouse down` line the arrival): 20 of 20 arrived, 0.00 to 0.74 s after the press (before: 3 of 6, 0 of 3, and a backlog of 31 s after three s13 runs).  s03 6/6; s17 see the run's `o9b` (not in this report when it was written).
+Result with the fixes on the GPU VM: `./one.sh s13 s13 s13` 4/4 three times, then 20 clicks on the Dock's Finder tile (`lat.sh` pattern: `CLICK_LOG` of `vncctl.py` gives the press time, the Dock's `dock: mouse down` line the arrival): 20 of 20 arrived, 0.00 to 0.74 s after the press (before: 3 of 6, 0 of 3, and a backlog of 31 s after three s13 runs).  s03 6/6 and s17 7/7 in the same session (regression).
 
 **What the numbers said** (temporary counters, not kept: WindowServer `sls_tap_deliver` ok/fail per type, wsbridge per tap-data send, the Dock's `onEvent`):
 * WindowServer never failed a send to the tapping connection (`ws_ipc_send` rc 0 for every event) and wsbridge's send of the data to the Dock's tap port (`mach_msg` with `MACH_SEND_TIMEOUT` 0x10) failed with `MACH_SEND_TIMED_OUT` 10000004 for every message once 64 were queued: the Dock's tap port was full.  So the click was dropped by wsbridge (its queue is darwinator's 64), not by WindowServer, and it was dropped because the Dock did not take messages off the port.
