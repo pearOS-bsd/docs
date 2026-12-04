@@ -92,3 +92,6 @@ Observed on the real Finder while doing so: its window opens in the last view mo
 
 ## Host problem met on the way
 The Mac VM froze for 20 minutes: the host disk (`/`) was full (100 MB free; the qcow2 of the VM and other jobs grow), QEMU paused the VM with `io-error` (`query-status` over `~/.local/share/reims-ctl/vms/mac/qmp.sock`; `cont` after freeing space resumes it, no corruption).  Freed 2.9 GB (npm and apt caches).  The disk is still at 100 %: whoever starts the next big build should free space first.
+
+## Pixel diff of pearOS against the real Finder (2026-12-04)
+See `FINDER-PIXEL-DIFF.md`: the pearOS side of the same scenes (`test/ref/capture-pear.sh`), the per-scene percentages (`test/ref/compare.py` with masks, regions, heat maps), what was fixed and what is left with its measured cause.
