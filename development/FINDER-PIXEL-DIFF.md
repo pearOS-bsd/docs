@@ -88,3 +88,24 @@ FINDER_BIN=OUT/Finder NC_BIN=<NotificationCenter built by apps/notificationcente
 python3 test/ref/compare.py ~/.pear/finder-reference real pear    # table + diff/heat-*.png, diff/cmp-*.png, diff/report.md
 ```
 `capture-pear.sh` mounts the NC build over `/usr/libexec/pearos/NotificationCenter.app` with nullfs (the image is read-only), sets the preferences through the Finder's `pref` aid (cfprefsd keeps preferences in memory: a plist written under it is not seen), and reboots a window server that draws wrong.  The scene needs the VM to itself for about five minutes: take `/tmp/glvm.lock`.
+
+## Own glyphs (pearOS-bsd/glyphs) instead of Apple's CoreGlyphs, 2026-12-05
+
+The Finder asked for its symbols (toolbar, sidebar, menus: `FCSymbol` -> AppKit `imageWithSystemSymbolName:`) from the glyph catalogue we generate (`glyphs`, GPL-3.0, shapes of Mayonnaise + own drawings; licence model in `ICONS.md`),
+mounted over the system's `CoreGlyphs.bundle/Contents/Resources/Assets.car` on the GPU VM (nullfs, in place before the capture; `capture-pear.sh` swapped in a byte-padded copy of the installed Finder so that it restarted and read the new
+catalogue; the original Finder is back, md5 checked).  Same scene and tool as the other runs (`test/ref/capture-pear.sh`, `compare.py`), Dark appearance, fresh boot each; the pictures stay on the laptop (they contain Apple's UI).
+
+| picture | Apple glyphs: differing pixels | own glyphs: differing pixels | mean abs diff (Apple -> own) |
+|---|---|---|---|
+| 02-window-icon | 6.10 % | 6.11 % | 9.54 -> 9.58 |
+| 02-window-list | 6.82 % | 6.83 % | 10.89 -> 10.92 |
+| 02-window-column | 8.41 % | 8.42 % | 12.82 -> 12.86 |
+| 03-menu-view | 10.34 % | 10.77 % | 14.07 -> 14.48 |
+
+The glyphs are a few hundred pixels of a 1280 x 800 picture, so the pixel difference to the Mac hardly moves (+0.01 points in the window pictures, +0.43 in the View menu where every row has a glyph).  What changed on the screen
+(3476 pixels of the icon window differ between the Apple and the own run, all of them inside the sidebar and toolbar glyphs): the shapes are ours (rounder line style, `appstore` is a circled A, `Shared` a folder with a person, the sidebar
+`Applications` no longer falls back to a grid), the sizes are within a point of the Apple ones (AppKit sizes, `chevron.right` 10 x 13 vs 10 x 14, `folder` 15 x 11 vs 19 x 14, `gearshape` 15 x 15 vs 16 x 16: `glyphs/tools/symtest.m`).
+Still different from the Mac in this area, as before: the real Finder's toolbar is the Tahoe Liquid Glass one (items in glass capsules), the sidebar glyphs of the Mac are SF Symbols with hierarchical colour.
+
+Also found: `CCSymbolImage` (Control Center / `FCSymbol`) asks `namedVectorGlyphWithName:` with `NSAppearanceNameDarkAqua`, which finds nothing in the system's own CoreGlyphs either (no dark variants in the catalogue): on pearOS the symbols
+come from AppKit's `imageWithSystemSymbolName:` path in every case; the first path could use `nil` / Aqua (`glyphs/tools/symtest.m`, `SYMTEST_APPEARANCE`).  Not changed here.
