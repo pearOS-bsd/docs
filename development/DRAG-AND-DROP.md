@@ -202,3 +202,25 @@ the VM reboots through `vmboot.sh` take 4 min and bring the ISO's darwinator bac
 message ever went to a deallocated Objective-C object in those runs) and died in 3 of 6 runs with `MallocCheckHeapEach=100`.  So the zombie run says nothing yet (the control survives too), and what makes the launchd Finder different is itself the clue: not the environment (copied),
 maybe the resource limits of `su` (`ulimit -n`: darwinator's workloop kqueues are real file descriptors of the process, the Finder's vnode sources use fds 0x31/0x32/0x43), the process group / controlling terminal, the nice value of a launchd job (`ProcessType Interactive`), the time since the start, or a stopped launchd that cannot be talked to.
 Next: make `finder-malloc.sh` start the Finder through the session launchd (set `EnvironmentVariables` in a copy of the plist and restart the session's `/usr/libexec/launchd` with the copy as its directory), then NSZombie / MallocCheckHeap on that one.
+
+## Heap corruption after a drop, round 2 (2026-12-04 morning, drag worker 4)
+
+**Tools** (apps `finder-cocoa/test/e2e/dbg/`, `FCHeapWatch.m`): `wrap-finder.sh "VARS"` puts the real Finder behind an `sh` wrapper (`Contents/Resources/real/Finder`) that sets malloc/other variables for the launchd-started Finder (the plist stays); `FC_HEAPWATCH=1`
+makes the Finder start, at the first `performDragOperation`, a thread that runs `malloc_zone_check(NULL)` over and over (about 1 ms each, 10 ms apart) until 8 s after the session end, with phase markers (`heapwatch: phase ...`) from the drag and reload code, and a pump that
+reads stderr through a pipe and dumps the memory around the block that libmalloc names; with `MallocCheckHeapStart=999999999` libmalloc sleeps 100 s after the report instead of aborting (the Finder stays for a look); `co.d` (DTrace, `kldload dtraceall` works on the VM)
+logs every `copyout`/`suword`, syscall, `mmap`, `munmap` of the Finder with a monotonic time; `DRAGXY="205 89"` for drag-once.sh (winfind fails in the Dark appearance).  No debugger is installed on the VM (`lldb21` is a wrapper script without the binary).
+
+**Facts (all from launchd-started Finders, e2e drag of Alpha.txt onto Folder1, drop performed = `operation 16`):**
+
+* The corruption happens in every such run (8 of 8 with the heap watch; 5 of 5 plain runs died); a drag that does not end in a drop (`operation 0`) leaves the heap clean (966 checks, all passed).
+* The check that finds it is 10-20 ms wide and falls **0.17 to 0.3 s after `drag: session ended`**, not inside `performDragOperation` or any `reload` (phases of the last passed and the failed check: `session ended -> session ended`).
+  Kernel activity of the Finder in such a window (co.log): the main thread handling a burst of Mach messages (`mach_msg2` receive/send, ids 1106-1111, 1113, 1135, 1181), the heap-watch thread, workqueue threads returning (`workq_kernreturn`).
+* The first qword of the freed tiny block is overwritten with `0x00000000_1010c822`, `0x00000000_1050c822`, `0x00000000_0010c822` (three runs; low half of the second dword `c822` each time) or `0` (two runs, one with an odd address).  Not a heap pointer.
+* **No kernel write hits the block**: the DTrace log of two crashing runs (copyout, copyout_nofault, suword, subyte of the Finder's own system calls) has no write that overlaps the corrupted block (`dbg/co.d`, `match.py`-style check): the writer is user code of the Finder
+  or a write that is not a `copyout` (a pinned-page `read(2)`, a mapping shared with another process).  darwinator's kevent, Mach receive, mmap/munmap and `getdirentries` paths are therefore not the writer in these runs.
+* Not the cause either: the CPU number (see below), the sandbox-extension calls (3 per run), `vm_remap`.
+
+**Found on the way (fixed): the CPU number of every Mach-O program was 4095.**  `_os_cpu_number()` of libplatform is `sidt; return limit & 0xfff` (XNU keeps the CPU number in the IDT limit); FreeBSD's limit is 0xfff on every CPU.  libdispatch's continuation allocator indexes
+`heap[cpu]` (8 MB magazines, no modulo): `MallocScribble=1` (which makes libdispatch use its heap instead of malloc'd continuations: `_dispatch_main_heap` is 0 in a normal run) crashed every program at its first `dispatch_async` with SIGSEGV 32 GB past the heap
+(`_dispatch_alloc_continuation_from_heap+0x38`, fault address = heap + 4095 * 8 MB).  libmalloc (`% num_magazines`) and the nano zone (masks) hide it.  darwinator now gives each CPU the IDT limit `0x1000 | cpu` at load (`darwin_cpu_number_init`, darwinator c6e15ff);
+tested with a stand-alone module on the lab VM: MallocScribble programs run, `sidt` returns 0..7.  The drag corruption is unchanged with it (3 of 3 first runs on the GPU VM with the module loaded).
