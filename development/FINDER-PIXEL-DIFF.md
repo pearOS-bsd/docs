@@ -103,7 +103,7 @@ catalogue; the original Finder is back, md5 checked).  Same scene and tool as th
 | 03-menu-view | 10.34 % | 10.77 % | 14.07 -> 14.48 |
 
 The glyphs are a few hundred pixels of a 1280 x 800 picture, so the pixel difference to the Mac hardly moves (+0.01 points in the window pictures, +0.43 in the View menu where every row has a glyph).  What changed on the screen
-(3476 pixels of the icon window differ between the Apple and the own run, all of them inside the sidebar and toolbar glyphs): the shapes are ours (rounder line style, `appstore` is a circled A, `Shared` a folder with a person, the sidebar
+(3476 pixels of the icon window differ between the Apple and the own run: 1341 in the sidebar, 1569 in the toolbar, 566 elsewhere in the window, e.g. the file name labels and the selection, which differ between two boots): the shapes are ours (rounder line style, `appstore` is a circled A, `Shared` a folder with a person, the sidebar
 `Applications` no longer falls back to a grid), the sizes are within a point of the Apple ones (AppKit sizes, `chevron.right` 10 x 13 vs 10 x 14, `folder` 15 x 11 vs 19 x 14, `gearshape` 15 x 15 vs 16 x 16: `glyphs/tools/symtest.m`).
 Still different from the Mac in this area, as before: the real Finder's toolbar is the Tahoe Liquid Glass one (items in glass capsules), the sidebar glyphs of the Mac are SF Symbols with hierarchical colour.
 
