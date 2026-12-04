@@ -82,3 +82,37 @@ into `/System/Library/CoreServices` (checked on the GPU VM: `CoreGlyphs.bundle/C
 * The ISO build picks the new lsd (`LaunchServices/build-bsd.sh` builds `lsd/types.m`) and the new agent (`IconServices/build-bsd.sh`) by itself.  After a boot with them: `istype /Users/<user>/Desktop/<file>` as root prints
   type, conformance and icon; the Finder's desktop shows the pages after the first icon requests (the agent answers a few per second on this VM).
 * The database is rebuilt at every lsd start (about 2 s on the VM for 1929 types and 228 applications).
+
+## Symbol glyphs of our own and the licence model (2026-12-04, owner decision)
+
+The glyph catalogues of Apple (`CoreGlyphs.car` = the SF Symbols, `DesktopServicesPriv.car`, and the `.car` files of the public CoreUI repo) are Apple artwork.
+The owner decided to replace the glyphs that the image ships by a set of our own, close to Apple's look but not copies.
+
+**Where it lives.**  `github.com/pearOS-bsd/glyphs` (public, **GPL-3.0**): the shapes come from [Mayonnaise](https://github.com/egely1337/mayonnaise)
+(GPL-3.0, C++20 UI library; vector icons on a 20x20 grid in `src/widgets/icons.cpp`, commit `9eccbfe2`; it ships no Apple assets), plus our own drawings where Mayonnaise has no
+shape.  The repository is an attributed derived work (upstream copyright and attribution kept, `NOTICE`, `upstream/mayonnaise/PROVENANCE.md`, an SPDX line in every file),
+source open.  It is the second place where GPL material lives, next to `metal2vulkan` (same model, `metal2vulkan/PEAROS.md`).
+
+**What the image ships.**  Only DATA generated from it: the file `CoreGlyphs.car`, the licence text (`/usr/share/doc/pearos/GLYPHS-LICENSE.txt`, with the pointer to the source repository) and nothing else.
+The BSD-2-Clause repositories do not contain and do not link any of that code; Apple's `CoreUI` (a different process image, loaded from the Mac cache disk) reads the data file.
+Never copy anything from Apple's glyphs: the symbol NAMES (`chevron.right`, `square.grid.2x2` ... what AppKit, the Finder and the Control Center request) are API and are the keys; the pictures are ours.
+
+**Switch.**  `GLYPHS=own sh iso/build.sh` (opt-in; `GLYPHS_CAR=/path/CoreGlyphs.car` takes a catalogue that is already built): the image gets our catalogue at `/usr/share/pearos/glyphs/CoreGlyphs.car`,
+`etc/rc.d/wsbsd_macdeps` links it in place of Apple's `Assets.car` of the CoreGlyphs bundle at boot, and the legacy Apple catalogues for the GNUstep file panels
+(`DesktopServicesPriv.car`, `CoreGlyphs.car`, `CoreTypes.car` under `/usr/local/share/wsbsd/coreui`) are not installed.  Without the switch the image is unchanged.
+
+**How the catalogue is made (what `CoreUI` reads).**  `CoreGlyphs.car` of macOS 26 is a BOM store (`CARHEADER`, `KEYFORMAT` = 16 attribute ids, `FACETKEYS`: symbol name -> element 85, part 181, identifier, set 5,
+`RENDITIONS`: one `ISTC` record per weight and size).  Per symbol the vector renditions are part 59, layout 1017, an SVG document (the template of the SF Symbols: `viewBox`, `matrix(0.00634765 ...)`, one `<path>` per layer,
+a knockout layer `opacity:0.0; -sfsymbols-clear-behind:true` for the glyph cut out of a filled enclosure) in a `RAWD` block (version 0 = stored, 1 = LZFSE), plus the info records 1004 / 1006 / 1018 (metrics: descent of the ink below the baseline,
+left margin, ...) / 1019.  Key attribute 26 = weight (1 ultralight, 4 regular, 9 black), 27 = glyph size (1, and 2 / 3 = medium / large with the same weight 4).  Trees are kept in byte order of the key; the writer is `glyphs/bom.py`, `glyphs/car.py`.
+(The Private catalogue `CoreGlyphsPrivate` stores the same names as `BVG ` containers, a nibble stream: `CoreUI/bvg.c` reads it; our catalogue uses the SVG form, which is simpler and is what CoreGlyphs itself uses.)
+
+**Which names.**  `glyphs/names.txt` ranks what the apps ask for (`tools/survey.py` over `apps/`: finder-cocoa, dock-cocoa, controlcenter-cocoa, topbar, spotlight, notificationcenter, preview, textedit, terminal),
+`glyphs/appkit-names.txt` lists what AppKit maps its standard `NSImageName` values to.  137 names from the apps plus 24 from AppKit; the catalogue covers all of them (`python3 names.py` says 0 missing).  Top of the list: `grid` 13, `clock` 9,
+`airdrop` 8, `wifi` 8, `sun.min` 7, `play`, `keyboard`, `waveform`, `bluetooth`, `alarm`, `stopwatch`, `timer`, `display`, `speaker`, `square.grid.2x2` 5 (Control Center), then the Finder's toolbar and menus
+(`chevron.left/right`, `square.grid.2x2`, `list.bullet`, `rectangle.split.3x1`, `square.and.arrow.up`, `tag`, `gearshape`, `sidebar.left` ...) and the sidebar (`clock`, `folder.badge.person.crop`, `appstore`, `menubar.dock.rectangle`, `doc`, `arrow.down.circle`, `icloud`, `house`, `internaldrive`, `airdrop`, `trash`, `circle.fill`).
+The Dock draws no symbols of its own (one use, in its Settings pane): its tiles are application icons.
+
+**What is not replaced yet.**  `CoreTypes.bundle` icons (document and folder pictures, `Assets.car`/icns), the `DesktopServicesPriv` folder pictures, `CoreGlyphsPrivate` (App Store / AirDrop private names are drawn here under their names), the side files of the
+CoreGlyphs bundle (`name_availability.plist`, `symbol_categories.plist` ... come from the Mac cache disk and are only name tables), and the `.car` files in the public CoreUI repo (Aqua.car, DarkAqua.car, catalogs/...; they are Apple's appearance and
+glyph assets and stay until the owner says what replaces them).  The document / folder icon art of Mayonnaise (`applications/finder/file_icons.cpp`, kept pristine in `glyphs/upstream/`) is the next source.
