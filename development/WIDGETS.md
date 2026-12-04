@@ -123,7 +123,7 @@ Details that cost time on pearOS:
 * Light and dark: the ink follows `NSApp.effectiveAppearance` (light ink on dark glass, dark ink on light glass).  Colour or monochrome follows the frontmost application when AppKit answers (`NSWorkspace.frontmostApplication` is nil on pearOS today, so the colour style is shown).
 * The first weekday and the weekday letters come from the region (`NSCalendar.currentCalendar.firstWeekday`, i.e. `AppleFirstWeekday`), the month name from `NSDateFormatter`; a minute-aligned timer redraws every widget, so the month changes at midnight and the clock hands move.
 
-Test aids: `NC_DOMAIN=<domain>` keeps the test out of the real preferences, `NC_STYLE=color|mono`, `NC_VARIANT=<n>`, `NC_OPEN_GALLERY=1`, `NC_DEBUG=1`; `NotificationCenter --selftest DIR [SAMPLE.plist]` writes and re-reads a layout and leaves the blobs for `python3 tests/check-widgets.py DIR [SAMPLE.plist]` (the sample is a decoded copy of a Mac's `com.apple.notificationcenterui.plist`, not in the repository).
+Test aids: `NC_DOMAIN=<domain>` keeps a test out of the real preferences (use it for `--selftest` only: on pearOS a second running copy doubles the glass windows, because the launchd job `com.apple.notificationcenterui` (KeepAlive) starts the killed one again; the e2e test s18 resets the job's own layout with `NotificationCenter --reset` instead), `NC_STYLE=color|mono`, `NC_VARIANT=<n>`, `NC_OPEN_GALLERY=1`, `NC_DEBUG=1`; `NotificationCenter --selftest DIR [SAMPLE.plist]` writes and re-reads a layout and leaves the blobs for `python3 tests/check-widgets.py DIR [SAMPLE.plist]` (the sample is a decoded copy of a Mac's `com.apple.notificationcenterui.plist`, not in the repository).
 
 ## What does not run: a plan for chronod
 
