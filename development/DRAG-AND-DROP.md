@@ -133,3 +133,38 @@ places or moves a window and re-checks once per loop for windows the client move
 `drag: session ended, operation 16` and the file is in `Folder1` (before: operation 0, nothing moved).  Evidence for the sign: the decompiled `draggingLocation` above (global point -> `x' = ... + tx` -> window point);
 nothing was compared with a Mac (the Mac VM was not started).  After a successful drop the Finder died once, two seconds later, in a malloc error while drawing glyph shadows (`finder-crash.txt`: `malloc_zone_error` <-
 `tiny_malloc_from_free_list` <- `symmetric_convolve` <- `CABackingStoreUpdate_`): heap corruption somewhere before, not located (the file had moved).
+
+## ISO 12 check and the heap corruption after a drop (2026-12-04)
+
+**ISO 12 does carry the fix.**  `WindowServer` in the ISO (built 20:55 +0200, after commit 788d542 of 19:58) exports `wsd_window_state_sync` (`nm`), and on the GPU test VM booted from it the drop works:
+three e2e `s12` runs in a row (fresh Finder, window at {{180,162},{920,436}}) gave `drag: session ended, operation 16` and `Alpha.txt` in `Folder1`.  The failed run of 21:40 (`out/20261203-214009`) came
+after `reboot_vm` / "the Finder built no window" in the same run (windows of a Finder that had already drawn many windows, chrome wrong): the drag only selected `Alpha.txt` there.  Not reproduced on a
+fresh Finder; if it comes back in a full run, look at the window state of the *twelfth* window (`wsd_window_state_shm` slot reuse, `ws_window_frame`) first.
+
+**Sign of the translation (evidence).**  Decompiled `-[NSDragDestination draggingLocation]` (above): global point -> `x' = a x + c y + tx` -> `(x', H - y')`.  With `tx = -ox` the drop lands on the icon under the pointer
+(live: operation 16, file in `Folder1`, window origin 180/162 so a wrong sign would be off by 360 px); with the identity (before 788d542) it landed at (screen x, H - screen y).
+
+**Heap corruption after a successful drop (Finder dies 2-10 s after the drop; found with `MallocCheckHeapStart=20000 MallocCheckHeapEach=100 MallocErrorAbort=1 MallocDebugReport=stderr`, the malloc
+message goes to the Finder log only with `MallocDebugReport=stderr`).**  The check reports `Incorrect checksum for freed object ...: probably modified after being freed` (a freed tiny block written after the free).
+How to run the Finder under it on the ISO (the image is read-only but `/System/Library` is a writable nullfs): move `Finder.app/Contents/MacOS/Finder` to `Finder.real`, put an `sh` script `exec env Malloc... Finder.real "$@"` in its place,
+`kill -TERM` the Finder (launchd restarts it).  Experiments (one drag of `Alpha.txt` onto `Folder1`, each on a fresh Finder):
+
+| what the drop does | result |
+|---|---|
+| nothing (`performDragOperation` returns YES, no file touched) | no crash |
+| `FCPerformDrop` without our `[self reload]` | crash |
+| the move 2 s after the drop (dispatch_after), then reload | crash |
+| `rename(2)` instead of NSFileManager | crash |
+| `/bin/mv` spawned from the drop | crash |
+| nothing in the drop, but the folder is touched from outside 3 s after the drag (vnode source -> reload -> menu validation) | crash |
+| the same external moves/touches with no drag before (3 times) | no crash |
+| NSFileManager move/copy/remove + NSURL resource values, 100 loops in a headless Mach-O (`malloc_zone_check` after each call) | no corruption |
+
+So it is not the Finder's drop code and not NSFileManager: **after a drag session, the first change of the watched folder (vnode dispatch source event on the main queue) leads to a freed block being modified**.  The place where the heap check
+notices it varies (CoreDrag `DoTrackingMessage` -> `SLSSetConnectionProperty` -> `CFPropertyListWrite`; `PullEventsFromWindowServerOnConnection`; `CFPasteboardGetChangeCount` -> `_Block_release`;
+`SLS::TokenizedCoding::Decoder`), always in code that allocates after a Mach message was received or in the pasteboard/CoreDrag state.  Suspects, not yet separated: the drag state that HIServices leaves
+behind (`CoreDragMessageHandler` is a CFMessagePort source still installed), darwinator's kevent/workqueue return path (`syscalls_workq.c` puts the kevent list below the thread's top of stack), the pasteboard
+(`pboard`) replies.  Next step: with `MallocScribble=1` and `MallocCheckHeapEach=1` from the first drag on (slow), and a darwinator trace of `kevent_qos` returns after the drop.
+
+Other things tried and found: `ulock ... changed without a wake (lost wakeup)` lines in dmesg during window creation (darwinator `ulock_wait`, harmless so far).
+Option-drag copies / Cmd-drag moves: `FCDropOperation` now takes Command as "move" besides Option as "copy" (apps `FCFileOps.m`); `vncctl.py adrag` (Option-drag) and `cdrag` (Cmd-drag) exist for the e2e.
