@@ -56,10 +56,26 @@ first run, before `ComposeDocument`, gave page + glyph for PDF and CSV), and the
   own page (more than 30 % of the square).
 * Found on the way: writing a CGImage that CoreUI returned for those gray renditions straight to a PNG with ImageIO (`CGImageDestination`) dies in `_CFRelease.cold.2` (CF's HALT, SIGILL); drawing it into an RGBA
   bitmap first works (`test/iscar`, `ISCAR_RGBA=1`).  An ImageIO / CoreGraphics bug for gray + alpha images on pearOS, for whoever writes thumbnails or Quick Look pictures.
+* **Kind strings, the real rule (REA, `LaunchServices` 26.7.2, `BindingEvaluation::getKindStringFromState`, 2026-12-04).**  The kind of a file is NOT the type's description first: for an ordinary
+  file the function runs the binding evaluator (the claim of the application that opens the file), and if that claim is not a wildcard and has a LocalizedString (`claim + 0x14` = the localized
+  `CFBundleTypeName` of the document type) it returns it ("Plain Text Document" = TextEdit's name for `public.plain-text`, whose `CFBundleTypeName` is the key `NSStringPboardType` that TextEdit's
+  `InfoPlist` table localizes; "CSV Document" likewise another application's claim); only without such a claim it returns the type's own localized description (`__UTGetLocalizedDescription`:
+  "text", "comma-separated values", "PNG image" from `CoreTypes.bundle/Contents/Resources/InfoPlist.loctable`, which is what pearOS answers today).  Fixed strings are used for the
+  special types (application, volume, folder, package, alias, unix executable).  Two missing pieces on pearOS, both outside the Finder: (1) `lsd` writes no Claim records
+  (`LAUNCHSERVICES-WIRE.md` 5.14: Claim = 44 bytes, `w4` = Bundle id, `w10` = what is claimed; the name's LocalizedString at +0x14 is not decoded for writing), (2) the cache disk has
+  none of the applications' localization tables (TextEdit's `Contents/Resources` there holds only `Assets.car` and the icon): `macdeps/app-resources.sh` now also brings each application's
+  `InfoPlist.loctable` / `en.lproj/InfoPlist.strings` (needs the Mac VM, which was stopped: run it, then `mcopy` into `cache.img`).  Not done, needs the Mac VM to confirm the claim data
+  (`lsregister -dump` of TextEdit's claims, `NSURLLocalizedTypeDescriptionKey` for txt/csv/png).
 * The kind strings of declarations without a `UTTypeDescription` of their own (`public.plain-text`: "text", the Mac's Finder says "Plain Text Document") come from the Mac's other declaring bundles (apps register
   their own types too); lsd registers only CoreTypes.bundle and its `Contents/Library/*.bundle` so far.  Declarations of applications (`UTExportedTypeDeclarations` of TextEdit, Preview ...) are the next step in `lsd/types.m`.
 * Quick Look of the Cocoa Finder (`FCPanels.m`) is a window with the file's icon at 512 pt (or the picture); a real preview of PDF and text needs QuickLookUI / QuickLookThumbnailing, not available yet.
 * On the Mac VM the real Finder draws blank white pages for `.txt` / `.csv` (its icon cache there): the target is the Tahoe look, which the Cocoa Finder shows on the Mac with Apple's own agent (`~/.pear/finder-reference/cocoa-01-desktop.png`).
+
+## Text file icons and the build note (2026-12-04)
+ISO 13 draws the text and CSV files on the desktop with the page and its text lines / table glyph (`pear-01-desktop.png`); the real Mac VM's picture has blank white pages there (its own icon cache, see above): the pearOS icons are the Tahoe ones, the
+difference in the comparison stays.  `CoreTypes.bundle` (Info.plist, loctable, Assets.car, icns) and `CoreGlyphs.bundle` are already on the image: they are on the Mac cache disk, which the image mounts on `/System/Volumes` and links
+into `/System/Library/CoreServices` (checked on the GPU VM: `CoreGlyphs.bundle/Contents/Resources/*` and `CoreTypes.bundle/.../Assets.car` are symlinks into `/System/Volumes/System/...`).  The build message
+`NOTE: CoreTypes.car missing` of `iso/build.sh` is about the legacy wsbsd copy for the GNUstep file panels and is reworded (iso 9275d3d); nothing from Apple is, or needs to be, in the repositories.
 
 ## What the main agent has to do
 * Nothing in macdeps: CoreTypes.bundle (Info.plist, `Contents/Library/*.bundle`, `Resources`, `Assets.car`) is already on the cache disk and is read by lsd at run time.
