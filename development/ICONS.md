@@ -105,6 +105,12 @@ Never copy anything from Apple's glyphs: the symbol NAMES (`chevron.right`, `squ
 `RENDITIONS`: one `ISTC` record per weight and size).  Per symbol the vector renditions are part 59, layout 1017, an SVG document (the template of the SF Symbols: `viewBox`, `matrix(0.00634765 ...)`, one `<path>` per layer,
 a knockout layer `opacity:0.0; -sfsymbols-clear-behind:true` for the glyph cut out of a filled enclosure) in a `RAWD` block (version 0 = stored, 1 = LZFSE), plus the info records 1004 / 1006 / 1018 (metrics: descent of the ink below the baseline,
 left margin, ...) / 1019.  Key attribute 26 = weight (1 ultralight, 4 regular, 9 black), 27 = glyph size (1, and 2 / 3 = medium / large with the same weight 4).  Trees are kept in byte order of the key; the writer is `glyphs/bom.py`, `glyphs/car.py`.
+**What CoreUI is picky about (found by loading our file with the system's CoreUI on the build VM, `glyphs/tools/symtest.m`, 2026-12-04).**  (1) BOM tree pages: a page of a tree with fixed-size keys (RENDITIONS, key size 32) is `block_size + n * key_size`
+bytes long and keeps the n keys INLINE, starting at `16 + 8n` (after the (value block, key block) pair table and 4 bytes): the page search reads the keys there, not through the key blocks; a tree with variable keys (FACETKEYS) has plain 4096 byte pages.
+(2) `BITMAPKEYS` is a tree whose key slot holds the 32-bit identifier itself (no key block, flag byte 1) and whose value is 80 bytes of lookup info per symbol; without it `namedVectorGlyphWithName:` answers nil.  (3) The key order is plain byte order.
+(4) `namedVectorGlyphWithName:...appearanceName:` with `NSAppearanceNameDarkAqua` finds nothing in the system's own catalogue either (it has no dark variants): pass Aqua or nil (AppKit's `imageWithSystemSymbolName:` does).  (5) The RAWD block may be an
+LZFSE stream made of one uncompressed block (`bvx-` n bytes `bvx$`).  With these the system CoreUI loads `CoreGlyphs.car` of ours and rasterizes the SVG renditions (build VM, `symtest own.car chevron.right 32 2 7`).
+
 (The Private catalogue `CoreGlyphsPrivate` stores the same names as `BVG ` containers, a nibble stream: `CoreUI/bvg.c` reads it; our catalogue uses the SVG form, which is simpler and is what CoreGlyphs itself uses.)
 
 **Which names.**  `glyphs/names.txt` ranks what the apps ask for (`tools/survey.py` over `apps/`: finder-cocoa, dock-cocoa, controlcenter-cocoa, topbar, spotlight, notificationcenter, preview, textedit, terminal),
