@@ -63,6 +63,44 @@ it again (`deploy-ws.sh`, ~3 min, types the password) and use a short script (`a
 
 **Regression found and fixed (2026-12-04, after ISO 15).**  The Liquid Glass of the widgets (frosted grey-white) and of the Dock (dark refractive rim) changed to saturated blue / flat.  Bisect on the GPU VM by swapping window servers (`deploy-ws.sh`, one Notification Center each time, same scene): base 837da07 frosted (twice), HEAD blue, base + only my `compositor_gl.c`/`ws.h`/`shadow.c` blue, HEAD with the shadow/corner/under toggles blue, HEAD without the `u_scrim` branch in the window fragment shader frosted.  Cause: that branch in the main window shader (the scrim of the first version), which on the VM's GL changed how the glass of the windows drawn with it is rendered (not understood why; the branch was never taken for those windows).  Fix (WindowServer, commit after dc0d8be): the scrim is applied to a copy of the desktop picture on the CPU (`scrim_copy`), the shader is as before.  Same scene after the fix: widgets and Dock identical to the base (mean difference 0.0 and 0.02 of 255), scrim kept (strip under the bar 169 -> 129), shadow and corners as before.  The glass agent's portal work (ca_scene.c) was not the cause; note that two of my commits (f16ab83, dc0d8be) had swept its uncommitted ca_scene.c into the history with `git add -A`.
 
+## Menu bar and Dark / Light scenes (2026-12-05, menu bar worker)
+
+Owner request: the menu bar must be the real Mac's in Light AND Dark, then compare whole scenes in both appearances and fix what differs.  Evidence is in `~/.pear/finder-reference/menubar/` and `ap-light/`, `ap-dark/`, `ap-dark-ref/` (laptop only, Apple's UI), tools in `menubar/tools/` (`fit.py`, `cmpgrey.py`, `greyseries.sh`).  Method: uniform grey pictures (`imgtool.py grey`, set with the Finder aid `wallpaper PATH`; on the Mac with System Events) captured by `screencapture`, left and right half of the bar, in both appearances; the same pictures on the pearOS GPU VM.
+
+**Findings (all measured on the Mac VM, macOS 26.7.2, REAL ControlCenter; details and numbers in `MENUBAR.md`):**
+1. **Ink: one rule, the picture decides, not the appearance.**  Left (application menus) and right (status items) are white while the average luma of the 30 rows under the bar is below 194 and black from 194, the same in Light and Dark.  Part of the old confusion ("white on the left, black on the right on the Mac") was a measurement error: our own ControlCenter had replaced the real one on the Mac VM and follows the appearance.
+2. **Text shadow: light ink only.**  Black, 1 px down, sigma about 1 px, 0.085 of the bar's colour (6 levels under a glyph over a bar of 100, 1 to 2 beside it); none under dark ink; none on the status items; identical in Light and Dark.  The mechanism on the Mac was not found (it is not in the status items, so not ControlCenter; the application's titles carry it): reproduced as the window server's composition of the titles.
+3. **Bar colour:** light ink darkens a bright picture (the scrim: rows 0 to 6 by `min(0.64 * (luma - 0.392), 0.2235)`, gone at row 60; refit on the greys, the cloud picture fits as before), dark ink LIGHTENS it (195 -> 209, 220 -> 225) and nothing darkens below the bar.
+
+**What was wrong on pearOS (ISO 17) and the fixes:**
+| problem | root cause | fix (commit) |
+|---|---|---|
+| right side black over the clouds | `grid.plist` never written: `NSPropertyListSerialization dataWithPropertyList:format:` with `NSPropertyListBinaryFormat_v1_0` answers nil without error in a Mach-O built against the open headers (the enum numbering differs: Apple's is 200; the same call with `{a:1}` XML also nil), AND the Dock's HOME is `/` and libinfo says `/var/empty`, so no writable home was known | apps 923ee5b (Dock: `CFPropertyListCreateData`, every candidate home, `barluma` = the window server's average); apps 9537ab1 (ControlCenter reads the same homes in the same order and applies the window server's rule, threshold 194) |
+| left side white over EVERY picture | `wants_light_ink` read the picture window's own backing, which is all zero for a picture drawn by the Dock's layers (luma 0.0): always light ink | SkyLight ad73402 (rendered backing of the picture window; ignore an undrawn window) |
+| no shadow | not drawn | SkyLight f5eb005 `text_shadow` |
+| bar 30 % too dark over a bright picture (scrim on dark ink); light ink darkened twice once the luma was right | scrim was not tied to the ink; the bar shade table (Mac total) was laid on top of the scrim | WindowServer d5c8cd3 (`ws_menubar_scrim_enable`, refit), SkyLight ad73402 (no second shade) |
+| bar kept the old ink after the picture changed | the bar window was not damaged after a new composition (GL texture per window) | SkyLight ad73402 |
+
+**Measured against the Mac, uniform greys, GPU VM, light ink / dark ink** (left strip 40..420 x 0..29, mean absolute difference in levels; the right strip differs by glyph shapes, see below): picture 100: 0.19, 150: 0.44, 190: 1.57, 195: 1.84, 220: 1.36.  Bar background at rows 0 / 14 / 28 over 150: Mac 118 / 120 / 129, pearOS 118 / 120 / 128; over 190: Mac 134 / 138 / 153, pearOS 132 / 136 / 152; over 220: Mac 225, pearOS 223.  Before: over 150 pearOS showed 120 only because the ink was wrong (white luma 0 case), over 195 and 220 white text on a darkened bar (155 and 177 against 209 and 225), the right side black.  Menu bar ink, cloud picture, both sides: Mac white / white in Light and in Dark; pearOS before white / black, after white / white in both (`ap-light`, `ap-dark`).
+
+**Scenes, Mac vs pearOS, % of pixels differing by more than 24 grey levels (compare.py, Dock, right of the bar and the FPS overlay masked):**
+| scene | Light | Dark |
+|---|---|---|
+| desktop | 2.7 | 4.6 |
+| window icon / list / column / gallery | 6.3 / 5.8 / 9.7 / 5.7 | 6.7 / 5.4 / 8.1 / 5.9 |
+| File / Edit / View / Go menu | not comparable, see below | 6.2 / 5.8 / 6.2 / 5.5 |
+| desktop context menu | not comparable | 2.0 |
+| Get Info | not comparable | not comparable (the panel did not open) |
+| Apple menu / Control Center panel / Spotlight | not comparable | 8.9 / 9.6 / 4.9 |
+"Not comparable" = the pearOS capture did not show the scene (see the next list), not a small difference.  Dark values use the Dark references of 2026-12-02 (`ap-dark-ref`); the Mac Dark capture made after a LIVE switch from Light shows the Finder's menu titles ghosted (grey on the bar, for minutes) until the Finder restarts: a quirk of the real Finder on the Mac VM that the old references do not have, so `ap-dark/real-*` is not used for the bar.
+
+**Left, with evidence (nothing here is "impossible"; each needs work in a lower layer):**
+1. **Popup menus stop opening on pearOS after a live appearance change (and in the Light capture right after a boot).**  Reproduced three times on the GPU VM: the first File menu after a Finder start opens; after a switch of the system theme (Control Center's Dark Mode switch, or the Finder aid `theme`) the title highlights (window server) but no menu window is ever created (no level 101 window in `wswins`, the Finder logs `validate Quick Look`, i.e. it started the menu), also the desktop context menu; Dark and Light alike once it has happened; a Finder restart cures it.  `ap-light` therefore has no menus and the Spotlight panel of scene 09 stayed on screen in 04 and 05.  Not found yet: AppKit side after `SLSSetAppearanceThemeLegacy` (HIToolbox/Solarium), not the window server (render contexts 49 of 96, no error in its log).  s19 checks this (menus after each switch).
+2. **Finder window chrome in Light**: Mac has the glass window (floating inset sidebar, capsule toolbar buttons, rounded 26 pt corners), pearOS the classic AppKit layout (the SDK-26 link check, item 4 above): 5.7 to 9.7 % per scene.
+3. **Status items not on pearOS' bar**: the Spotlight magnifier (Spotlight.app creates it only with `SPOTLIGHT_ITEM`; hosting another process's item blocked the program) and Siri; `switch.2` and Wi-Fi glyphs come from our own catalogue (the Control Center icon is an outline, the Mac's is filled; the Wi-Fi "no network" glyph carries the exclamation mark on the Mac), the clock's text weight is lighter (alpha 0.9 equal, thinner strokes: ink 217 against 241 over a bar of 100).
+4. **Control Center panel**: Light glass is white-grey on pearOS, bluish on the Mac (glass tint from the picture): 9.6 % in Dark, not comparable in Light.
+5. **Get Info** did not open in the pearOS capture of either appearance (the Finder window stays: `cmd-i` after a theme change goes the way of item 1; in the 2026-12-04 run, before any live switch, it opened and differed 8 %).  Scene 05 is therefore not a measurement.
+
 ## What is left and why
 Measured numbers are shares of the picture (1.0 % = 10 240 pixels).
 
