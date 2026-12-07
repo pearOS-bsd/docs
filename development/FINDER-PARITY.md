@@ -49,6 +49,13 @@ Status words: **done** (works and tested), **built** (implemented, run on the GP
 | Desktop: stacks, clean up, sort | partial | clean up and sort existed; Use Stacks is inert. |
 | Dock Finder menu, Cmd-Tab, Cmd-` | partial | Cmd-` (Cycle Through Windows) existed; the Dock's menu is the Dock's. |
 
+## Findings that are not features
+
+* **`NSPropertyListSerialization dataWithPropertyList:format:options:error:` returns nil on pearOS** (binary and XML, no error), so the Finder never wrote a `bwsp` (window bounds, sidebar / status / path bar state) or any other plist record into a `.DS_Store` before this work: `FCDSStore.m` now uses `CFPropertyListCreateData` / `CFPropertyListCreateWithData` (`FCPlistData`, `FCPlistFromData`).  Found by the first View Options test (the icvp record was missing), proved by the Finder log lines `ds setPlist ./bwsp: 0 bytes, error (null)`.  Root cause in Foundation / CF of pearOS not investigated.
+* **A view that is hidden when it is first committed stays blank when it is shown later** (known, `FCBrowser.m toggleStatusBar`): the Go to Folder completion rows are therefore added when needed, the View Options panel is rebuilt, and a panel whose size changes is made anew (a resized panel left the old picture on the screen).
+* **NSAlert.runModal gives no answer** (`FCConfirmPanel`): Go to Folder, Connect to Server, Tags and Rename are panels of their own.
+* The e2e harness reboots the shared GPU VM when `probe_window` calls the window server degraded (`lib.sh reboot_vm`); scripts that share the VM should override `reboot_vm` and `wait_boot_reports`.
+
 ## What is left
 
 See the table: Desktop view options and Use Stacks, Group By drawing in the icon / column / gallery views, rename in the column and gallery views, owner / group editing in Get Info, Favorite Servers, search tokens and saved searches, Tags pane editing, Services, Option-Command alias drag.
