@@ -7,7 +7,7 @@ Owner request (2026-12-01): the Finder must be complete "with widgets like the M
 | piece | state |
 |---|---|
 | widget windows (level, size, place, title) | done, measured on the Mac, checked on pearOS with `wswins` |
-| glass behind the card | done: the system's `NSGlassEffectView` (variant 5, the `widgets` glass), a drawn translucent card when AppKit lacks it |
+| glass behind the card | done: the system's `NSGlassEffectView` (variant 11 on pearOS: the one with the blur and no tint of its own) with a tint layer below it and a 1 px rim drawn over it, a drawn translucent card when AppKit lacks it |
 | preferences (`widgets.instances`, `widgets.DesktopWidgetPlacementStorage`) | read and written back in the Mac's format; round trip tested on pearOS and with python's `plistlib` (`apps/notificationcenter-cocoa/tests/check-widgets.py`); the Mac's own file read, one widget changed, everything else (the intent of Weather) byte for byte unchanged |
 | widgets drawn here | Calendar **Month** (small, medium, large), Calendar **Date** (small, medium), **World Clock** (small, medium); placeholders for Weather and Photos with the Mac's own wording |
 | editing | context menu (sizes, Remove Widget, Edit Widgets...), drag on the 180 point grid with snapping and no overlap, the **Edit Widgets** gallery; all three tried on pearOS (see "Tested on pearOS") |
@@ -119,8 +119,8 @@ One Objective-C source for the real AppKit: a Mach-O on pearOS (built by `build-
 
 Details that cost time on pearOS:
 * **The window must not have an `NSVisualEffectView` as content view**: with it the window is not placed (level 0, centred) and the material is a flat grey that ignores `maskImage`.  A plain content view holding the glass and the drawing is placed correctly.
-* The glass is `NSGlassEffectView` (corner radius 22) with `_variant` 5: the order of SwiftUI's `Material._GlassVariant` (`regular clear dock appIcons widgets ...`) counted from 1 (Control Center, the ninth, is 9).
-* Light and dark: the ink follows `NSApp.effectiveAppearance` (light ink on dark glass, dark ink on light glass).  Colour or monochrome follows the frontmost application when AppKit answers (`NSWorkspace.frontmostApplication` is nil on pearOS today, so the colour style is shown).
+* The glass is `NSGlassEffectView` (corner radius 22) with `_variant` 11 (scan of 1..12 on the GPU VM, FINDER-PIXEL-DIFF.md 'Desktop pieces next to the Finder'; the order of SwiftUI's `Material._GlassVariant` counted from 1 gave 5 for `widgets`, which draws nothing on the window server of pearOS).  The Mac's tint is a layer below the glass, its rim a 1 px stroke over it.
+* Light and dark: the ink follows `NSApp.effectiveAppearance` (light ink on dark glass, dark ink on light glass).  Colour or monochrome: the desktop in front (Finder with no window on screen, Spotlight, this process) = colour; an application in front, or the Finder with a window on screen = monochrome glass with light ink in both appearances (the window list comes from `SLSGetOnScreenWindowList`).
 * The first weekday and the weekday letters come from the region (`NSCalendar.currentCalendar.firstWeekday`, i.e. `AppleFirstWeekday`), the month name from `NSDateFormatter`; a minute-aligned timer redraws every widget, so the month changes at midnight and the clock hands move.
 
 Test aids: `NC_DOMAIN=<domain>` keeps a test out of the real preferences (use it for `--selftest` only: on pearOS a second running copy doubles the glass windows, because the launchd job `com.apple.notificationcenterui` (KeepAlive) starts the killed one again; the e2e test s18 resets the job's own layout with `NotificationCenter --reset` instead), `NC_STYLE=color|mono`, `NC_VARIANT=<n>`, `NC_OPEN_GALLERY=1`, `NC_DEBUG=1`; `NotificationCenter --selftest DIR [SAMPLE.plist]` writes and re-reads a layout and leaves the blobs for `python3 tests/check-widgets.py DIR [SAMPLE.plist]` (the sample is a decoded copy of a Mac's `com.apple.notificationcenterui.plist`, not in the repository).
@@ -148,10 +148,9 @@ What is read from the Mac VM must be written down before it is built: the chrono
 * The real Notification Center is not started in parallel, so how it behaves while the preferences change under it (it observes `com.apple.widgetkit.configurationHasChanged`) is not known; we read the preferences at start only.
 * "Edit Widgets" of the real application (a gallery over all the extensions, with search and the widget's own configuration sheets) is a window of our own with the five widgets that can be drawn.
 * `ExtraLarge` size is accepted in the files but no widget offers it; the real grid rules for another screen size, a second group (`Origin`) and a second display are untested.
-* Colour / monochrome follows the frontmost application only where `NSWorkspace` knows it.
 * Context menus: on pearOS the pop-up window of an `NSMenu` of a process that is not the active application is not placed by WindowServer (it appears at level 0, centred, off screen, and the tracking loop swallows the events), so the widget host draws its own menu window (`NCPopup.m`, level 101, with a click catcher at 100); a Mac build uses `NSMenu`.  Find out why WindowServer does not place it (the Finder's own pop-ups are placed) and drop `NCPopup`.
 * `+[NSEvent mouseLocation]` does not follow the pointer on pearOS (it answers the screen centre); the drag therefore follows `locationInWindow`.
-* `NSWorkspace.frontmostApplication` is nil, so the "Automatic" colour / monochrome style is always colour.
+* The "Automatic" style counts any level 0 window on screen as an application window (the owner of another process's window cannot be read on pearOS).
 * A one-shot `NSTimer` aligned to the minute did not fire in this process; the 2 second timer that watches the appearance also redraws when the minute changes.
 
 ## Tested on pearOS (GPU VM, 2026-12-02)
