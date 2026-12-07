@@ -95,3 +95,17 @@ AppKit 26 does not move a window itself while the user drags it: `-[NSWindow _dr
 ## Tests
 
 `apps/finder-cocoa/test/e2e/scenarios.sh` s22 (drag to the edge with the preview, Option-drag, preference off, Window > Move & Resize, tiled window dragged away); host test `windowmanager-cocoa/test/tiling_test.c` (CI: `apps/.github/workflows/windowmanager.yml`).
+
+## Verified and not verified (GPU VM, ISO 22, 2026-12-07)
+
+| item | state |
+|---|---|
+| Mac measurements (tile frames, drag frames, hot zones, preview, zoom, full screen) | measured on the Mac VM, host test passes |
+| `WMTiling.c` geometry | host test passes (CI `windowmanager.yml`) |
+| AppKit hooks of the in-process version (`requestTilingForWindow:`, `_cgsWindowSaysSupportsTiling`, `_dragWindowRelativeToMouseDown:options:`) | installed in the Finder (log lines "hooked") |
+| Window > Move & Resize > Left / Return to Previous Size, Window > Zoom | work (AppKit's own code) |
+| Fill, Center, Top, Bottom, quarters in Window > Move & Resize | still disabled with the tag hook alone (what else the validation reads is not found) |
+| server-side window drag in WindowServer (`glass/snap-ws`) and the drag-to-edge preview / tile | **not verified live**: the glass Finder aborted (SwiftUI AttributeGraph, signal 6, a crash that also happens without this work) within seconds of opening a window in the test session |
+| the BSXPC agent (`WMServer.m`) | runs, receives AppKit's transactions, dies at the first reply block (BoardServices trap) |
+| minimize to the Dock, full screen | not done |
+| e2e s22 | written, not run to the end (needs the points above) |
