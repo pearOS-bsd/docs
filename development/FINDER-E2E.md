@@ -461,3 +461,16 @@ What the runs found (all fixed):
 * A view hidden at its first commit stays blank on pearOS: the Go to Folder rows are added when needed; a View Options panel that changes its size is made anew (the window server kept the old picture under a resized panel).
 
 Harness lessons: `V type` sends upper case letters as they are and the guest returns capitals for the following keys too (`Doc` came out `DOC`): type lower case paths.  A panel that is resized is photographed half drawn: poll with `try`.  Other agents' deploys SIGTERM the Finder of the shared VM: `died of signal 6` lines in `dmesg` with SwiftUICore / AttributeGraph frames are the quit of a replaced Finder, not a crash of the test.  The harness reboots the shared VM when `probe_window` calls the window server degraded (`reboot_vm`), which also throws away the other agents' deployed files: a session script that shares the VM overrides `reboot_vm`, `vm_recover` and `wait_boot_reports`.  The Finder Settings window draws scrambled on this VM for the old General pane as well (window server repaint of a window whose content view is replaced), so the General / Advanced pane changes are checked in the code and by the preferences, not by pictures.
+
+## Parity scenarios s28 to s33 (2026-12-07, parity2 worker; the second round of `FINDER-PARITY.md`)
+
+`scenarios.sh` s28 to s33 (also in `run-all.sh`, after s27).  Same harness, same classic Finder (SDK 14 link).  New test aids of the Finder (`/tmp/finder-do`, FCBrowser.m `FCTestAid`): `dset KEY int|bool|str VALUE` (a setting of the desktop's View Options: `stackBy`, `arrangeBy`, `iconSize` ...), `pane NAME` (a pane of the Settings window), `search TEXT`, `stoken name|content|kind VALUE`, `savesearch NAME`, `infopath PATH`, `infocollapse PATH` (only Sharing & Permissions open), `infounlock PATH PASSWORD`, `infoacl PATH u:NAME|g:NAME`.
+
+| scenario | what it does | result on the GPU VM (2026-12-07, last run) |
+|---|---|---|
+| s28 | desktop: Use Stacks by Kind (stack titled Documents, `GroupBy` in the preferences), a click opens the stack, Cmd-J on the desktop shows the Desktop panel with Stack By, Stack By None | RESULT28 |
+| s29 | column view, Group By Kind: the title rows Folders, Documents, Images | RESULT29 |
+| s30 | Connect to Server: Cmd-K, an address, + writes `FavoriteServers.sfl4`, the address is listed | RESULT30 |
+| s31 | search: scope bar (Search: This Mac, Save), a Name token, Save writes `~/Library/Saved Searches/NAME.savedSearch`, the window and the sidebar show it | RESULT31 |
+| s32 | Finder Settings: the four panes General, Tags, Sidebar, Advanced draw in the toolbar-tab window | RESULT32 |
+| s33 | Get Info: the Name / Privilege table with the owner and everyone; on a UFS image mounted with `acls` (`mdconfig` + `newfs` + `mount -o acls`, made and removed by the scenario) the lock opens with the password and an access control entry is added and listed | RESULT33 |
