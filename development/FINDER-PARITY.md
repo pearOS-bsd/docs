@@ -3,7 +3,7 @@
 Scope: the FUNCTIONS of `apps/finder-cocoa` (classic window, not the Liquid Glass look) against the real Finder of macOS 26.7.2, feature area by
 feature area.  Evidence: the real Finder on the Mac VM (`reims-ctl start mac`, captures of 2026-12-07 kept in `~/.pear/glass/parity/mac/`, Apple's UI
 stays out of the repositories), its `defaults read com.apple.finder` (keys below), and the accessibility dump of the menus
-(`~/.pear/finder-reference/real-06-menus.txt`).  Tests: `apps/finder-cocoa/test/e2e/scenarios.sh` s22 to s27 (`FINDER-E2E.md`, section "Parity scenarios").
+(`~/.pear/finder-reference/real-06-menus.txt`).  Tests: `apps/finder-cocoa/test/e2e/scenarios.sh` s22 to s27, all passing on the GPU VM (`FINDER-E2E.md`, section "Parity scenarios s22 to s27").
 Status words: **done** (works and tested), **built** (implemented, run on the GPU VM, not covered by a scenario), **partial** (what is missing is named),
 **missing**, **broken**.
 
@@ -41,7 +41,7 @@ Status words: **done** (works and tested), **built** (implemented, run on the GP
 | Eject | done | existed. |
 | Drag and drop between windows, modifiers, spring-loaded folders | partial | drag between windows and onto folders existed (s12); spring-loaded folders now open the folder under a resting drag (`com.apple.springing.enabled` / `delay`).  Option copies; Option-Command alias is missing. |
 | Type to select, keyboard navigation | built | type-ahead in the icon grid (and the list's NSOutlineView); arrows, Cmd-Up, Cmd-Down, Return rename existed. |
-| Finder Settings | partial | General (New Finder windows show with `NewWindowTarget`, Open folders in tabs `FinderSpawnTab`) and Advanced (search scope `FXDefaultSearchScope`, Keep folders on top applied to sorting by name) now as the real windows; Tags pane cannot edit; Show all filename extensions only stored. |
+| Finder Settings | partial | (the window draws scrambled on the GPU VM, old General pane too: a window server repaint problem) General (New Finder windows show with `NewWindowTarget`, Open folders in tabs `FinderSpawnTab`) and Advanced (search scope `FXDefaultSearchScope`, Keep folders on top applied to sorting by name) now as the real windows; Tags pane cannot edit; Show all filename extensions only stored. |
 | Search | partial | the toolbar field searches names below `This Mac` (home and /Applications) or the folder the search started in, scope bar under the toolbar, default scope from `FXDefaultSearchScope`.  No search tokens (Kind, Last opened), no saved searches, no Spotlight index. |
 | Services menu | missing | the menu exists (AppKit fills it from the services of other programs; there are none on pearOS yet). |
 | Share menu | built | File > Share…, the toolbar button and the context menu open Apple's `NSSharingServicePicker`; the sharing services behind it are not in the image, so the list can be empty. |
