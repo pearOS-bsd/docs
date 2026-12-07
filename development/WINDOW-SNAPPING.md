@@ -100,7 +100,7 @@ AppKit 26 does not move a window itself while the user drags it: `-[NSWindow _dr
 
 ## Tests
 
-`apps/finder-cocoa/test/e2e/scenarios.sh` s34 (drag to the edge with the preview, Option-drag, preference off, Window > Move & Resize, tiled window dragged away); host test `windowmanager-cocoa/test/tiling_test.c` (CI: `apps/.github/workflows/windowmanager.yml`).
+`apps/finder-cocoa/test/e2e/scenarios.sh` s36 (drag to the edge with the preview, Option-drag, preference off, Window > Move & Resize, tiled window dragged away); host test `windowmanager-cocoa/test/tiling_test.c` (CI: `apps/.github/workflows/windowmanager.yml`).
 
 ## Verified and not verified (GPU VM, ISO 22, 2026-12-07, agent wmserver)
 
@@ -117,4 +117,4 @@ AppKit 26 does not move a window itself while the user drags it: `-[NSWindow _dr
 | minimize | the agent answers `windowMiniaturizationResponse:`; AppKit's old path then calls `CoreDockMinimizeItemsWithTitle` (found in `_minimizeItems`), which talks to `com.apple.dock.server`: **not verified live** (the Dock tile, the genie and the restore on click depend on the real Dock on pearOS) |
 | full screen | not done: AppKit's own `_NSFullScreenSpace` with the Spaces calls of the window server; the agent receives `willEnterFullscreen` ... (types 17 - 20) and does nothing with them |
 | Arrange items | not done: `_validateMoveAndUserSpace` -> `SLSWindowGetBestSpace`, which reads the window's space bindings from the shared window map (`CGSWindowGetMappedImpl`), not a message |
-| e2e s34 | rewritten (`scenarios.sh`: Window menu items with the Mac's frames, window drag, edge drag with preview, minimize); **not run**: needs the VM.  `E2E_NO_REBOOT=1` stops the harness from rebooting the shared VM |
+| e2e s36 | rewritten (`scenarios.sh`: Window menu items with the Mac's frames, window drag, edge drag with preview, minimize); **not run**: needs the VM.  `E2E_NO_REBOOT=1` stops the harness from rebooting the shared VM |
