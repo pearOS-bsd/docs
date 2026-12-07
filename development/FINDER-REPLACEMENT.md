@@ -2,6 +2,8 @@
 
 Proposal of the owner (2026-12-01): "the Finder's desktop is not accurate; do we not write another one in Cocoa, like the Mac's, that can replace the Mac's?"  The same goal and method as the Dock (`DOCK-REPLACEMENT.md`).
 
+Function parity (view options, tabs, Go menu, Get Info editing, Recents, search, Put Back ...), checked against the real Finder feature by feature with Mac evidence: `FINDER-PARITY.md`.
+
 ## Why
 `apps/finder` is built with GNUstep (`gnustep-config`, `-lgnustep-gui`): 17.7 k lines, of which 14.3 k are `Finder_Generated.mm` (declarations from the decompiled Finder, mostly empty bodies) and about 3.4 k real code.  It draws with GNUstep's AppKit (`back-wsd`), so every control, menu, text field, icon label and selection looks like GNUstep's, and it cannot run on a Mac to be compared there.
 On pearOS a Mach-O program runs on the real AppKit of the Mac (shared cache): `apps/preview-cocoa`, `apps/controlcenter-cocoa`, `apps/dock-cocoa`.  A Finder written as one Objective-C source for AppKit gets the real look for free and can be put next to the real Finder on the Mac VM (job `com.apple.Finder`), as the Dock was.
