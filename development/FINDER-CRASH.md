@@ -34,7 +34,7 @@ AttributeGraph calls `madvise(page range of 32 KB, 7)` (`MADV_FREE_REUSABLE`) an
 |---|---|---|---|
 | ISO 22 module | glass Finder | 12, 12, 14 (deadline experiment), 11 (four runs) | 3, 6, 5, 5: every second window, i.e. every time the table grew |
 | with `vm_remap_share` of one entry only | glass Finder | 10 and 14 | 1 and 7: unchanged (the copy path was taken: the source was several entries, see cause 2) |
-| `vm_remap_share` with any number of entries + `darwin_madvise` | glass Finder | 30 in a row | **0** (cycle 6 grew the table: `size 0x400000 regions kept 1`, same Finder pid to the end) |
+| `vm_remap_share` with any number of entries + `darwin_madvise` | glass Finder | 30 in a row, twice (the second with the final Finder and `open-close-cycles.sh`) | **0** and **0** (in the first the table grew in the 6th cycle: `size 0x400000 regions kept 1`, same Finder pid to the end) |
 
 Micro test (`tests/macho-toolchain/vmremap`): with the ISO 22 module every line fails (`NOT SHARED`: a byte written through one address never shows at the other; the 16 MB source is refused); with the first fix the plain cases are `shared` and the chain and the fragmented case are still `NOT SHARED`; with both fixes all five lines say `shared`.
 
