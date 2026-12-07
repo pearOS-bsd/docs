@@ -102,16 +102,19 @@ AppKit 26 does not move a window itself while the user drags it: `-[NSWindow _dr
 
 `apps/finder-cocoa/test/e2e/scenarios.sh` s22 (drag to the edge with the preview, Option-drag, preference off, Window > Move & Resize, tiled window dragged away); host test `windowmanager-cocoa/test/tiling_test.c` (CI: `apps/.github/workflows/windowmanager.yml`).
 
-## Verified and not verified (GPU VM, ISO 22, 2026-12-07)
+## Verified and not verified (GPU VM, ISO 22, 2026-12-07, agent wmserver)
 
 | item | state |
 |---|---|
 | Mac measurements (tile frames, drag frames, hot zones, preview, zoom, full screen) | measured on the Mac VM, host test passes |
-| `WMTiling.c` geometry | host test passes (CI `windowmanager.yml`) |
-| AppKit hooks of the in-process version (`requestTilingForWindow:`, `_cgsWindowSaysSupportsTiling`, `_dragWindowRelativeToMouseDown:options:`) | installed in the Finder (log lines "hooked") |
-| Window > Move & Resize > Left / Return to Previous Size, Window > Zoom | work (AppKit's own code) |
-| Fill, Center, Top, Bottom, quarters in Window > Move & Resize | still disabled with the tag hook alone (what else the validation reads is not found) |
-| server-side window drag in WindowServer (`glass/snap-ws`) and the drag-to-edge preview / tile | **not verified live**: the glass Finder aborted (SwiftUI AttributeGraph, signal 6, a crash that also happens without this work) within seconds of opening a window in the test session |
-| the BSXPC agent (`WMServer.m`) | runs, receives AppKit's transactions, dies at the first reply block (BoardServices trap) |
-| minimize to the Dock, full screen | not done |
-| e2e s22 | written, not run to the end (needs the points above) |
+| `WMTiling.c` geometry | host test passes (CI `windowmanager.yml`; also run on the laptop) |
+| BSXPC replies of `com.apple.windowmanager.server` | **verified live**: with `h(nil)` the agent answers `handleXPCWindowTransaction:completionHandler:` and stays up (it died at the first reply before); block dump and protocol probe in `~/.pear/glass/wmserver/t3.out` |
+| `+[NSScreen _spacePerDisplay]` / `SLSGetSpaceManagementMode` | **verified live**: 0 before, 1 with the wsbridge page (agent log `_spacePerDisplay = 1`) |
+| menus with mode 1 | **verified live**: they did not open with +0x18 = 0, they open with the active menu bar display (screenshot `t14/sub.png`): Fill, Center, Left, Right, Top, Bottom, the four quarters enabled, Full Screen Tile available; Arrange items and (before any tile) Return to Previous Size disabled |
+| window drag in WindowServer (message 30183) | **verified live** with the Finder: a title bar drag of (600,94) -> (700,300) moved the window from 180,64 to 273,256 and the picture followed (the render window bound to it now moves too: `5d5db15`); the classic Finder's menus did not open on that VM state (a separate problem of the SDK 14 build, not examined), so the tests used the SDK 26 build |
+| tiling through the menu items with the agent | **not verified live**: the one session with a living agent and the menu (t14) had the agent killed by my own debug probe; the sessions after that (wm11: tiling state push, s22) were cancelled when the merger agent kept the VM |
+| drag to the edge with the agent (preview and tile) | not verified live with the real service (the first agent version tiled this way under ISO 20; the in-process fallback stays in `iso/build.sh` until it is) |
+| minimize | the agent answers `windowMiniaturizationResponse:`; AppKit's old path then calls `CoreDockMinimizeItemsWithTitle` (found in `_minimizeItems`), which talks to `com.apple.dock.server`: **not verified live** (the Dock tile, the genie and the restore on click depend on the real Dock on pearOS) |
+| full screen | not done: AppKit's own `_NSFullScreenSpace` with the Spaces calls of the window server; the agent receives `willEnterFullscreen` ... (types 17 - 20) and does nothing with them |
+| Arrange items | not done: `_validateMoveAndUserSpace` -> `SLSWindowGetBestSpace`, which reads the window's space bindings from the shared window map (`CGSWindowGetMappedImpl`), not a message |
+| e2e s22 | rewritten (`scenarios.sh`: Window menu items with the Mac's frames, window drag, edge drag with preview, minimize); **not run**: needs the VM.  `E2E_NO_REBOOT=1` stops the harness from rebooting the shared VM |
