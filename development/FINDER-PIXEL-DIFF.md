@@ -248,3 +248,60 @@ Verification on the GPU VM (binaries in ~/.pear/glass/bugs: `Finder.bugs1`, `Win
 * **Selected sidebar row, s34 2/2, light grey pill with an accent glyph and title in Light, a lighter grey pill in Dark.** The black pill was in two layers: (1) emphasized rows take the accent material (FCSidebarRow now keeps the row unemphasized), (2) the unemphasized row is an `NSTableRowSidebarSelectionView`: an OPAQUE BLACK layer with the compositingFilter `vibrantColorMatrixSourceOver` (atom 742, confirmed with `/tmp/ca-debug-filters`; its matrix: alpha row 0 0 0 0.047 0, i.e. a black pill of 4.7 % alpha in Light). ca_scene knew only atom 741 (`vibrantColorMatrix`); 742 takes the same matrix path now.
 * **s30 5/5** (no stray focus ring), **s15 13/13**, **s24 9/9** (Escape closes the Go to Folder panel, the stray string did not appear), **s16 11/11**, **s07 11/11**, **s23 5/5** (flaky before: the band offsets and the cascade of the stray panel).
 * **s28 5/6**: the order of the stacks follows the date added of the fixture files (in this run the Documents stack was in slot 0, Alpha Folder in slot 1); the scenario clicked slot 1. It finds the slot by the label now (not run again).
+
+## glass/all pixel pass (2026-12-07)
+
+Goal: the Finder window of glass/all (Tahoe glass path, GPU VM) pixel-identical to the Mac's, Light and Dark, in all four views.  Owner: "it looks better but it is not the same as the Mac".
+
+**References.**  Mac VM (macOS 26.7.2, 1280 x 800), window `{180, 64, 1100, 584}` on `~/Documents/ftest` (7 items), `.DS_Store` moved away, group-by off, status bar on, `Beta document.txt` selected, views set with AppleScript (`icon view`, `list view`, `column view`, `flow view`), Light and Dark, `screencapture -x`.  Pearos: the same window by the Finder's test aid (`/tmp/finder-frame` = `180 64 920 520`, `/tmp/finder-open`, `select`).  Both are 920 x 520 at the same place, so there is nothing to align: **the window position was not shifted** (the 956 pt wide gallery window of the earlier captures was a workaround for a toolbar that did not fit; the Mac's gallery is 920 wide and ours now lays out the same way at 920).  The pictures and the tools (`apps/finder-cocoa/test/ref/pixel-pass/`: `maccap.sh`, `session.sh`, `diff2.py`, `gen-table.py`, `mk-final.py`) stay on the laptop; Apple's pictures are never committed (`~/.pear/glass/pixel/`: `mac/` references, `before/` glass/all as merged, `shots/p1..p6` every run, `final/` ours | Mac | heat map x 4 of the last run).
+
+**Measure.**  Mean absolute difference per colour channel, 0..255, over a region of the 1280 x 800 picture, mean of Light and Dark (the views a region exists in).  "before" is glass/all as merged (`merger/out/m-*.png`; its gallery window was 956 wide, so the gallery rows and the shadow ring of the gallery are not comparable: the shadow row uses views 0 to 2), "after" is run p6 (WindowServer + Finder of branch `glass/pixel`).  A floor of about 3.4 in the shadow ring is the desktop around the window (widgets, desktop icons: the two VMs have other files).
+
+| region | before | after | what differs now |
+|---|---|---|---|
+| sidebar glyphs (x 200-230) | 27.50 | 26.20 | our own glyph catalogue (`glyphs`) against SF Symbols: shapes and size (13 pt wide against the Mac's 17); a larger bake (size 21 in `FCSidebar`) improved Dark by 3 but not Light and was dropped |
+| gallery thumbnail strip | 24.40 | 21.05 | the Mac VM draws BLANK white pages for text files (ICONS.md, a state of that VM); ours draws IconServices' document icons; the strip's frame and positions agree |
+| toolbar right (700-1100) | 16.90 | 13.50 | the view / group pop-ups with chevrons and the collapsed search: owner `ql` (not touched here) |
+| info pane (860-1100) | 15.69 | 11.41 | the inspector's glass is now a sampled vertical tint, the real one is the window server's glass of the pane (blue tint follows the picture); text: kind strings ("text" against "Plain Text": LaunchServices layer) and date format ("Today, 12:51 AM" against "4 December 2026 at 08:53": the files are of different dates) |
+| sidebar glass panel | 11.91 | 10.40 | glass shader (`glass_gpu.c`): Light ours is 6 levels too light in R at y 100..250, Dark ours is 4..7 levels too dark and not blue enough (the Mac sidebar is (32,38,46) at y 100, ours (28,31,34)); the Mac VM has two "Untitled" volumes and a `txtfiles` row, ours one volume |
+| list header row | 10.72 | 8.05 | Dark: the Mac header strip is 2 levels lighter and its column dividers are shorter; the sort chevron is dimmer |
+| column 2 | 18.84 | 6.60 | names start 3 px further right than the Mac's (`NSBrowserCell` inset); the Mac VM's Documents has no `e2e` folders (column 1 of ours lists them) |
+| list rows (7 files) | 15.10 | 6.04 | date text (relative "Today at" against "4 Dec 2026 at 08:53") and kind strings, file icons (blank pages on the Mac) |
+| **whole window** | **12.08** | **5.58** | |
+| status bar strip | 13.46 | 4.67 | the free space ("12.37 GB" against "233.91 GB": other disks), slider (Mac: 27 % at icon size 64, ours 43 %) |
+| window edge band (outer 12 px) | 11.74 | 4.66 | the top edge row is a 0.28 white rim on the Mac, 0.2 here |
+| sidebar text | 6.04 | 4.44 | the glyph column is excluded; remaining: Tags section and the extra Mac rows |
+| icon grid (icons + labels) | 19.73 | 4.39 | blank pages against document icons, folder artwork 46 against 44 px high |
+| column 1 | 12.27 | 4.20 | see column 2 |
+| shadow ring | 6.58 | 3.52 | the desktop around the window (floor) |
+| toolbar nav + title | 8.03 | 3.10 | the title is 1 px right of the Mac's (AppKit's toolbar title) |
+| sidebar traffic lights | 3.25 | 2.61 | |
+| gallery preview box | 2.76 | 0.48 | |
+| column 3 (empty) | 12.30 | 0.33 | |
+| icon view empty area | 5.89 | 0.20 | |
+| list empty stripes | 5.99 | 0.20 | |
+
+Per picture (whole window, before -> after): Light icon 8.41 -> 4.55, list 5.88 -> 4.20, column 10.47 -> 5.55, gallery (956 wide before) 7.31 -> 5.97; Dark icon 19.68 -> 5.57, list 14.73 -> 5.22, column 17.14 -> 5.58, gallery 13.02 -> 8.02.
+
+### What was fixed, and the evidence
+
+1. **Dark window fill (biggest single difference, WindowServer `ca_scene.c`).**  The Mac's Dark window is (42,41,42) everywhere (content, toolbar, status strip; list stripes 52 where ours drew 40), ours 30.  AppKit's window material is a `CALayer` "fill" (0.1176) plus a `CAChameleonLayer` "desktop tint" of opacity 0.1 (0.05 in the sidebar and the toolbar).  The chameleon's colour has alpha 0, so its premultiplied record is all zero and the painter drew nothing; the render server tints it with the desktop picture.  The painter now recognises it by shape (a large leaf with opacity 0.05 to 0.1, no colour, no contents) and ADDS the neutral level 0.47 x opacity (the Mac's value: 30 + 0.047 x 255 = 42).  Dark content area 22.1 -> 0.4, whole Dark window 19.7 -> 5.6.
+2. **Window rim (`compositor_gl.c`).**  The compositor drew a 1 px BLACK 0.16 stroke inside every rounded window, which darkened the Light edge row to 214 (the Mac: 255).  The Mac has a WHITE 0.2 rim (Dark edge rows 85, 85, 85 over fill 42; top row 102).  Window edge band 11.7 -> 4.7.
+3. **NaN corner radius = capsule (`ca_scene.c`).**  The legacy scroller knob layer has `cornerRadius = nan` (a capsule); the painter treated it as 0 and drew square knobs.
+4. **Icon view (`FCBrowserViews.m`).**  Cell 118 x 116 (grid spacing 54 + icon 64), first cell 6 pt in and 20 pt down, label 7 pt under the icon (Mac: Folder1 centres 797.5 / 915.5, label cap top 214, second row 330); selected tile 72 x 72 = label colour at 10 % ((230) in Light, (63,62,63) in Dark); the selected name is one pill PER LINE, each as wide as its text + 10 (Mac: 35 and 85 px wide, 16 / 17 px high, radius 5), not one rectangle; a long name keeps the first line and is cut in the MIDDLE on the last ("A rather long file" / "name th...raps.txt", the tail gets the odd character); a picture's thumbnail is 7/8 of the icon (56 x 42, ours was 96 x 72) with a soft shadow; no scroller track (overlay style).  Icon grid 19.7 -> 4.4.
+5. **List view (`FCListView.m`).**  Overlay scrollers (rows run to 10 pt from the window edge, the Mac has no track); name text 4 px, other columns 2 px further left; the Name header aligned with the names and semibold with a sort chevron, the sorted title strong and the others secondary (Light 38 / 128, Dark 221 / 158); the selected row's text is white in EVERY column (the grey secondary text of ours on the blue row).  List rows 15.1 -> 6.0.
+6. **Column view (`FCColumnView.m`).**  Column pitch 245 (234 + the 11 pt handle; the scroller bands of two columns are 245 apart), rows 26 pt, names 15 pt truncated in the middle, resize grips (user resizing), no horizontal scroller, the browser takes the key focus (the last column's selection in the accent colour).  Column 2 18.8 -> 6.6.
+7. **Status bar.**  "1 of 7 selected, 233.91 GB available" (free space with two decimals from GB), the 1 px rule above it (Light (217), Dark black, 28 pt above the window's bottom), the zoom slider only in the icon view (the Mac has none in list, column and gallery).  Status strip 13.5 -> 4.7.
+8. **Gallery.**  The inspector runs to the window's bottom edge, past the status bar, with the Mac's vertical glass tint sampled from the VM (Light (228,242,251) at the top to (247,245,247), Dark (32,41,52) to (47,45,47)) and a 1 px highlight at its left edge; the large preview box has the Mac's 2 px rim and the text view's scroller track; name 15 pt, kind line 14 pt.  Info pane 15.7 -> 11.4, preview box 2.8 -> 0.5.
+9. **Back / Forward are dimmed with no history** (the Mac's new window has both disabled; the toolbar's auto validation had re-enabled the items: `validateToolbarItem:` and `autovalidates = NO`), and **"Bonjour computers" is not listed** unless set (ticked by default in Settings, but the Mac VM's sidebar shows no such row without hosts).
+
+### Not fixed, with the reason
+
+* Sidebar glyphs, thumbnails of text files and the date and kind strings: other layers or other state of the two VMs (see the table).
+* Toolbar capsules (view and group pop-ups, search): `ql` owns them.
+* Glass shader tints of the sidebar and the inspector (window server glass, `glass_gpu.c`): the Light sidebar is too light / too grey, the Dark sidebar too dark / not blue; a fit needs the SDF glass of QuartzCore.
+* The top row of the window rim (0.28 on the Mac, 0.2 here) and the outer shadow row in Light (ours 46, Mac 100).
+
+### Gotcha found: the classic Finder after a "deploy"
+
+`mount -t nullfs NEW Finder` after `pkill -9 -x Finder; umount -f` can lose a race: launchd starts the image's own (classic, pre-glass) Finder between the umount and the mount and it keeps running.  Kill the Finder AFTER the mount and check that the new build answers (`pixel-pass/session.sh` does: the `nav` test aid writes `/tmp/finder-nav.txt`).  The first run of this pass measured the classic Finder by mistake.
