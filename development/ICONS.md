@@ -179,3 +179,8 @@ agent), at most 3 times per boot (`/tmp/dock-icon-restarts`).  Checked on the VM
 
 Open: why the agent got a signal during that boot (darwinator workloop emulation, `syscalls_event.c` `darwin_wl_sync`); the Finder has the same weakness (its desktop and sidebar icons) and no restart rule yet; a request that
 died with the agent can still hit an app other than the Dock the same way.
+
+e2e on the fixed Dock (fresh ISO 25 boot, Dock over the ISO's by nullfs, `one.sh`): s01 15/15, s02 6/7 (Cmd-A), s03-s09 all pass (s08 7/7), s10 1/3, s11 5/5, s12 4/6, s13 3/4, s36 18/23.  The
+Finder died in s10 on that boot (a first Finder had also died at start: `HIServices RegisterApplication` abort in `/tmp/finder-crash.txt`), and s10 gives the same 1/3 with the ISO's own Dock on the same boot (two runs
+each), so these failures are not from the Dock change; the later ones (s12, s13, s36) follow the dead Finder.  Not compared with a second fresh boot of the stock ISO.
+
