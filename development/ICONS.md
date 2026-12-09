@@ -157,3 +157,25 @@ Still the Mac's: the text/archive page backgrounds (`txt-fill`, `ArchiveBackgrou
 **Apple files removed from the repositories (2026-12-05, `git rm`; history still has them, rewriting it needs the owner's explicit OK).**  CoreUI: `assets/Aqua.car`, `assets/DarkAqua.car`, `assets/DesktopServicesPriv.car`,
 `assets/CoreTypes-Info.plist`, `assets/name_aliases.strings`, `assets/test/*` (bvg and Deepmap samples cut from Apple's catalogues) and all of `catalogs/` (70 extracted `.car` files).  `CoreUI/test_car.c` now tests the reader against our own
 `assets/CoreGlyphs.car`; the checks against Aqua.car / DarkAqua.car run only when `CAR_TEST_AQUA_DIR` points at files from a Mac.
+
+## Dock icons that stay flat squares or a "?" (ISO 25, 2026-12-10)
+
+Symptom (ISO 25 boot test, `boot25/after-login-1.png`, before any e2e run): the Dock tiles of Messages, Maps, FaceTime and Phone were flat coloured squares without glyph, the Preview tile (started later) the
+generic "?" document.  ISO 24 drew them right.  Not a code regression of the ISO 24 -> 25 changes: WindowServer/SkyLight only changed the alpha of render windows (`wswins` of the bad boot shows alpha 1.00 for
+every Dock window), and 12 fresh boots of the same ISO 25 (`dv4.iso`, same cache disk, also with the host page cache dropped, a VNC picture at login, a CPU stress of 16 busy loops) gave identical, correct Docks.
+
+Cause, caught on the GPU VM in the first boot made with the host disk busy (two `dd oflag=direct` writers, page cache dropped; this is what the laptop looked like right after the ISO build):
+`iconservicesagent` died during the boot (`/var/log/messages`: `darwinator: iconservicesagent[N] ... wl sync ... error 4 (entry 0)`, then `exited on signal 4`: the workloop wait returned EINTR for a real pending
+signal and libdispatch aborted; what sent the signal is not known), launchd started a new agent, and every request that the dead one had in flight failed.  The client library answers a failed
+`getCGImageForImageDescriptor:completion:` with a **placeholder image** (the generic "?" document) as if it were the icon; the Dock took it for the icon and kept it for good.  After the Dock was restarted the same
+agent drew everything right.  (The flat squares of ISO 25 are the same class, a placeholder that the client made for a failed request; they were not reproduced as such.)
+
+Reproduced at will: `rm store.index; pkill -x Dock; sleep 4; pkill -9 iconservicesagent` on the VM: every tile is "?" and stays so; no agent is started again although the Dock asks every 4 s, because the
+IconServices connection of that process is dead for good (`ISIconManager` keeps it; this is the "restart the Finder after the agent" note of section "Who needs which Apple file" and the wedge of the IconServices README).
+
+Fix (apps `dock-cocoa`, branch glass/dockicons): `DockIcons.m` asks with `getImageForImageDescriptor:completion:` (an `IFImage`; on failure it gives nil, and the placeholder flag is checked too) so the Dock's existing retry
+takes over; `DockIconsFailed()` ends the Dock with a failure status when 20 s pass with failures and no answer (launchd's KeepAlive `SuccessfulExit false` starts a new Dock, whose first request makes launchd start a new
+agent), at most 3 times per boot (`/tmp/dock-icon-restarts`).  Checked on the VM with the kill above: the Dock restarted itself and all tiles came right.
+
+Open: why the agent got a signal during that boot (darwinator workloop emulation, `syscalls_event.c` `darwin_wl_sync`); the Finder has the same weakness (its desktop and sidebar icons) and no restart rule yet; a request that
+died with the agent can still hit an app other than the Dock the same way.
