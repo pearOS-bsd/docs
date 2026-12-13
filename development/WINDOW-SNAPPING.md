@@ -234,14 +234,15 @@ Same picture as t47 (`t48/f1.png`).  The exit was still not reached: with the po
 
 ## Command-M on the ISO images (2026-12-13)
 
-Symptom: e2e s36 failed "Command-M takes the window off the screen" on every run from the ISO (boot25 to ISO 28), while the session t46 above (Dock built on the Mac) passed.
+Symptom: e2e s36 failed "Command-M takes the window off the screen" on every run from the ISO (boot25 to ISO 28).  Two causes, both in our code, seen live on a VM booted from ISO 28.
 
-Cause (seen live on an ISO 28 VM): AppKit, the WindowManager agent and the answer `NO` work; `CoreDockMinimizeItemsWithTitle` then looks up `com.apple.dock.server` (`_getDockPort` of HIServices) and launchd answers `NOT FOUND`, so the request 96508 is never sent.  The name has `HideUntilCheckIn` and the Dock had never checked it in: `<servers/bootstrap.h>` of the SDK repository defined `bootstrap_check_in` and `bootstrap_look_up` as `static inline` stubs that return 1102, and the Dock built on FreeBSD was compiled against it.  No application could reach the Dock at all.
+1. **The Dock never checked in `com.apple.dock.server`.**  `<servers/bootstrap.h>` of the SDK repository defined `bootstrap_check_in` / `bootstrap_look_up` as `static inline` stubs that return 1102, and the Dock built on FreeBSD was compiled against it.  `_getDockPort` of HIServices got `NOT FOUND` from launchd, so no application could reach the Dock.  Fix: the header declares Apple's functions for Mach-O builds; `apps/dock-cocoa/build-bsd.sh` fails when the Dock does not import `_bootstrap_check_in`.  (t46 passed because that Dock was built on the Mac.)
+2. **The window came back 8 s later** (shows once 1 is fixed).  The Dock answered `TransactionComplete` with result 0 after a minimize.  HIServices calls the application with kind 8 for result 0 and kind 7 otherwise; kind 8 is AppKit's "back from the Dock": `__DCXTransactionComplete` -> `__NSCGSDockMessageReceive` -> `-[NSWindow _finishDeminiaturizeFromDock:]` -> `makeKeyAndOrderFront:` -> `CoreDockRestoreItem` (message **96509** `_DSRestoreWindowWithOrder`, 56 bytes: NDR, psn at 32, window at 40, two order words, transaction id at 52).  The Dock ignored 96509, so the application waited 8 s in `_waitForTransaction` and ordered the window in again (stack taken with DTrace `ustack()` in the Finder).  Fix (`DockServer.m`): a minimize is answered with result 1; 96509 removes the tile and is answered with result 0.
 
-Fix: the SDK header declares Apple's functions for Mach-O builds (the stubs stay for ELF builds); `apps/dock-cocoa/build-bsd.sh` fails when the Dock does not import `_bootstrap_check_in`; a failed check-in of a Dock service is always logged.  The fix needs a new image (the Dock is built into it).
+The real Dock answers a minimize without animation with 1 (`sub_1000501e9`, above); the reading "0 when the animation ended" is not right for a minimize as AppKit takes it.  What the real Dock sends after its genie is still to be confirmed on the Mac (not checked: the Mac VM was off).
 
-Checked on a VM booted from ISO 28 with only the Dock replaced: Command-M, tile "Documents" in the Dock, TransactionComplete, a click on the tile, the window back (area difference 0.9318 when minimized, 0.0000 after the click).
+Checked on the ISO 28 VM with only the Dock replaced: three minimizes, the window off the screen after 6 s and 18 s each time, the tile click brings it back; e2e s36 passes all minimize checks (it now also checks that the window is still away 10 s later).
 
-"A tiled window dragged away by its title bar does not move" (t46 to t48) passes on ISO 28 ("a tiled window dragged away gets its old size back"): no longer open.
+"A tiled window dragged away by its title bar does not move" (t46 to t48) passes on ISO 28: no longer open.
 
-Not examined: every Finder logs "Connection Invalid error for service com.apple.hiservices-xpcservice" at the first Command-M; minimize works without that service.
+Not done: the fix needs a new image.  Seen and not examined: the Dock keeps the tiles of applications that were killed; every Finder logs "Connection Invalid error for service com.apple.hiservices-xpcservice" (no such service; minimize works without it).
