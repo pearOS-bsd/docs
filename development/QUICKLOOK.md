@@ -118,3 +118,26 @@ Files: `apps/finder-cocoa/FCQuickLook.m`, `macdeps/framework-resources.sh`, `dar
 
 ## /tmp full wedges the whole glass session (2026-12-07)
 The GPU VM's `/tmp` is a 20 MB tmpfs.  `SystemUIServer.log` alone reached 7.4 MB, with layer dumps and test binaries it was full: `WindowServer` could not bind `/tmp/WindowServer-ca.sock` after a restart, the glass Finder drew no desktop and the screen stayed grey (SystemUIServer at 40 % CPU).  Cure: free `/tmp` (truncate `SystemUIServer.log`, remove `layerdump-*.txt`), then restart the window server (`dbg/deploy-ws.sh`).  Check `ls /tmp/WindowServer-ca.sock` and `df /tmp` first when a session is grey.
+
+## `exit(69)` of the view service: not the fence, not seen on ISO 28 (2026-12-13)
+
+FINDER-PIXEL-DIFF.md (tail wave, 2026-12-09): the picture panel stays in `QLLoadingView` and `QuickLookUIService` exits with status `0x4500` once per opening.
+The suspect was `createFencePort` returning no port (request `0x9d10`, answered by `carender-stub`).
+
+**Where ViewBridge 26.7.2 calls `exit(69)`** (`llvm-objdump`, `movl $0x45, %edi`): `-[NSViewServiceApplication finishLaunching]` (`_CPSModifyConnectionNotifications` failed),
+`_getWindowID` (window number < 1), `+[NSVB_AnimationFencingSupport _fenceContext]` (`contextWithCGSConnection:options:` gave nil),
+`+_synchronizeDrawingAcrossProcessesOverPort:andPreCommitHandler:` (`createFencePort` gave 0 or -1), and two places in `allowSettingMousePointerImageInBackground`.
+
+**What the client expects of `0x9d10`** (QuartzCore `__CASCreateFencePort`): id `0x9d74`, complex, size `0x38`, one port descriptor with received disposition `0x11`,
+the `u64` fence name at `0x30`; or an error reply of size `0x24`.  `carender-stub` sends exactly that.  `-[CAContext createFencePort]` also returns 0 when the send
+fails (`0x10000003` marks the context dead for good), when `mach_port_insert_right(COPY_SEND)` on the received name fails, or when `CA::Transaction::add_fence` refuses.
+
+**Result on ISO 28** (private VM, 4 CPUs / 4 GB, launchd md5 `b8aacd72`, `kern.darwinator.exit_dump=69`): the panel of a PNG still stays in `QLLoadingView`
+(`viewtree QLPreview`), but the service **stays alive** across more than ten openings and two fresh starts, with no exit status 69; 165 fence ports made, none failed.
+The fence is not the cause of the blank panel, so nothing was changed in `carender-stub`.
+
+**Not verified:** why the exit was seen on the 2026-12-09 stack.  That stack had the launchd from before `d` 26d136b / b608237 (one instance per job label), which could
+start a second instance of the service for one look-up; this is an explanation to test, not a finding.
+
+**Open:** why the panel stays in `QLLoadingView` although the service runs (the host builds no remote view of the service's window, see "The view service" above);
+on the same run the text preview of `Beta.txt` was a blank white page.
