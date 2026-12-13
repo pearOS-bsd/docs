@@ -517,6 +517,15 @@ Not verified: pixel comparison with the Mac VM (the Dark selected plate; hover a
 Method: build VM, headless stack, the real Finder with a small inserted library that watches the browser windows (retain count, `-dealloc`, heap words that point at the window and at its delegate).
 
 * **A closed browser stayed alive** until another window became key: the `FCQuickLook` singleton kept a strong reference to the last context (and `FCViewOptions` to its browser).  Both are weak now.  A/B with the test aid `closewin` and no later change of context: old build `browser ALIVE, window ALIVE`, new build both freed 65 ms after the close.  With a real click after the close the old build frees them too, so this holds at most one window per holder: **it does not explain the 95 windows of an e2e run**.
-* **The window server window is not released even when the NSWindow is freed.**  No message 30005 (TerminateWindow) arrives.  The same happens with a plain AppKit program (titled window, `releasedWhenClosed = NO`, close, release: `-dealloc` runs, the server window stays at alpha 0), so it is not Finder code.  Who keeps the client's CGSWindow is not found.
-* **Menu windows** (level 101) follow the same pattern: one server window per `popUpMenuPositioningItem:`, also when the same `NSMenu` is used again, none released while the program runs.  Probably the same fault; not compared with the Mac (the same program should be run on the Mac VM and its `CGWindowList` read).
+* **The window server window was not released even when the NSWindow was freed** (also for a plain AppKit program, and one window per menu popup, level 101).  Cause and fix below.
 * Not reproduced here: "browser freed, window ALIVE" of the ghost wave (GPU VM, full stack).
+
+### Server windows are released (2026-12-13, WindowServer fix/window-release)
+
+`-[NSCGSWindow dealloc]` runs and SkyLight's `_CGSWindowFinalize` runs (the window leaves `__CGSLocalWindows`), but no message 30005 left the process.  Decompiled (SkyLight of macOS 26.7.2): finalize sends TerminateWindow only if `CGSCurrentProcessOwnsConnectionID(window+0x24)`, to the port of the connection id at `+0x98` of the window's mapped state.  `+0x24` is the second value of the CreateWindow reply (message +0x34, `out34`); our server sent 0, and left 0 at `+0x98` of the state.  Both now carry the owner's connection id.  Test: `test/test_window_release.c` (100 open / close cycles following the client's rule; without the reply value 100 windows stay).
+
+Build VM, headless stack, real AppKit, unpatched main against the fix: Finder window open / close 6 cycles 5 -> 11 windows against 5 -> 5; context menu 6 times 5 -> 11 against 5 -> 5; a plain window stays against goes.  Menus draw the same after six popups.
+
+The stack of the build VM had a `wsbridge` of 2026-11-28: with it the Finder dies (`_NSCGSPanicv` in `-[NSCGSWindow initWithConnectionID:flags:]`) because replies get out of step on the connection.  With `wsbridge` of d main (which has d5a02df) it does not.  An image with an older `wsbridge` must not get the new WindowServer alone.
+
+Not verified: the GPU VM and the full e2e run; the values of the CreateWindow reply that go to `+0x28` and `+0x84` of the client's window (still 0, not read on the Mac); the Mac was not started.
