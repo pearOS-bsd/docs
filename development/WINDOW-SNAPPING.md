@@ -231,3 +231,17 @@ Window > Fill (base, new WindowServer, new agent and Dock) pass; s36 23 of 25 ag
 ### Session t48 (same fixes, only full screen) and what is open
 
 Same picture as t47 (`t48/f1.png`).  The exit was still not reached: with the pointer at y 0 the Dock came back (`f3-menu.png`) but the menu bar did not, so View > Exit Full Screen could not be clicked.  Open for the next run: (1) the reveal of the menu bar in a full-screen space (`space_shown`: the Finder's menu bar window is level 20 in space 0, shown when `reveal_top`; the Dock appeared instead, so the hot-edge test of `ws_server_pointer` or the window's space needs a look); (2) the layers of the full-screen window are drawn at the wrong places (the Finder's own glass-path problem at a new window size, not examined); (3) a tiled window dragged away by its title bar does not move; (4) the cause of the t42 / t43 failure of Window > Fill is unknown (not reproduced in t45 - t48 with either WindowServer).
+
+## Command-M on the ISO images (2026-12-13)
+
+Symptom: e2e s36 failed "Command-M takes the window off the screen" on every run from the ISO (boot25 to ISO 28), while the session t46 above (Dock built on the Mac) passed.
+
+Cause (seen live on an ISO 28 VM): AppKit, the WindowManager agent and the answer `NO` work; `CoreDockMinimizeItemsWithTitle` then looks up `com.apple.dock.server` (`_getDockPort` of HIServices) and launchd answers `NOT FOUND`, so the request 96508 is never sent.  The name has `HideUntilCheckIn` and the Dock had never checked it in: `<servers/bootstrap.h>` of the SDK repository defined `bootstrap_check_in` and `bootstrap_look_up` as `static inline` stubs that return 1102, and the Dock built on FreeBSD was compiled against it.  No application could reach the Dock at all.
+
+Fix: the SDK header declares Apple's functions for Mach-O builds (the stubs stay for ELF builds); `apps/dock-cocoa/build-bsd.sh` fails when the Dock does not import `_bootstrap_check_in`; a failed check-in of a Dock service is always logged.  The fix needs a new image (the Dock is built into it).
+
+Checked on a VM booted from ISO 28 with only the Dock replaced: Command-M, tile "Documents" in the Dock, TransactionComplete, a click on the tile, the window back (area difference 0.9318 when minimized, 0.0000 after the click).
+
+"A tiled window dragged away by its title bar does not move" (t46 to t48) passes on ISO 28 ("a tiled window dragged away gets its old size back"): no longer open.
+
+Not examined: every Finder logs "Connection Invalid error for service com.apple.hiservices-xpcservice" at the first Command-M; minimize works without that service.
