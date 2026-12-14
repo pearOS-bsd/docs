@@ -24,9 +24,72 @@ CoreAudio / AudioToolbox / AVFoundation (own implementations, wire-compatible `c
 ## Step 1 done (2026-11-28)
 `d/darwin/cfprefsd` is our cfprefsd: both roles (`com.apple.cfprefsd.agent` per user, `com.apple.cfprefsd.daemon` for the system), the operations of Apple's (read/write, multi-message, observe, flush, path, user deleted, synchronize), the shared memory counters with Apple's slot formula, change notifications, deferred atomic writes of the Mac's plist files.  The protocol comes from decompiling CoreFoundation-5026.6.7.5 and recording the Mac's traffic (`research/docs/CFPREFSD-WIRE.md`).  Checked both ways on the Mac VM in Apple's test mode (Apple's CoreFoundation, Foundation and `defaults` against ours: the same messages, slots and files as against Apple's) and on the FreeBSD lab VM (the Mac's CoreFoundation from the dyld cache against ours, started on demand by our launchd).  The image now starts ours (`iso/overlay/etc-rc.d-wsbsd_macstack`); the Mac's copy on the cache disk is only a fallback.  Apple's agent was also replaced inside a real macOS session (GPU VM, SIP off): Finder, Dock, Calculator, TextEdit and `defaults` run on ours.  `PlistDiff`/`PlistFD` are sent like Apple's.  Open: cloud sources, the quarantine xattr on macOS.
 
+## M1 done (2026-12-15): first Mach-O pixels with no Apple byte
+
+![a window drawn by a Mach-O program with no Apple file](img/nomac-m1-window.png)
+
+`pearwindow` (WindowServer `demo/`), a C program linked to our `libSystem.B.dylib` and `libwsclient.dylib`, draws a window in our WindowServer on the FreeBSD lab VM, under darwinator, with `kern.darwinator.use_cache=0`.  Branches `feat/no-mac-m1` of `libsystem`, `WindowServer`, `docs` (not merged).
+
+### How it was run, and the proof
+The program ran in a `chroot` that holds exactly these files, all written by the build (nothing copied from a Mac): `/usr/lib/dyld` (dyld-1378, built by `dyld/tools/sdk/build-dyld.sh`), `/usr/lib/libSystem.B.dylib`, `/usr/lib/system/libdyld.dylib`, `/usr/local/lib/libwsclient.dylib`, `/usr/local/bin/pearwindow`; plus `devfs` and the server's socket.  `ktrace` of the run: after the `chroot`, dyld looked for `/System/Library/dyld/dyld_shared_cache_x86_64(h)` (the chroot has no `/System`); the files it found and mapped are the ones above (other lookups: the socket, `/var/run/syslog`, paths that do not exist there).  `procstat -v` of the running program: the named mappings are these files.  The lab VM has no MACCACHE disk mounted.  The WindowServer is our FreeBSD ELF program outside the chroot.
+Reproduce (FreeBSD, root, darwinator loaded):
+
+```sh
+sh libsystem/tools/build.sh dyld /root/oss /root/m1root          # fetches Apple's open sources into /root/oss
+sh WindowServer/demo/build-macho.sh /root/m1root /root/oss SkyLight
+sh WindowServer/demo/m1.sh /root/m1root /root/m1out               # window, screenshot, list of paths
+sh libsystem/test/run.sh /root/oss /root/m1root                   # 14 checks of libSystem
+```
+
+`libsystem/test/run.sh` on that build: printf/snprintf (also doubles), strtod, argv, setenv/getenv, malloc/realloc/free, qsort, stdio files, errno, time, pthread create/join/mutex, fork/waitpid, dlopen/dlsym: 14 of 14 pass.
+
+### What was needed
+* **dyld needs two libraries, not one**: `libSystem.B.dylib` (by install name) and `/usr/lib/system/libdyld.dylib` with the sections `__TPRO_CONST,__dyld_apis` and `__DATA_CONST,__helper`.  libdyld is the open `dyld/libdyld` plus `lsl/`, `mach_o/`, `common/`.  No change to dyld itself and none to darwinator or WindowServer's server.
+* `libSystem.B.dylib` is **one image** for now (Apple's is an umbrella over `/usr/lib/system/libsystem_*`): libsyscall (xnu), libplatform, libpthread, Libc, libmalloc, the Blocks runtime (`src/libclosure`), our `src/libsystem/init.c` in the order of Apple's `Libsystem/init.c` (libkernel, libplatform, pthread, Libc, malloc, dyld).  Exports are **on demand**: what `src/libsystem/exports.txt` and libdyld ask for, with what that pulls in (1,670 symbols), not the whole API.
+* Two changes of behaviour made at build time (copies, the sources stay pristine): libpthread's `_pthread_set_self(NULL)` returns (libsyscall's `mach_init` calls it before `__pthread_init`; only the dyld variant of the function accepts it), and its private `memset`/`bzero`/`memcpy` are renamed (one image with libplatform).  atfork handlers must be given to Libc or `fork` jumps to 0.
+* Headers the open sources do not have, written by us (`src/libsystem/include`): `os/log.h`, `os/feature_private.h`, `vproc_priv.h`, `AppleFeatures.h`, `uuid/uuid_types.h`, `fenv.h`, `pthread_workqueue.h`, `_liblibc/_asan_runtime.h`; `magmallocProvider.h` is generated as empty probes.
+* The programs are compiled against the header tree of `dyld/tools/sdk` with `-DXNU_PLATFORM_MacOSX` (without it every call gets a wrong `$UNIX2003` suffix).
+
+### What is stubbed or missing
+| thing | state |
+|---|---|
+| `arc4random*` | ours over `getentropy` (Libc's `arc4random.c` does not compile yet) |
+| `os_assert`/`os_crash`, `os_log`, CrashReporter annotations | trap or nothing |
+| `mach_vm_reclaim*` | `KERN_NOT_SUPPORTED` (libmalloc) |
+| nano zone v2, vouchers, posix_spawn QoS clamp, introspection of other processes | no-ops |
+| `__chk_init`, `explicit_bzero`, `ffs`, `flsl`, `__fpclassify*` | small versions of ours |
+| `fma` | through x87 extended: not always the correctly rounded result (Libm is not built) |
+| `mach_error_string` table | empty (`mach/error_codes.c` needs IOKit headers) |
+| SHA digests, `cc_clear` | dyld's `src/digest.c` over FreeBSD's SHA |
+| files that do not compile and are left out | Libc 17 (System V IPC control, utmpx/login, some locale and daemon files), libsyscall 2 (`mach_make_memory_entry`, one more) |
+| not started in `libSystem_initializer` | libdispatch, libxpc, libtrace, libdarwin, `__malloc_late_init` |
+| not tried | locales other than "C", signals, `posix_spawn`, threads beyond create/join/mutex, arm64, the image build, running M1 in CI (workflows added, result to be checked after the push) |
+
+### Measured pace (wall clock, one agent, 2026-12-15, local time)
+| step | from-to | minutes |
+|---|---|---|
+| reading docs, code and the VM state | 00:29-00:31 | 2 |
+| demo program, client build script, first libSystem build script and `init.c` | 00:31-00:34 | 3 |
+| dyld from source (in parallel, machine time) | 00:28-00:36 | (8) |
+| libSystem: compile and link until no undefined symbol (about 20 rebuilds) | 00:34-01:06 | 32 |
+| run: one crash (`_pthread_set_self(NULL)`), then the window | 01:06-01:09 | 3 |
+| screenshot and file-access proof | 01:09-01:10 | 1 |
+| libSystem tests, atfork fix | 01:10-01:15 | 5 |
+| **M1 window** | 00:29-01:09 | **40 minutes** |
+
+The inventory estimated "weeks" for M1.  The pace does not carry over linearly: M1 reused dyld's source build (done earlier, 2026-11-24 to 12-01) and the header tree, needed one thread of one program, and no behaviour had to be compared with the Mac.
+
+### Next: M2 (libxpc, libdispatch, libc++, the C daemons under launchd)
+1. **Split `libSystem`** into Apple's umbrella layout (`/usr/lib/system/libsystem_{kernel,platform,pthread,c,malloc,...}`) with the full export lists of each, checked against the export tries of Apple's libraries (names only, read on the Mac). On-demand exports do not serve other people's programs.
+2. **libdispatch** (Apple's source, with the kqueue workloops darwinator already runs) and `__pthread_init` with workqueues; call `libdispatch_init` and the dyld/atfork hooks.
+3. **libxpc**: to be written (Apple's is closed; `libxpc` repository has stubs; PureDarwin-XPC defines 62 of the 91 names our programs import).  Mach messaging and the bootstrap port go through it: the biggest item of M2.
+4. `libsystem_info` (getpwuid: needs opendirectoryd or files), `posix_spawn`, `libsystem_notify`, asl/trace; `libc++`/`libc++abi` from LLVM.
+5. Daemons that link only libSystem today (notifyd, wsbridge, distnoted, opendirectoryd, runningboardd, tccd, the `-stub` ones) built against these libraries and started by our launchd in the same kind of root.
+6. A whole root for the boot test: a lab boot with **no MACCACHE disk** (M0/M1 in the image needs `iso` to install these files and the rc script to leave `use_cache` at 0 when there is no cache disk).
+
 ## Done / not done (2026-11-20)
 * Done: the Mac side starts from the cache disk in the image (macdeps rc script), Control Center of ours runs on it.
-* Not started: steps 1, 2, 4, 5.  Step 3: only `/open` (AppKit, Cocoa, stand-ins) and the open sources in `upstream/` of the runtime repositories.
+* Not started: steps 1, 2, 4, 5.  Step 3: only `/open` (AppKit, Cocoa, stand-ins) and the open sources in `upstream/` of the runtime repositories.  (State of 2026-11-20; steps 1 and 2 are done since, and M1 above.)
 
 ## How a new session continues
 Start with step 1 (cfprefsd) and step 2 (dyld); record every measurement of Apple's behaviour next to the code; update this file and `pearos-skill/skills/pearos/STATE.md` at each milestone.
