@@ -118,3 +118,104 @@ Files: `apps/finder-cocoa/FCQuickLook.m`, `macdeps/framework-resources.sh`, `dar
 
 ## /tmp full wedges the whole glass session (2026-12-07)
 The GPU VM's `/tmp` is a 20 MB tmpfs.  `SystemUIServer.log` alone reached 7.4 MB, with layer dumps and test binaries it was full: `WindowServer` could not bind `/tmp/WindowServer-ca.sock` after a restart, the glass Finder drew no desktop and the screen stayed grey (SystemUIServer at 40 % CPU).  Cure: free `/tmp` (truncate `SystemUIServer.log`, remove `layerdump-*.txt`), then restart the window server (`dbg/deploy-ws.sh`).  Check `ls /tmp/WindowServer-ca.sock` and `df /tmp` first when a session is grey.
+
+## `exit(69)` of the view service: not the fence, not seen on ISO 28 (2026-12-13)
+
+FINDER-PIXEL-DIFF.md (tail wave, 2026-12-09): the picture panel stays in `QLLoadingView` and `QuickLookUIService` exits with status `0x4500` once per opening.
+The suspect was `createFencePort` returning no port (request `0x9d10`, answered by `carender-stub`).
+
+**Where ViewBridge 26.7.2 calls `exit(69)`** (`llvm-objdump`, `movl $0x45, %edi`): `-[NSViewServiceApplication finishLaunching]` (`_CPSModifyConnectionNotifications` failed),
+`_getWindowID` (window number < 1), `+[NSVB_AnimationFencingSupport _fenceContext]` (`contextWithCGSConnection:options:` gave nil),
+`+_synchronizeDrawingAcrossProcessesOverPort:andPreCommitHandler:` (`createFencePort` gave 0 or -1), and two places in `allowSettingMousePointerImageInBackground`.
+
+**What the client expects of `0x9d10`** (QuartzCore `__CASCreateFencePort`): id `0x9d74`, complex, size `0x38`, one port descriptor with received disposition `0x11`,
+the `u64` fence name at `0x30`; or an error reply of size `0x24`.  `carender-stub` sends exactly that.  `-[CAContext createFencePort]` also returns 0 when the send
+fails (`0x10000003` marks the context dead for good), when `mach_port_insert_right(COPY_SEND)` on the received name fails, or when `CA::Transaction::add_fence` refuses.
+
+**Result on ISO 28** (private VM, 4 CPUs / 4 GB, launchd md5 `b8aacd72`, `kern.darwinator.exit_dump=69`): the panel of a PNG still stays in `QLLoadingView`
+(`viewtree QLPreview`), but the service **stays alive** across more than ten openings and two fresh starts, with no exit status 69; 165 fence ports made, none failed.
+The fence is not the cause of the blank panel, so nothing was changed in `carender-stub`.
+
+**Not verified:** why the exit was seen on the 2026-12-09 stack.  That stack had the launchd from before `d` 26d136b / b608237 (one instance per job label), which could
+start a second instance of the service for one look-up; this is an explanation to test, not a finding.
+
+**Open:** why the panel stays in `QLLoadingView` although the service runs (the host builds no remote view of the service's window, see "The view service" above);
+on the same run the text preview of `Beta.txt` was a blank white page.
+
+## s20 at 20/23 (2026-12-14, ISO 28, Finder 6f30016, WindowServer main): two different faults
+
+Measured on the shared GPU VM with the window server log switched on live (`/var/run/wsbsd/wsd.env`: `WSD_TRACE=1`, `WSD_WINLOG=1`, `WSD_TRACE_RAW=1`) and the Finder's `quicklook: watch` lines.
+
+**1. The panel is sometimes never ordered in (text and folder checks).**
+The panel is open for AppKit (`visible 1`), the window server has `ordered in 0`, and the screen shows no panel.  It does not happen on every opening.
+Seen with: `Beta.txt` open and close, then `Alpha Folder` open (the panel window already exists and changes size).  Seen once in that sequence with the trace on.
+
+* A good opening: the open effect runs (transition window, alpha steps), then AppKit sends transaction op `0x5b` (`OrderWindowGroupFrontConditionally`) for the panel.
+* The bad opening: the same effect runs to its end and the transition window is ordered out, but **no order operation for the panel arrives**, neither inline nor in a CA-fenced transaction.  So the window server does not drop it: AppKit does not send it.
+* Statically (QuickLookUI 26.7.2): the block of `-[QLPreviewPanel openingCompletionBlock]` calls `_openingAnimationOperationEnded`, `didFinishOpeningTransition`, then `_superMakeKeyAndOrderFront:` (which sends `makeKeyAndOrderFront:` to super).
+* Possibly the same family as item 8 above (AppKit sends no order-out on the first close, the Finder repairs it with `SLSOrderWindow`), so AppKit's idea of the panel's ordering differs from the window server's.  **Not proven**: it is not known whether the completion block ran, or whether `NSWindow` believed the panel was already ordered in.  Next step: find which of the two (a Finder aid that logs the panel's state after the effect, or a decompile of the `NSWindow` ordering path for the condition that skips the SkyLight call, and what the server must answer or notify on order-out).
+* Also seen: the first opening of a fresh Finder takes 2 to 12 s until the order operation; in one run the main thread logged nothing for 10 s after `beginPreviewPanelControl`.  s20 takes its picture 6 s after that line.
+
+**2. The picture's preview stays in `QLLoadingView` (picture check).**
+`-[QLPreviewDocument _loadWithDisplayBundleID:hints:remoteMode:]` asks `-[QLPreviewView shouldRemoteDisplayBundleID:]`; a remoted bundle becomes a `QLRemoteDisplayBundle`, which leads to `+[NSRemoteViewController requestViewController:fromServiceWithBundleIdentifier:connectionHandler:]` (the call was found in `_setupToolbarRemoteView:` and in `QLRemoteViewController`; the path from `loadWithHints:` to it was not traced).  `QuickLookUIService` starts, makes its windows (300 x 300) and stays alive and idle; no remote view appears in the Finder.  Text and folder panels are drawn inside the Finder, which is why they can work.  This is the open ViewBridge work of "The view service" above; which message of that exchange gets no answer is **not found**.  One Finder log of a long session also has `+[NSXPCSharedListener endpointForReply:...]: ... listener 'com.apple.view-bridge': Connection invalid` (not seen on a fresh Finder).
+
+**Tried, not a fix:** the image without the `QuickLookUIService` job (job plist with a missing program, so the look-up fails at once).  The picture check still failed, and in that run the folder and picture panels hit fault 1, so it says nothing about the local fallback.
+
+**Also:** with the session left in Dark, the folder's panel does show "6 bytes, 1 item", in grey too faint for the OCR of s20.  `OS_ACTIVITY_DT_MODE=enable` gives no `os_log` output here and hides the Finder's `NSLog` lines.
+
+No code was changed.
+
+## The remote view works (2026-12-14, second pass): fault 2 above is fixed
+
+**Found by tracing the Mach messages** of the Finder, `QuickLookUIService` and `ViewBridgeAuxiliary` (DTrace in the guest: `fbt:darwinator:darwin_mach_msg:entry` for sends, `recv_msg_sz` for receives, the XPC dictionaries decoded on the host).  The broker answered the service's `joinPair:window:reply:` with `NSViewBridgeErrorIncorrectOwner`.
+
+* `-[ViewService joinPair:window:reply:]` (ViewBridge 26.7.2) calls `owningProcess:forWindow:` and compares the pid with `[[self connection] processIdentifier]`.  The pid comes from `GetWindowRightHolder` (30016), then `ConnectionGetPIDAndVersion` (32001).
+* The window server answered 32001 with the peer of the socket, which for a program of the Mac is `wsbridge`.  **Every pid the server tells a client is now the program's** (`wsd_conn_pid`: the pid of wsbridge's hello): 32001, the typing-focus process, the pid-style PSN and the connections of a pid.  Still with the peer's pid: the owner pid in the window list and in the event-tap list (SkyLight `server/sls_session.c`, `sls_tap.c`).
+* The picture then drew with red and green exchanged over blue: the layer's image has format byte 2 (XRGB) and was read as BGRA.  Fixed in `ca_scene.c` (`to_bgra` order 3).
+* WindowServer branch `fix/quicklook-owner-pid`; tests in `test_wire.c` and `test_surface_layer.c`.
+* s20 now expects the panel to draw the picture, as a Mac does; "PNG image" is the text of the generic page (apps branch `fix/quicklook-remote-picture`).
+
+**Verified** on a private VM (ISO 28 with apps 6f30016+window-leak fix, carender-stub of d `fix/carender-luma-port`, WindowServer 730fb29 + the fix): s20 22 of 23, the picture check passes and the colours are right.  The one failure was fault 1.  A full e2e run was not done.
+
+**Fault 1 is still open**, now with more facts (Finder diagnostics, not committed).  Reproduced by opening the panel on `Beta.txt`, closing, opening on `Alpha Folder`, and repeating.  In a failed opening: `isVisible` 1, `isOpening` 0 (the completion block ran), `isOnActiveSpace` 1, no running window transform animation, `_reallyIsVisible` 0 (AppKit's window object does not say it is ordered in), and no order operation is sent.  Calling `orderWindow:relativeTo:`, or `orderOut:` then `orderFront:`, on the panel at that point does not order it in either (`QLPreviewPanel` overrides `orderOut:` and `orderFront:`).  The skip is in AppKit (`-[NSWindow _doOrderWindow:]` / `_reallyDoOrderWindowAboveOrBelow:`, 26.7.2); which branch takes it is **not found**.
+
+**Test machine trap:** a restart of the desktop stack can leave `wsd-fb` (the framebuffer server) running, after which the GPU server cannot start ("daemon: process already running") and the screen stays on the boot logo.  Kill `wsd-fb` and remove `/var/run/WindowServer.pid` first.  Build the server for the GPU VM with `gmake full`; a plain `gmake` has no GL or KMS.
+
+## The panel that never came to the screen: fault 1 is fixed (2026-12-14, third pass)
+
+**Root cause: the window server threw away large CA-fenced transactions.**  SkyLight's transaction of a window that is ordered in with a CoreAnimation commit travels as
+the payload of the context (command 8, key `SLSTxn`).  Above the inline limit CA does not put the bytes in the command stream: the data length is all ones and the bytes
+are the next out-of-line descriptor of the message (`CA::Render::Decoder::decode_data`, QuartzCore 26.7.2: `n == 0xffffffff` / `-1` takes the next entry of the
+decoder's out-of-line list).  `payload_cf` of `WindowServer/src/ca_scene.c` read that as "no data", so every operation of the transaction was lost, the order-front
+too.  Whether a transaction is large depends on what else is in it, hence the intermittence.
+
+This corrects the statement above that AppKit sends no order operation.  It does:
+
+* A diagnostic build of the Finder swizzling `-[NSWindow _reallyDoOrderWindowAboveOrBelow:]`, `-[NSCGSWindow orderGroupFrontConditionally:]` and
+  `-[_NSCGSWindowServerOrderingState conditionallyOrderGroupFront:withTimestamp:]` showed, in a failed opening: `_performSpecialWindowOrdering...` NO, app active, no
+  batch ordering, the order-front queued and flushed into the SLS transaction (twice).
+* The window server never decoded an operation for the panel; in a 200-byte commit the `SLSTxn` entry had the length `ff ff ff ff ff ff ff ff` and the message an
+  out-of-line descriptor of 10039 bytes.
+* So the static suspicion of an AppKit branch was wrong, and the Finder's repair of the first close (order out through SkyLight, apps 393b6fb) may have the same cause
+  (an order-out lost in a large transaction); **that was not re-tested** and the repair stays.
+
+The path in AppKit, for the next time: `_doOrderWindow:` -> `_reallyDoOrderWindow:` -> `_reallyDoOrderWindowAboveOrBelow:` -> `__NSSafeOrderFront` ->
+`-[NSCGSWindow orderGroupFrontConditionally:]` -> `_NSCGSWindowOrdering` queue -> flushed at the CA pre-commit into an `SLSTransaction` -> (context entangled) payload
+of that context's commit.
+
+Fix: WindowServer branch `fix/quicklook-ool-txn` (on top of `fix/quicklook-owner-pid`), test in `test/test_surface_layer.c` (fails without the fix).
+
+**Verified** (private VM: ISO 28, the window server of `fix/quicklook-ool-txn`, the Finder of apps main): the repro (desktop, `Beta.txt` and `Alpha Folder` in turn,
+Space / Space) had the panel ordered in on 23 of 24 rounds; in the 24th the Space key never reached the Finder (no `beginPreviewPanelControl`), a separate matter.  Before
+the fix a failure came within the first openings of s20.  **Not verified:** the shared GPU VM; a full e2e run; a lost Space key.
+
+**Seen on the way, not fixed:** the window server does not decode transaction operation 112 of macOS 26.7.2 (`transaction op 0x458 not decoded`) and drops the rest of
+that transaction, which in the log was an `OrderWindowGroupFrontConditionally` for another window.
+
+s20 with the fix (same VM, one clean run): text, folder (`1 item`), Esc and the picture panel's opening pass; "the panel draws the picture itself" fails (the generic
+page; this image has the stock `carender-stub`, not the one of d `fix/carender-luma-port` the earlier picture check used).  The arrow and Cmd-Y steps did not finish in
+that run (the harness hung after the picture check, cause not looked at).
+
+**Still open: the order-out of a closing panel.**  With the fix the Finder still logs `window N is hidden for AppKit but ordered in at the window server` after some
+closes (its `SLSOrderWindow` repair covers it): the order-out of the panel did not reach the server.  It is not the out-of-line payload fixed here, or not only; the cause
+is **not found**.
