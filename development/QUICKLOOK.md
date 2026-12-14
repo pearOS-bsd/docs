@@ -204,3 +204,10 @@ The path in AppKit, for the next time: `_doOrderWindow:` -> `_reallyDoOrderWindo
 of that context's commit.
 
 Fix: WindowServer branch `fix/quicklook-ool-txn` (on top of `fix/quicklook-owner-pid`), test in `test/test_surface_layer.c` (fails without the fix).
+
+**Verified** (private VM: ISO 28, the window server of `fix/quicklook-ool-txn`, the Finder of apps main): the repro (desktop, `Beta.txt` and `Alpha Folder` in turn,
+Space / Space) had the panel ordered in on 23 of 24 rounds; in the 24th the Space key never reached the Finder (no `beginPreviewPanelControl`), a separate matter.  Before
+the fix a failure came within the first openings of s20.  **Not verified:** the shared GPU VM; a full e2e run; a lost Space key.
+
+**Seen on the way, not fixed:** the window server does not decode transaction operation 112 of macOS 26.7.2 (`transaction op 0x458 not decoded`) and drops the rest of
+that transaction, which in the log was an `OrderWindowGroupFrontConditionally` for another window.
