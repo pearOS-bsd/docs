@@ -224,3 +224,18 @@ is **not found**.
 (`PKGTransactionOpcodeInfos` and `PKGTransactionEnsureSpaceSwitchToActiveProcess`, SkyLight 26.7.2).  The server now consumes it, so the order-front after it is applied
 (`test_opset26`, fails without it; `gmake check` passes on FreeBSD).  It is not the cause of the lost order-out: a later capture lost the panel's order-out with no
 undecoded operation in the log, and no order operation for the panel was found in the dumped commits.  That cause is still not found.
+
+## The picture panel stays at the spinner: `fsgetpath` of the volume root (2026-12-15, ISO 29)
+
+**Symptom** (full e2e of ISO 29, s20): a picture's panel drew only a tiny spinner and then ignored the arrows and Cmd-Y.
+
+**Cause, in darwinator.**  `QuickLookUIService` was looping: its stack was `__CFURLCopyFileReferenceURLPath` calling itself, its memory grew by about 20 MB/s, and
+DTrace showed `fsgetpath(fsid, 2)` failing with `ENOENT` hundreds of thousands of times.  darwinator answers `fsgetpath` from the paths of the ids that `getattrlist`
+handed out, several file systems number their root 2, and only the newest entry of an id was checked.  The e2e test s33 mounts an image at `~/Documents/aclfs`; after
+its unmount that stale entry hid `/` until the next reboot.  This also explains why the same preview worked on a fresh private VM.
+
+**Fix** (darwinator `fix/fsgetpath-stale-id`): id 2 of the root volume is `/`, an entry of the volume of the fsid wins, and every entry of an id is tried
+(`tests/c/syscalls.c`).
+
+**Verified** on the GPU VM (ISO 29 with the new module loaded): after s33, s20 reaches "the panel draws the picture itself", and Down moves the selection and the panel
+to the next file (checked by hand).
