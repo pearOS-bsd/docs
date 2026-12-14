@@ -180,3 +180,27 @@ No code was changed.
 **Fault 1 is still open**, now with more facts (Finder diagnostics, not committed).  Reproduced by opening the panel on `Beta.txt`, closing, opening on `Alpha Folder`, and repeating.  In a failed opening: `isVisible` 1, `isOpening` 0 (the completion block ran), `isOnActiveSpace` 1, no running window transform animation, `_reallyIsVisible` 0 (AppKit's window object does not say it is ordered in), and no order operation is sent.  Calling `orderWindow:relativeTo:`, or `orderOut:` then `orderFront:`, on the panel at that point does not order it in either (`QLPreviewPanel` overrides `orderOut:` and `orderFront:`).  The skip is in AppKit (`-[NSWindow _doOrderWindow:]` / `_reallyDoOrderWindowAboveOrBelow:`, 26.7.2); which branch takes it is **not found**.
 
 **Test machine trap:** a restart of the desktop stack can leave `wsd-fb` (the framebuffer server) running, after which the GPU server cannot start ("daemon: process already running") and the screen stays on the boot logo.  Kill `wsd-fb` and remove `/var/run/WindowServer.pid` first.  Build the server for the GPU VM with `gmake full`; a plain `gmake` has no GL or KMS.
+
+## The panel that never came to the screen: fault 1 is fixed (2026-12-14, third pass)
+
+**Root cause: the window server threw away large CA-fenced transactions.**  SkyLight's transaction of a window that is ordered in with a CoreAnimation commit travels as
+the payload of the context (command 8, key `SLSTxn`).  Above the inline limit CA does not put the bytes in the command stream: the data length is all ones and the bytes
+are the next out-of-line descriptor of the message (`CA::Render::Decoder::decode_data`, QuartzCore 26.7.2: `n == 0xffffffff` / `-1` takes the next entry of the
+decoder's out-of-line list).  `payload_cf` of `WindowServer/src/ca_scene.c` read that as "no data", so every operation of the transaction was lost, the order-front
+too.  Whether a transaction is large depends on what else is in it, hence the intermittence.
+
+This corrects the statement above that AppKit sends no order operation.  It does:
+
+* A diagnostic build of the Finder swizzling `-[NSWindow _reallyDoOrderWindowAboveOrBelow:]`, `-[NSCGSWindow orderGroupFrontConditionally:]` and
+  `-[_NSCGSWindowServerOrderingState conditionallyOrderGroupFront:withTimestamp:]` showed, in a failed opening: `_performSpecialWindowOrdering...` NO, app active, no
+  batch ordering, the order-front queued and flushed into the SLS transaction (twice).
+* The window server never decoded an operation for the panel; in a 200-byte commit the `SLSTxn` entry had the length `ff ff ff ff ff ff ff ff` and the message an
+  out-of-line descriptor of 10039 bytes.
+* So the static suspicion of an AppKit branch was wrong, and the Finder's repair of the first close (order out through SkyLight, apps 393b6fb) may have the same cause
+  (an order-out lost in a large transaction); **that was not re-tested** and the repair stays.
+
+The path in AppKit, for the next time: `_doOrderWindow:` -> `_reallyDoOrderWindow:` -> `_reallyDoOrderWindowAboveOrBelow:` -> `__NSSafeOrderFront` ->
+`-[NSCGSWindow orderGroupFrontConditionally:]` -> `_NSCGSWindowOrdering` queue -> flushed at the CA pre-commit into an `SLSTransaction` -> (context entangled) payload
+of that context's commit.
+
+Fix: WindowServer branch `fix/quicklook-ool-txn` (on top of `fix/quicklook-owner-pid`), test in `test/test_surface_layer.c` (fails without the fix).
