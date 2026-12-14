@@ -1,5 +1,7 @@
 # Roadmap: running without the owner's Mac (written 2026-11-20)
 
+Inventory of what comes from the disk, coverage numbers and order of work: [NO-MAC-INVENTORY.md](NO-MAC-INVENTORY.md) (2026-12-15).
+
 **Goal:** the image must not need any file taken from a Mac.  The Mac stays only as the *oracle* for tests (compare our behaviour with Apple's, wire and ABI), never as a build or runtime dependency.  Same rule as always: do what Apple does (same protocols, ABI, file formats), no own protocol as a shortcut, no Apple file in any repository, no GPL/LGPL code copied.
 
 ## What comes from the Mac today (the `MACCACHE` disk, made by `macdeps`; mounted by `iso/overlay/etc-rc.d-wsbsd_macdeps`)
