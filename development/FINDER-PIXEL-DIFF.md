@@ -511,3 +511,21 @@ Owner report on ISO 27 (Dark): the Finder toolbar buttons are black on the dark 
 
 **E2E on the fresh stack (GPU VM, ISO 27 + this Finder over the image's, `E2E_NO_REBOOT=1`, full run 2026-12-10): 34 of 38 pass; s06 16/16, s10 3/3, s33 6/6, s34 2/2, s21 30/30.**  Failing: s12 (4/6, known), s20 (20/23, known), s36 (18/23, known: the tiling checks) and s19, whose five new ink checks failed in that run because the picture of the toolbar was taken before the toolbar was repainted (211 dark in a frame that still showed the Control Center panel).  `ink_try` now takes fresh pictures until the ink is right (up to 6 x 3 s) and s19 passes 28/28 in a second run on the same stack.  s02, a known failure on ISO 27, passed in this run (flaky).  A later single run of s10 failed twice with "Cmd-I opens nothing": the Preview window that s03 leaves in front at the end of a full run takes the keys (see README: s03 and s12 last); not a result of this change (s33, which opens the same window by the test aid, passes after it, and Cmd-I opened the window by hand).
 Not verified: pixel comparison with the Mac VM (the Dark selected plate; hover and pressed states of the toolbar items; the Get Info sections other than General, More Info and Preview were looked at only in the pictures: Comments / Name & Extension / Open with / Sharing & Permissions text is drawn by the same fields and is light in the Dark picture); the window server side of the root cause (tint of an A8 image) was not changed.
+
+## Closed Finder windows: who holds them (2026-12-13, branch fix/finder-window-leak)
+
+Method: build VM, headless stack, the real Finder with a small inserted library that watches the browser windows (retain count, `-dealloc`, heap words that point at the window and at its delegate).
+
+* **A closed browser stayed alive** until another window became key: the `FCQuickLook` singleton kept a strong reference to the last context (and `FCViewOptions` to its browser).  Both are weak now.  A/B with the test aid `closewin` and no later change of context: old build `browser ALIVE, window ALIVE`, new build both freed 65 ms after the close.  With a real click after the close the old build frees them too, so this holds at most one window per holder: **it does not explain the 95 windows of an e2e run**.
+* **The window server window was not released even when the NSWindow was freed** (also for a plain AppKit program, and one window per menu popup, level 101).  Cause and fix below.
+* Not reproduced here: "browser freed, window ALIVE" of the ghost wave (GPU VM, full stack).
+
+### Server windows are released (2026-12-13, WindowServer fix/window-release)
+
+`-[NSCGSWindow dealloc]` runs and SkyLight's `_CGSWindowFinalize` runs (the window leaves `__CGSLocalWindows`), but no message 30005 left the process.  Decompiled (SkyLight of macOS 26.7.2): finalize sends TerminateWindow only if `CGSCurrentProcessOwnsConnectionID(window+0x24)`, to the port of the connection id at `+0x98` of the window's mapped state.  `+0x24` is the second value of the CreateWindow reply (message +0x34, `out34`); our server sent 0, and left 0 at `+0x98` of the state.  Both now carry the owner's connection id.  Test: `test/test_window_release.c` (100 open / close cycles following the client's rule; without the reply value 100 windows stay).
+
+Build VM, headless stack, real AppKit, unpatched main against the fix: Finder window open / close 6 cycles 5 -> 11 windows against 5 -> 5; context menu 6 times 5 -> 11 against 5 -> 5; a plain window stays against goes.  Menus draw the same after six popups.
+
+The stack of the build VM had a `wsbridge` of 2026-11-28: with it the Finder dies (`_NSCGSPanicv` in `-[NSCGSWindow initWithConnectionID:flags:]`) because replies get out of step on the connection.  With `wsbridge` of d main (which has d5a02df) it does not.  An image with an older `wsbridge` must not get the new WindowServer alone.
+
+Not verified: the GPU VM and the full e2e run; the values of the CreateWindow reply that go to `+0x28` and `+0x84` of the client's window (still 0, not read on the Mac); the Mac was not started.
