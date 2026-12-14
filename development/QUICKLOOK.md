@@ -164,3 +164,19 @@ Seen with: `Beta.txt` open and close, then `Alpha Folder` open (the panel window
 **Also:** with the session left in Dark, the folder's panel does show "6 bytes, 1 item", in grey too faint for the OCR of s20.  `OS_ACTIVITY_DT_MODE=enable` gives no `os_log` output here and hides the Finder's `NSLog` lines.
 
 No code was changed.
+
+## The remote view works (2026-12-14, second pass): fault 2 above is fixed
+
+**Found by tracing the Mach messages** of the Finder, `QuickLookUIService` and `ViewBridgeAuxiliary` (DTrace in the guest: `fbt:darwinator:darwin_mach_msg:entry` for sends, `recv_msg_sz` for receives, the XPC dictionaries decoded on the host).  The broker answered the service's `joinPair:window:reply:` with `NSViewBridgeErrorIncorrectOwner`.
+
+* `-[ViewService joinPair:window:reply:]` (ViewBridge 26.7.2) calls `owningProcess:forWindow:` and compares the pid with `[[self connection] processIdentifier]`.  The pid comes from `GetWindowRightHolder` (30016), then `ConnectionGetPIDAndVersion` (32001).
+* The window server answered 32001 with the peer of the socket, which for a program of the Mac is `wsbridge`.  **Every pid the server tells a client is now the program's** (`wsd_conn_pid`: the pid of wsbridge's hello): 32001, the typing-focus process, the pid-style PSN and the connections of a pid.  Still with the peer's pid: the owner pid in the window list and in the event-tap list (SkyLight `server/sls_session.c`, `sls_tap.c`).
+* The picture then drew with red and green exchanged over blue: the layer's image has format byte 2 (XRGB) and was read as BGRA.  Fixed in `ca_scene.c` (`to_bgra` order 3).
+* WindowServer branch `fix/quicklook-owner-pid`; tests in `test_wire.c` and `test_surface_layer.c`.
+* s20 now expects the panel to draw the picture, as a Mac does; "PNG image" is the text of the generic page (apps branch `fix/quicklook-remote-picture`).
+
+**Verified** on a private VM (ISO 28 with apps 6f30016+window-leak fix, carender-stub of d `fix/carender-luma-port`, WindowServer 730fb29 + the fix): s20 22 of 23, the picture check passes and the colours are right.  The one failure was fault 1.  A full e2e run was not done.
+
+**Fault 1 is still open**, now with more facts (Finder diagnostics, not committed).  Reproduced by opening the panel on `Beta.txt`, closing, opening on `Alpha Folder`, and repeating.  In a failed opening: `isVisible` 1, `isOpening` 0 (the completion block ran), `isOnActiveSpace` 1, no running window transform animation, `_reallyIsVisible` 0 (AppKit's window object does not say it is ordered in), and no order operation is sent.  Calling `orderWindow:relativeTo:`, or `orderOut:` then `orderFront:`, on the panel at that point does not order it in either (`QLPreviewPanel` overrides `orderOut:` and `orderFront:`).  The skip is in AppKit (`-[NSWindow _doOrderWindow:]` / `_reallyDoOrderWindowAboveOrBelow:`, 26.7.2); which branch takes it is **not found**.
+
+**Test machine trap:** a restart of the desktop stack can leave `wsd-fb` (the framebuffer server) running, after which the GPU server cannot start ("daemon: process already running") and the screen stays on the boot logo.  Kill `wsd-fb` and remove `/var/run/WindowServer.pid` first.  Build the server for the GPU VM with `gmake full`; a plain `gmake` has no GL or KMS.
