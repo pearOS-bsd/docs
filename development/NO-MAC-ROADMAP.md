@@ -63,7 +63,9 @@ sh libsystem/test/run.sh /root/oss /root/m1root                   # 14 checks of
 | SHA digests, `cc_clear` | dyld's `src/digest.c` over FreeBSD's SHA |
 | files that do not compile and are left out | Libc 17 (System V IPC control, utmpx/login, some locale and daemon files), libsyscall 2 (`mach_make_memory_entry`, one more) |
 | not started in `libSystem_initializer` | libdispatch, libxpc, libtrace, libdarwin, `__malloc_late_init` |
-| not tried | locales other than "C", signals, `posix_spawn`, threads beyond create/join/mutex, arm64, the image build, running M1 in CI (workflows added, result to be checked after the push) |
+| not tried | locales other than "C", signals, `posix_spawn`, threads beyond create/join/mutex, arm64, the image build |
+
+CI (2026-12-15): `libsystem` "libSystem as Mach-O" builds from a clean runner and passes the 14 checks (6.5 minutes); `WindowServer` "first Mach-O window (no Mac disk)" builds everything and draws the window (about 9 minutes).
 
 ### Measured pace (wall clock, one agent, 2026-12-15, local time)
 | step | from-to | minutes |
@@ -80,6 +82,7 @@ sh libsystem/test/run.sh /root/oss /root/m1root                   # 14 checks of
 The inventory estimated "weeks" for M1.  The pace does not carry over linearly: M1 reused dyld's source build (done earlier, 2026-11-24 to 12-01) and the header tree, needed one thread of one program, and no behaviour had to be compared with the Mac.
 
 ### Next: M2 (libxpc, libdispatch, libc++, the C daemons under launchd)
+Measured: the six daemons of `d/darwin` that have a `build.sh` and no framework of their own to build first (distnoted, opendirectoryd, runningboardd, tccd, lsd-stub, cfprefsd) and two stubs import **131 distinct names that our M1 libraries do not even compile** (73 of them `xpc_*`; then CoreFoundation for cfprefsd, libdispatch, sqlite3, `getpwnam`/`getpwuid`/`getgrouplist`, `bootstrap_check_in`, `notify_*`, quarantine `__qtn_*`).  `svc-stub` misses one name, `carender-stub` two.  notifyd, wsbridge, hid-stub and launchd were not measured (built another way).
 1. **Split `libSystem`** into Apple's umbrella layout (`/usr/lib/system/libsystem_{kernel,platform,pthread,c,malloc,...}`) with the full export lists of each, checked against the export tries of Apple's libraries (names only, read on the Mac). On-demand exports do not serve other people's programs.
 2. **libdispatch** (Apple's source, with the kqueue workloops darwinator already runs) and `__pthread_init` with workqueues; call `libdispatch_init` and the dyld/atfork hooks.
 3. **libxpc**: to be written (Apple's is closed; `libxpc` repository has stubs; PureDarwin-XPC defines 62 of the 91 names our programs import).  Mach messaging and the bootstrap port go through it: the biggest item of M2.
