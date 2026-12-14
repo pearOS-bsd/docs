@@ -211,3 +211,11 @@ the fix a failure came within the first openings of s20.  **Not verified:** the 
 
 **Seen on the way, not fixed:** the window server does not decode transaction operation 112 of macOS 26.7.2 (`transaction op 0x458 not decoded`) and drops the rest of
 that transaction, which in the log was an `OrderWindowGroupFrontConditionally` for another window.
+
+s20 with the fix (same VM, one clean run): text, folder (`1 item`), Esc and the picture panel's opening pass; "the panel draws the picture itself" fails (the generic
+page; this image has the stock `carender-stub`, not the one of d `fix/carender-luma-port` the earlier picture check used).  The arrow and Cmd-Y steps did not finish in
+that run (the harness hung after the picture check, cause not looked at).
+
+**Still open: the order-out of a closing panel.**  With the fix the Finder still logs `window N is hidden for AppKit but ordered in at the window server` after some
+closes (its `SLSOrderWindow` repair covers it): the order-out of the panel did not reach the server.  It is not the out-of-line payload fixed here, or not only; the cause
+is **not found**.
