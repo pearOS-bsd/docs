@@ -141,3 +141,26 @@ start a second instance of the service for one look-up; this is an explanation t
 
 **Open:** why the panel stays in `QLLoadingView` although the service runs (the host builds no remote view of the service's window, see "The view service" above);
 on the same run the text preview of `Beta.txt` was a blank white page.
+
+## s20 at 20/23 (2026-12-14, ISO 28, Finder 6f30016, WindowServer main): two different faults
+
+Measured on the shared GPU VM with the window server log switched on live (`/var/run/wsbsd/wsd.env`: `WSD_TRACE=1`, `WSD_WINLOG=1`, `WSD_TRACE_RAW=1`) and the Finder's `quicklook: watch` lines.
+
+**1. The panel is sometimes never ordered in (text and folder checks).**
+The panel is open for AppKit (`visible 1`), the window server has `ordered in 0`, and the screen shows no panel.  It does not happen on every opening.
+Seen with: `Beta.txt` open and close, then `Alpha Folder` open (the panel window already exists and changes size).  Seen once in that sequence with the trace on.
+
+* A good opening: the open effect runs (transition window, alpha steps), then AppKit sends transaction op `0x5b` (`OrderWindowGroupFrontConditionally`) for the panel.
+* The bad opening: the same effect runs to its end and the transition window is ordered out, but **no order operation for the panel arrives**, neither inline nor in a CA-fenced transaction.  So the window server does not drop it: AppKit does not send it.
+* Statically (QuickLookUI 26.7.2): the block of `-[QLPreviewPanel openingCompletionBlock]` calls `_openingAnimationOperationEnded`, `didFinishOpeningTransition`, then `_superMakeKeyAndOrderFront:` (which sends `makeKeyAndOrderFront:` to super).
+* Possibly the same family as item 8 above (AppKit sends no order-out on the first close, the Finder repairs it with `SLSOrderWindow`), so AppKit's idea of the panel's ordering differs from the window server's.  **Not proven**: it is not known whether the completion block ran, or whether `NSWindow` believed the panel was already ordered in.  Next step: find which of the two (a Finder aid that logs the panel's state after the effect, or a decompile of the `NSWindow` ordering path for the condition that skips the SkyLight call, and what the server must answer or notify on order-out).
+* Also seen: the first opening of a fresh Finder takes 2 to 12 s until the order operation; in one run the main thread logged nothing for 10 s after `beginPreviewPanelControl`.  s20 takes its picture 6 s after that line.
+
+**2. The picture's preview stays in `QLLoadingView` (picture check).**
+`-[QLPreviewDocument _loadWithDisplayBundleID:hints:remoteMode:]` asks `-[QLPreviewView shouldRemoteDisplayBundleID:]`; a remoted bundle becomes a `QLRemoteDisplayBundle`, which leads to `+[NSRemoteViewController requestViewController:fromServiceWithBundleIdentifier:connectionHandler:]` (the call was found in `_setupToolbarRemoteView:` and in `QLRemoteViewController`; the path from `loadWithHints:` to it was not traced).  `QuickLookUIService` starts, makes its windows (300 x 300) and stays alive and idle; no remote view appears in the Finder.  Text and folder panels are drawn inside the Finder, which is why they can work.  This is the open ViewBridge work of "The view service" above; which message of that exchange gets no answer is **not found**.  One Finder log of a long session also has `+[NSXPCSharedListener endpointForReply:...]: ... listener 'com.apple.view-bridge': Connection invalid` (not seen on a fresh Finder).
+
+**Tried, not a fix:** the image without the `QuickLookUIService` job (job plist with a missing program, so the look-up fails at once).  The picture check still failed, and in that run the folder and picture panels hit fault 1, so it says nothing about the local fallback.
+
+**Also:** with the session left in Dark, the folder's panel does show "6 bytes, 1 item", in grey too faint for the OCR of s20.  `OS_ACTIVITY_DT_MODE=enable` gives no `os_log` output here and hides the Finder's `NSLog` lines.
+
+No code was changed.
