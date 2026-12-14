@@ -511,3 +511,20 @@ Owner report on ISO 27 (Dark): the Finder toolbar buttons are black on the dark 
 
 **E2E on the fresh stack (GPU VM, ISO 27 + this Finder over the image's, `E2E_NO_REBOOT=1`, full run 2026-12-10): 34 of 38 pass; s06 16/16, s10 3/3, s33 6/6, s34 2/2, s21 30/30.**  Failing: s12 (4/6, known), s20 (20/23, known), s36 (18/23, known: the tiling checks) and s19, whose five new ink checks failed in that run because the picture of the toolbar was taken before the toolbar was repainted (211 dark in a frame that still showed the Control Center panel).  `ink_try` now takes fresh pictures until the ink is right (up to 6 x 3 s) and s19 passes 28/28 in a second run on the same stack.  s02, a known failure on ISO 27, passed in this run (flaky).  A later single run of s10 failed twice with "Cmd-I opens nothing": the Preview window that s03 leaves in front at the end of a full run takes the keys (see README: s03 and s12 last); not a result of this change (s33, which opens the same window by the test aid, passes after it, and Cmd-I opened the window by hand).
 Not verified: pixel comparison with the Mac VM (the Dark selected plate; hover and pressed states of the toolbar items; the Get Info sections other than General, More Info and Preview were looked at only in the pictures: Comments / Name & Extension / Open with / Sharing & Permissions text is drawn by the same fields and is light in the Dark picture); the window server side of the root cause (tint of an A8 image) was not changed.
+
+## Dark capsules: the toolbar stayed light after a live switch (2026-12-14, fix/carender-luma-port in d)
+
+Symptom (e2e s19): after the switch to Dark through Control Center the Finder window is dark but the toolbar capsules stay white and the light glyphs are invisible.
+
+**Cause: `d/darwin/carender-stub` kept one client port per pid, the newest.**  The Finder registers one more render client for every menu it opens (`answered the register` in `launchd-stack.log` goes up by one per File menu).  After a menu the luma reports (`BackdropDidChangeLuma`, 0x9dd9) went to the menu's port.  The window's glass had already received luma 1.0 (Light), never received the Dark value and kept the light style.
+
+**Evidence** (GPU VM, ISO 28, Finder of apps 6f30016; layer dumps with the Finder's `layerdump` aid):
+
+* Failing run: the client's own toolbar `glassBackground` still holds the Light values (`inputFaceColorMatrixWhite` 1.03, `Black` 0.85) while the rest of its tree is Dark: the server drew what it was sent.
+* The window server sent the right value: 1.0 in Light, then 0.1719 for the toolbar backdrop after the switch.
+* With no report at all (debug build) the capsules follow the appearance (face 0.45).  With a File menu opened before the switch, 50 s of 0.17 reports changed nothing (face 1.03).  Without the menu, repeated reports gave the Dark glass (face 0.6375).
+* Fix: every live port of the pid gets the report, dead ports are dropped.  With the **unchanged** WindowServer of main, s19 passes its Dark ink checks (toolbar, selected segment, magnifier).
+
+Timing made it look random: a run that opened no menu before the switch, or in which the GL compositor's luma table was already full (64 entries, never recycled: no report is sent at all), showed correct capsules.
+
+**Left, not part of this fix** (WindowServer `compositor_gl.c`): the 64-entry luma table never recycles (`glass_gpu.c` does); the GL path reports once per glass shape, so shapes of one backdrop overwrite each other's value; it sends on change only, while `glass_gpu.c` sends at every draw (commit 646ed90).  An experiment is on WindowServer `fix/glass-luma-gl` (not for merge).  Apple sends to the port of the context that owns the backdrop; the record from the window server does not say which registration that is.  Not compared with the Mac: the face value the real Finder reaches in Dark with a dark window under the toolbar.
