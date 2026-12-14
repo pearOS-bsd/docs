@@ -219,3 +219,8 @@ that run (the harness hung after the picture check, cause not looked at).
 **Still open: the order-out of a closing panel.**  With the fix the Finder still logs `window N is hidden for AppKit but ordered in at the window server` after some
 closes (its `SLSOrderWindow` repair covers it): the order-out of the panel did not reach the server.  It is not the out-of-line payload fixed here, or not only; the cause
 is **not found**.
+
+**Transaction operation 112 (follow-up, branch `fix/transaction-op112` of SkyLight and WindowServer).**  It is `EnsureSpaceSwitchToActiveProcess` and has no arguments
+(`PKGTransactionOpcodeInfos` and `PKGTransactionEnsureSpaceSwitchToActiveProcess`, SkyLight 26.7.2).  The server now consumes it, so the order-front after it is applied
+(`test_opset26`, fails without it; `gmake check` passes on FreeBSD).  It is not the cause of the lost order-out: a later capture lost the panel's order-out with no
+undecoded operation in the log, and no order operation for the panel was found in the dumped commits.  That cause is still not found.
