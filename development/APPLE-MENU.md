@@ -67,9 +67,22 @@ Darwin system call 55 (`reboot`) answered `EPERM` to everyone.  It now restarts 
 
 ### Not working / not verified
 
-* **pearOS has no Apple event delivery between processes** (`d/darwin/appleeventsd` only answers the check-in; `SDK/src/AppleEvents.m` is in-memory only).  Until there is, neither Apple's AppKit nor our sender reaches the agent on pearOS.  This is the next piece of work.
+* **Apple event delivery between processes on pearOS: first piece written, not yet proven** (round 2, see "How AE.framework finds the receiver").  `SDK/src/AppleEvents.m` is in-memory only (our own apps compiled against the SDK do not use it for the menu).
 * The agent has not run on pearOS (no FreeBSD test machine was free), it is not in the image and has no launchd job.
 * Lock Screen: in the injected test `SACLockScreenImmediate` called from inside loginwindow did not lock; a separate tool calling it then hung.  The agent's lock on pearOS uses the session script (`/var/run/wsbsd/lock.UID`).
 * Restart, Shut Down, Sleep and Log Out were not executed by our code.  How Apple's unprivileged loginwindow reboots the machine was not found (it does not import `reboot3`); we run `/sbin/shutdown` (pearOS: the account is in group operator).
 * Recent Items, System Settings and App Store are done by AppKit in the application.  Our GNUstep menu (`AppKit/back-wsd/WsdMenuBar.m`) has none of the Option alternates and an empty Recent Items; it still runs the power commands itself and does not send these events.
 * "Reopen windows when logging in" is shown and not stored.
+
+## How AE.framework finds the receiver (decompiled from AE, AppleEvents-944, 2026-12-15)
+
+`appleeventsd` is a **directory**, not a router.  `AESendMessage` asks it for the target's Apple Event Mach port and then sends the Mach message to the target itself (`sendToModernProcess`); the receiver's `AEReceiveMachPortRunLoopReceiver` decodes it (`aeDecodeMachMsg`).  Commands of the XPC service `com.apple.coreservices.appleevents` seen in AE: 100 check-in (known), **300 look-up** (below), the process assertion calls, `kAEReturnSessions`, `kAEExitAppleEventsDServer`, copy entitlements, copy status string (not decoded yet).
+
+Look-up (`_AppleEventsLookupApplicationPortWithBlock`, reply handler `handleLookupApplicationPortReply`):
+
+* request: `{command 300, [asn uint64 = high<<32|low], [appName], [bundleID], [signature uint64], [pid int64], [session int64], options}`;
+* reply: `{success true, result: [ {asn, pid, port (Mach send right), bundleID, appName, signature, token, needsProcessAssertion} ]}`; an empty `result` or no `success` makes AE return a CFError code -99, which `AESendMessage` reports as `procNotFound` (-600).
+
+`d/darwin/appleeventsd` (branch `feature/appleevents-routing` of d) now keeps the check-ins with the bundle identifier of the process's `.app` and answers command 300 with the stored port.  The system process (PSN {0, 1}, ASN 1) is the loginwindow that checked in (by name or bundle id).  This part of the wire comes from the decompiled client only: **the Mac VM was not free** (another agent held the lock), so Apple's daemon was not observed answering it.  What is known only from the client: the key names and types above.  Not known: whether Apple's daemon matches the bundle id case-insensitively, what it puts in `token`, how it resolves ASN {0,1}, and what it checks about the sender (`com.apple.private.appleevents.allowedtosend`, TCC `kTCCServiceAppleEvents`).
+
+Proof plan (the same two programs against Apple's daemon and ours): `d/darwin/appleeventsd/test/live.sh` (CI `appleeventsd-live`, macOS runner) and `labtest-ae.sh` (FreeBSD lab VM; needs the VM's launchd free: another agent's stack was running there and a second launchd cannot coexist).
