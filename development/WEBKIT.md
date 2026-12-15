@@ -164,3 +164,43 @@ Still open, in order:
 2. After a run of the whole stack (launchd, daemons, `wkview`) killed with SIGKILL `kldunload darwinator` says `Device busy` (a Mach-O process is still counted); after `kern` and `jsc` alone it unloads.  Cause not found; a reboot of the test VM clears it.
 3. `loadHTMLString:` with the three XPC bundles: needs macdeps (`framework-resources.sh`, branch `feature/webkit-xpc`) run against the Mac VM (item 5 of section 3); then the next failure (sandbox extensions, `CAContext`).
 4. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (needs the packed MIG reply layout, take it from libsystem_kernel).
+
+
+## 9. Round 2 (2026-12-15): `loadHTMLString:` and JavaScript through Apple's three XPC services
+
+Result: **a `WKWebView` loads a string, the navigation commits and finishes, and `document.title`, `document.body.innerText`, `typeof fetch` and an arrow function run in Apple's WebContent process**
+(`tests/webkit/wk.sh`, 8 checks, 4 of 4 runs on the test VM; the same program written for the Mac, `tests/webkit/wkmac.m`, printed `didFinish`, `js 42` on the Mac VM).
+Everything that runs is Apple's: the UI process is our `wkview` with the cache's WebKit; WebContent, Networking and GPU are the Apple executables of
+`WebKit.framework/Versions/A/XPCServices` (fetched from the user's Mac, never committed), started by our `launchd` (`d` `feature/webkit-launchd`), one process per `xpc_connection_create`.
+Nothing of the fork was built or replaced: **no WebKit code of ours is in place of Apple's** (the fork is the reference for reading and the later no-cache work), and so the LGPL question is not touched.
+
+Branches: tests `feature/webkit-tests` (ef6a628 and the DOM commit), macdeps `feature/webkit-xpc` (8fe4405), iso `feature/webkit-jobs` (e6522ed), d `feature/webkit-launchd`, darwinator `feature/webkit-kernel`.
+
+### What was missing, in the order it showed (each one was one run of `wkview`; the death report of darwinator names the address, `tests/webkit/dl 0xADDR` the image and symbol, `ipsw dyld a2s` the imports)
+
+| # | symptom | cause | fix |
+|---|---|---|---|
+| 1 | the three services were not found | the bundles were not on the disk | `macdeps/framework-resources.sh` run against the Mac VM (reims, `snapshot=on` overlay, 6 GB, under `flock /tmp/macvm.lock`, powered off after): 6 `.xpc` bundles (WebContent, `.CaptivePortal`, `.Development`, `.EnhancedSecurity`, Networking, GPU), 5.8 MB of Resources, `jsc` |
+| 2 | UI process dies (SIGBUS, personality pointer `0x20019008070c10`) after `loadHTMLString:` | **not the unwinder**: `WKWebView`'s init reads ShareKit's `Resources/SHKServicesOrder.plist`; the file was missing, `+[NSData dataWithContentsOfURL:]` raised, and the exception ran through `_dispatch_client_callout`.  A real Mac has the same garbage "handler" for that frame (`tests/webkit` `unw.c` built and run on the Mac VM: `frame 1: _dispatch_client_callout ... handler 0x20019008070c10 encoding 0x4000000`, identical), it only never raises there | `framework-resources.sh` brings the plist; the item "why a Mac does not trip" of round 1 is closed: it would trip too |
+| 3 | all three services die at once, SIGSEGV in `_CFGetNonObjCTypeID` (NULL) from `XPCServiceEventHandler` | WebKit's entry point does `CFBundleCreate(file:///System/Library/Frameworks/WebKit.framework)` then `CFBundleGetFunctionPointerForName`; the bundle is not found because the cache disk has no `Resources -> Versions/Current/Resources` link | real copies of `Resources` (and `XPCServices`) at the top of WebKit, WebCore and ShareKit (the way QuickLookUI is done) |
+| 4 | Networking dies in `CFBundleGetInfoDictionary(NULL)` from `NetworkConnectionToWebProcess::checkInWebProcess` | it does `CFBundleCreate(file:///System/Library/Frameworks/WebKit.framework/XPCServices/com.apple.WebKit.WebContent.xpc)` (the string was read from the cache's data mapping) | the `XPCServices` copy of item 3 |
+| 5 | Networking dies in `WTF::URLParser::internationalDomainNameTranscoder` (`RELEASE_ASSERT` after `uidna_openUTS46`) | no ICU data: `/usr/share/icu/icudt78l.dat` was not on the test VM (`macdeps/system-resources.sh` brings it; the image has it) | file copied from the cache disk image (`mcopy`), nothing to change in the repos |
+
+Things that look like errors and are not: `Sandbox directory couldn't be created` (all three, from `_set_user_dir_suffix`'s absent counterpart on a Mac, harmless here), `Task policy set failed: 78` (WebContent: `task_policy_set` is not
+implemented; harmless so far), `Audit token does not have required entitlement com.apple.private.webkit.use-xpc-endpoint` (Networking refuses an endpoint request of a process that has no entitlements; csops answers ENOENT for every
+signature question, so **every** entitlement check of WebKit says "no").  Only the first appears in a Mac's log too?  Not checked: the Mac's log was not read.
+
+### What is really implemented, measured
+
+* Path "load a string, run JavaScript, read the title": works, 8 of 8 checks.  Not tried: a URL load (Networking has not fetched anything: no network on the test VM), drawing (no `CAContext`/`CALayerHost` yet: the view
+  is never put in a window, so **no pixel of the page has been drawn**), the GPU process (looked up and started, nothing asked of it), media, WebGPU, WebAssembly in a page, cookies, the sandbox (accepts everything).
+* Entitlements: not implemented, only unneeded so far; the first thing that needs one (sandbox extensions, `use-xpc-endpoint`) will show.  Item 9 stays "partial".
+* The kernel side of round 1 holds: `kern` 24 checks, `jsc` on both threads, run on the rebuilt module of HEAD.
+
+### Open
+
+1. Put the view into a window and draw it: remote layers (`CAContext` in WebContent, `CALayerHost` in the UI process) against our WindowServer (`ca_scene.c`).  This is the next real step; it needs the GPU VM (do not touch it) or a window server on the test VM.
+2. `kern` was seen hanging once on a fork child in `recv_msg` (a `mach_msg` receive that never returns: the exception-handler test's child, 1 run in about 6; not reproduced in `run.sh` afterwards, cause not found).
+3. Entitlements: decide what `csops(CS_OPS_ENTITLEMENTS_BLOB)` should answer (the signature blob of Apple's own binaries is in their Mach-O files: `LC_CODE_SIGNATURE`; darwinator could read the entitlements of the executable of a pid like XNU does).  That is what Apple does and it would make the checks of WebKit see what a Mac sees.
+4. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (round 1, unchanged).
+5. The `jobs` of WebKit need the `.CaptivePortal`, `.Development` and `.EnhancedSecurity` variants only when WebKit asks for them; only three jobs exist.
