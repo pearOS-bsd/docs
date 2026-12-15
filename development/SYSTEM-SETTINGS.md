@@ -80,7 +80,7 @@ Sizes are estimates of focused agent time, with wide error bars; anything touchi
 | | what you see | work | size |
 |---|---|---|---|
 | **M1** (this branch) | `settingspanes list` prints the panes; `resolve` turns a `x-apple.systempreferences:` URL into a pane.  Checked on a real macOS in CI | registry over the extension directories | done |
-| **M2** | our System Settings window: sidebar with the installed panes, names and icons, search, URL opening; panes show a placeholder | application (ObjC/AppKit first, or SwiftUI on Apple's from the cache); `macdeps` fetches the pane bundles and `Sidebar.plist` | 1 to 2 weeks |
+| **M2** | our System Settings window: sidebar with the installed panes, names and icons, search, URL opening; panes show a placeholder | application (ObjC/AppKit first, or SwiftUI on Apple's from the cache); `macdeps` fetches the pane bundles and `Sidebar.plist` | **window and sidebar done on macOS and compiled for pearOS (round 1); icons, pearOS run, `macdeps` still open: section "Milestone 2"** |
 | **M3** | our host starts **our** test extension and gets an answer over XPC (process visible, log) | `ExtensionFoundation`: identity, query through Launch Services records, launch through runningboardd/launchd, XPC connection | 2 to 4 weeks |
 | **M4** | **Apple's Appearance pane inside our window** | `ExtensionKit` host side, ViewBridge remote views working on pearOS, the `Settings` host protocol and classes | 4 to 8 weeks, high risk |
 | **M5** | our pane inside **Apple's** System Settings on the Mac VM (second half of the proof) | our pane extension with the `Settings` classes; signing and entitlements | 2 to 4 weeks, high risk |
@@ -103,3 +103,42 @@ make -f Makefile.lsd check-settings      # macOS
 build/settingspanes sidebar
 build/settingspanes resolve 'x-apple.systempreferences:com.apple.Displays-Settings.extension'
 ```
+
+## Milestone 2: our application (apps/settings-cocoa, branch feature/settings-app)
+
+One Objective-C source on the real AppKit, in the layer of the other Cocoa applications (`apps/finder-cocoa` is the model).  `main.m` (about 280 lines) builds an `NSWindow` with an `NSSplitView`: left an `NSVisualEffectView` (sidebar material) with an `NSSearchField` and a source-list `NSTableView` (one row per pane, a gap between sections, the gap rows are not selectable); right the title and what the registry knows about the pane.  The window title is the name of the selected pane, as in the real application.  `x-apple.systempreferences:` URLs select a pane (command line and `application:openURLs:`; `Info.plist` declares the scheme and the bundle identifier `com.apple.systempreferences`, version 15.0 as in the real `Info.plist`).  The model is the registry of milestone 1 (`LaunchServices/settings`, `SPRegistry`), not a second copy.  Without `Sidebar.plist` (an Apple file) every pane is listed once, by name.
+
+Modes for tests: `--dump` prints the sidebar like `settingspanes sidebar`; `--dump URL` prints identifier and anchor like `settingspanes resolve`; `-r ROOT` reads a made-up tree; `SETTINGS_SHOT=file.png` writes a picture of the window (`screencapture -l`, the window server's composition) and quits.
+
+**Evidence.**
+* `test/check.sh` (made-up bundles, no Apple file): 6 checks, app against `settingspanes`.  Passed on macOS 26.7.3 (CI job `settings-cocoa`, apps repository) **and on the pearOS build VM** (Mach-O built by `build-bsd.sh`, run under darwinator: the same six `ok`).
+* Real macOS 26.7.3 runner: the application's sidebar equals `settingspanes sidebar` (`diff`, CI) and shows 52 panes in the sections of the real `Sidebar.plist`; it opens `x-apple.systempreferences:com.apple.Displays-Settings.extension` on "Displays" with the pane scrolled into view.  Picture: artifact `settings-window` of the CI run.
+* Our `Info.plist` has the same bundle identifier and version as Apple's (CI prints Apple's next to it).
+
+**What is real and what is not (fraction of the real application, honest count).**  Real: list of panes, sections and order, names, URL opening, search by name, title.  **Not there**: pane icons (the appex's own icon assets are not read, see below), the Apple Account / Family / Passwords rows (they are applications and special items, not appex panes), search of the panes' own search terms (`searchTermsFileName`), back and forward, availability checks (Class Progress, Home and Background Security Improvements still land in the catch-all), `hosted_bundles` panes inside General, the pane contents (milestone 4), the toolbar, the exact sizes and colours.  Roughly: the frame of the application, about a tenth of what System Settings does; none of the panes.
+
+**pearOS.**  Compiled and linked for pearOS (`build-bsd.sh`, the Finder's compat headers plus `compat/SSAppKit.h` for the extra API; the Finder's recipe), the headless modes run there.  The window itself was **not** shown on pearOS in this round (the lab stack runs on machines that were not mine to touch).  Needed next: `sh build-bsd.sh` output into the lab VM, `macdeps` entries for the pane bundles and `Sidebar.plist` (not yet in the manifest), then a picture with `WindowServer/tools`.
+
+**Open in the window (seen on the first CI picture):** the pane icons are the generic extension icon for some panes (a dashed square for General, Appearance, Accessibility ...), real icons for others; the real application takes them from somewhere else (the CI run prints the icon-related keys and resources of three panes to find where).  Row text was clipped (fixed by sizing the row to the column).
+
+## Evaluation: OpenSwiftUI (2026-12-15)
+
+Looked at `OpenSwiftUIProject/OpenSwiftUI` (MIT; HEAD 28e7d63 of 2026-12-15).  **read**: 1,285 Swift files, 279,283 lines (OpenSwiftUICore 171k, OpenSwiftUI 107k).  Our skeleton in reef is 46,935 lines of which 888 of 1,372 files are `_skeleton()`: OpenSwiftUI has far more real code (view graph, layout system for stacks, animation, gestures, text layout and rendering on Darwin, `Toggle`, `Picker`, `Slider`, `Stepper`, `TextField`, `Button`, `Label`, `Section`, `ForEach`).
+
+What a Settings window needs and whether it is there (searched for the type declarations, **read**):
+
+| need | in OpenSwiftUI |
+|---|---|
+| `NavigationSplitView`, `List`, `Form`, `ScrollView`, `NavigationStack`, `NavigationLink`, `Grid`, `TabView`, `LazyVStack`, `DisclosureGroup`, `Table` | **no declaration found**: only styles, traits and bridges around them (`List/` has 669 lines of styles, `Form/` 61, `Navigation/` 155, `Scroll/` 262: hosting-scroll-view focus only) |
+| `VStack`, `HStack`, `ZStack`, `Text`, `Image`, `Button`, `Toggle`, `Picker`, `Slider`, `TextField`, `Label`, `Section`, `ForEach` | yes (how complete each is: not tested) |
+| view graph engine | OpenAttributeGraph (MIT, "not fully implemented"); on Darwin Apple's private `AttributeGraph`, `RenderBox`, `CoreUI`, `CoreMaterial`, `CoreSVG` are linked through `DarwinPrivateFrameworks`; the Linux example uses a "Compute" backend and a stdout renderer |
+| renderer | Darwin: QuartzCore; Linux: stdout only ("Linux UI framework integration is not available yet", README); Android and WASI previews on other branches |
+| toolchain | Swift 6.3.3 / Xcode 26.6; our FreeBSD ports have `swift6` 6.4.0, not tried |
+| AppKit hosting | "partially implemented" (README) |
+| gaps list of the project itself (`Docs/SwiftUICompatibilityGaps.md`) | text outside Darwin, mesh gradients, shader fills, shadow compositing, QuartzCore-less shapes |
+
+**Verdict.**  Not usable as the Settings UI now and not on pearOS without a Swift toolchain and a renderer; it is the best starting point for our own SwiftUI ("S" track) and should be taken **by file, not as a package**: `OpenSwiftUICore` (layout, view graph protocol, animation, gestures, text) into `upstream/` with `PROVENANCE.md` (MIT headers kept), adapted into our SwiftUI where the reef skeleton has only `_skeleton()`.  Keep Apple's SwiftUI from the cache as the running one for any SwiftUI variant of the window, and keep the AppKit application above as the Settings host until our SwiftUI draws `NavigationSplitView` + `List`: those two do not exist in any open implementation, so they are ours to write on either base.  Not done: building OpenSwiftUI (needs Swift 6.3 and macOS or Ubuntu; a CI job on its own fork would show whether `OpenSwiftUICore` builds on Linux, a first step towards FreeBSD).  Also unchecked: licence of `DarwinPrivateFrameworks` (headers and text stubs of Apple frameworks, so possibly Apple content: do not take them).
+
+## Milestone 3: what is known so far
+
+Goal: our host starts **our** test extension and gets an answer over XPC.  Findings that are **read** from the dyld cache of 26.7.2 (string search): Mach services `com.apple.extensionkit.AppExtensionManagement` and `com.apple.extensionkit.host.extension-point-identifiers` (besides `extensionkitservice`), RunningBoard names `com.apple.runningboard.launchprocess`, `.process-state`, `.targetidentities`, `.trustedtarget`.  The registry now answers "which panes exist" from directories; M3 replaces that by the Launch Services records.  Not started: `ExtensionFoundation` identity and query, launch through runningboardd/launchd, the XPC connection.  First concrete step: decompile `_EXExtensionIdentity`, `_EXQuery`, `_EXLaunchConfiguration` and `_EXExtensionProcess` (REA on the cache image) and write down the messages of `extensionkitservice` before any code.
