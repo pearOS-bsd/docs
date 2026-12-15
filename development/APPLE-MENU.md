@@ -1,0 +1,71 @@
+# The Apple menu (the pear menu in pearOS)
+
+What macOS 26.7.2 (25G332, x86_64 VM) does for each item, how that was found, and what pearOS has.  2026-12-15.
+
+## Who draws it, who receives it
+
+Every application draws the menu itself: AppKit's private class `_NSAppleMenu` (`+sharedMenu`, `-_addAppleMenuItems`).  The actions run in the application's process.  Everything that concerns the session is sent as an Apple event to the **system process**, which is `loginwindow`.
+
+Evidence: accessibility dump of the menu of Finder and TextEdit (the `AXIdentifier` of an item is its selector), `lldb image lookup -rn _NSAppleMenu AppKit`, `disassemble` of the action methods.
+
+| Item (with Option) | `_NSAppleMenu` method | What it does |
+|---|---|---|
+| About This Mac | `_aboutThisMacRequested:` | event `abtm` |
+| (System Information) | `_systemInformationRequested:` | opens `com.apple.SystemProfiler` |
+| System Settings… | `_systemSettingsRequested:` | opens `com.apple.systempreferences` (with updates: `x-apple.systempreferences:com.apple.preferences.softwareupdate?__OpenIfNotSeen`) |
+| App Store | `_appStoreRequested:` | opens `com.apple.appstore` (with updates: `macappstore://showUpdatesPage?scan=true`) |
+| Recent Items | `_recentsRequested:`, `_recentItemRequested:` | shared file lists (Applications, Documents, Servers); each entry has a "Show in Finder" alternate |
+| Clear Menu | `_clearRecentItemsRequested:` | `_LSRemoveRecentItems` three times, NetFS URL approvals cleared |
+| Force Quit… | `_forceQuitPanelRequested:` | event `apwn` |
+| (Force Quit *app*, Shift-Option) | `_forceQuitRequested:` | `KillProcess` of the current process |
+| Sleep | `_sleepRequested:` | event `slep` |
+| Restart… | `_restartRequested:` | event `rrst` |
+| (Restart) | `_restartNowRequested:` | event `rest` |
+| Shut Down… | `_shutDownRequested:` | event `rsdn` |
+| (Shut Down) | `_shutDownNowRequested:` | event `shut` |
+| Lock Screen | `_lockScreenRequested:` | event `sclk` |
+| Log Out *name*… | `_logOutRequested:` | event `logo` |
+| (Log Out *name*) | `_logOutNowRequested:` | event `rlgo` |
+
+In installer mode only, Sleep/Restart/Shut Down call `_NSShutdown`: `execl("/sbin/shutdown", "-s"|"-r"|"-h", "now")`.
+
+### The event
+
+`SendCoreAppleEventToSystemProcess(code)` (AppKit and HIToolbox have the same function):
+
+* target: `typeProcessSerialNumber` `{0, 1}` (`kSystemProcess`);
+* `AECreateAppleEvent('aevt', code, target, kAutoGenerateReturnID, kAnyTransactionID)`;
+* for `rest`, `shut`, `rlgo` also the attribute `'rsst'`, type `'magn'`, four zero bytes, and the send is deferred to an event loop timer (`SendAETimer`);
+* a sandboxed process asks `com.apple.hiservices-xpcservice` instead (`HIS_XPC_SendAppleEventToSystemProcess:`).
+
+### loginwindow
+
+`loginwindow` installs handlers for `aevt` `abtm apwn slep rrst rsdn rest shut logo rlgo sclk` (and `quia`, `ansr`, `obit`) and dispatches them in `_handleAppleEvent` (read in the arm64e slice: the x86_64 `__TEXT` of loginwindow is encrypted on disk).
+
+* `abtm`: opens About This Mac (`com.apple.AboutThisMacLauncher`).
+* `apwn`, and Command-Option-Escape (a hot key of loginwindow itself): `-[ProcessPanelController showForceQuitPanel]`, the panel is part of loginwindow.
+* `slep`: `IOPMSleepSystem`.
+* `sclk`: locks (ignored while the display is captured, or with `DisableScreenLockImmediate`).
+* `logo`, `rrst`, `rsdn`: a dialog with a 60 s countdown; texts in `loginwindow.loctable` (`USER_*_MSG`, `WILL_*_INFO`, `RESTORE_BUTTON`).
+* Before the session ends the applications are asked to quit (`GUIApplicationLogout`); one that does not quit interrupts it (`INTERRUPT_*`).
+
+`login.framework` exports `SACLockScreenImmediate`, `SACRestartForUser`, `SACScreenLockEnabled` (client calls into loginwindow).
+
+## What pearOS has: `apps/loginwindow/session`
+
+`SessionEvents.m` handles the ten events (dialogs, countdown, quitting the applications, power actions), `ForceQuitPanel.m` is the panel, `main.m` the agent with Command-Option-Escape, `SystemEvent.c` the sender (the same event as AppKit's).  `sh build.sh OUT` on a Mac.  `-DLW_DRYRUN` (the test library) only logs power actions and the end of a session.
+
+### Proof on the Mac VM (2026-12-15)
+
+**Apple's caller, our component.**  `lwsession-test.dylib` was loaded into the running `loginwindow` (lldb `dlopen`; our `AEInstallEventHandler` calls replace Apple's handlers; SIP off, AMFI relaxed; a restart removes it).  The items of TextEdit's and Finder's Apple menu were pressed through accessibility (`AXPress` on the `_NSAppleMenu` item).  Log: `received aevt` for `rrst rsdn logo rest shut rlgo slep abtm apwn sclk`, our Restart/Shut Down/Log Out dialogs on the screen (Cancel and default button, and the countdown running out), About This Mac opened, our Force Quit panel listed TextEdit and Finder and force quit TextEdit.  Sleep and the power actions were dry runs.
+
+**Our caller, Apple's component.**  `sysevent rsdn|apwn|abtm|logo` (our sender) brought up loginwindow's shut down dialog, its Force Quit panel, About This Mac and its log out dialog.
+
+### Not working / not verified
+
+* **pearOS has no Apple event delivery between processes** (`d/darwin/appleeventsd` only answers the check-in; `SDK/src/AppleEvents.m` is in-memory only).  Until there is, neither Apple's AppKit nor our sender reaches the agent on pearOS.  This is the next piece of work.
+* The agent has not run on pearOS (no FreeBSD test machine was free), it is not in the image and has no launchd job.
+* Lock Screen: in the injected test `SACLockScreenImmediate` called from inside loginwindow did not lock; a separate tool calling it then hung.  The agent's lock on pearOS uses the session script (`/var/run/wsbsd/lock.UID`).
+* Restart, Shut Down, Sleep and Log Out were not executed by our code.  How Apple's unprivileged loginwindow reboots the machine was not found (it does not import `reboot3`); we run `/sbin/shutdown` (pearOS: the account is in group operator).
+* Recent Items, System Settings and App Store are done by AppKit in the application.  Our GNUstep menu (`AppKit/back-wsd/WsdMenuBar.m`) has none of the Option alternates and an empty Recent Items; it still runs the power commands itself and does not send these events.
+* "Reopen windows when logging in" is shown and not stored.
