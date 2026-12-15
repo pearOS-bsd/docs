@@ -21,6 +21,7 @@ Probes: `tests/webkit/` (branch `webkit-probes`).
 |---|---|
 | JSC C API on the main thread | dies (SIGTRAP) in `WTF::makePagesFreezable`: `mach_vm_map` returns 3 (`KERN_NO_SPACE`) |
 | same, with `interpose.dylib` (trap path) | dies in `JSC::sanitizeStackForVM`: the main thread's stack bounds are wrong |
+| *(2026-12-15 round 1, darwinator `feature/webkit-kernel`)* JSC C API on the main thread and on a second thread, JIT on, **no options**, 6*7, the 30 million call loop, a Wasm module, **a Wasm out of bounds access (fast memory, caught through the Mach exception)** | **works** (all four results; the OOB gives `RuntimeError`) |
 | same, second thread, `JSC_useJIT=false` | **works**: `6*7`, a 30 million call loop (1.5 s), a WebAssembly module |
 | second thread, JIT | dies in `WTF::registerThreadForMachExceptionHandling`: `thread_set_exception_ports` returns `MACH_SEND_INVALID_DEST` |
 | second thread, JIT, `JSC_usePollingTraps=true JSC_useWasmFaultSignalHandler=false JSC_useWasmFastMemory=false` | **works**, with Baseline, DFG and FTL compiles |
@@ -33,12 +34,12 @@ The `jsc` command line tool was not tried: it is a file of macOS (`JavaScriptCor
 
 | # | item | state | evidence / note |
 |---|---|---|---|
-| 1 | `mach_vm_map` with `VM_FLAGS_OVERWRITE` and no memory object | **missing** | libsyscall sends it as MIG 4811 when the maximum protection is not `ALL`; `mach_ipc.c` case 4811 uses `VMFS_NO_SPACE` for fixed addresses.  The trap path (`mach_anon`) handles the flag.  Same case also maps with `MAP_INHERIT_SHARE` and ignores the `inherit` argument (read, not tested) |
-| 2 | main thread stack bounds | **wrong** | `pthread_get_stackaddr_np` = `0x7ff7bff00000` while `sp` is `0x7ff7bffff367`.  `macho_add_apple` gives no `main_stack=` string (likely cause, not proven).  `RLIMIT_STACK` is 512 MB (8 MB on a Mac) |
-| 3 | `thread_set_exception_ports` (MIG 3613) from a secondary thread | **fails** | log: `send to the name 0x1c46503: no such name`; cause not isolated.  After it: exceptions must really be delivered (`mach_ipc.c` accepts the calls and does nothing), or Wasm fault handling and signal traps stay off |
+| 1 | `mach_vm_map` with `VM_FLAGS_OVERWRITE` and no memory object | **done** (darwinator `feature/webkit-kernel`) | MIG 4811 (libsyscall sends it when the maximum protection is not `ALL`) now replaces what is mapped (`vm_map_fixed`) and honours the `inherit` argument (SHARE / COPY / NONE; it was always SHARE).  `tests/webkit/kern.c`: 7 checks, they failed before (kr 3), pass now |
+| 2 | main thread stack bounds | **done** | `macho_add_apple` adds `main_stack=<top>,<size>,<base>,<size>` (what XNU gives libpthread).  `pthread_get_stackaddr_np` is `0x7ff7c0000000`, size = `RLIMIT_STACK` (512 MB here, 8 MB on a Mac: not changed), `sp` inside.  Check `stack:` of `kern.c` |
+| 3 | `thread_set_exception_ports` / `task_set_exception_ports` | **done, delivery works** (EXCEPTION_STATE only) | The "no such name" was never the cause: WTF registers every thread with **mask 0**, which the kernel refused (`KERN_INVALID_ARGUMENT`, xnu accepts it) and WTF asserts.  Handlers are stored per thread and per task (inherited by fork).  A fault (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) of a thread with a handler is sent as `mach_exception_raise_state` (2406 / 2402) with the 64 bit registers; the reply's registers are applied and the thread goes on (`darwin_exc_raise`; the signals are marked as caught with a sentinel handler that `darwin_sendsig` recognises).  Not done: `EXCEPTION_DEFAULT` and `_STATE_IDENTITY` (they carry thread and task ports), `thread_get_exception_ports` / `swap`, host handlers, flavors other than 4 and 7 |
 | 4 | JIT memory (`mmap` RWX, `mprotect`) | **works** | Baseline/DFG/FTL ran.  x86_64 has no `pthread_jit_write_protect` |
-| 5 | XPC bundles of WebKit on disk | **missing** | `WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.{WebContent,Networking,GPU}.xpc` are not in the cache; `macdeps` must bring them, and `Resources` of WebKit and WebCore (sandbox profiles, strings, media controls).  The lab VM's `WebKit.framework` has only `Frameworks/` |
-| 6 | launchd: XPC services inside a framework, started on demand, **many instances** | **partial** | look-up by bundle id and the `XPCService` dictionary exist (`d` c943b7c, Quick Look).  WebKit's `Info.plist` says `_MultipleInstances`; our `launchd` runs one instance per job label.  Also used: `xpc_connection_set_oneshot_instance`, `xpc_connection_set_bootstrap`, `xpc_copy_bootstrap`, endpoints |
+| 5 | XPC bundles of WebKit on disk | **script written, files not fetched** (macdeps `feature/webkit-xpc`) | `framework-resources.sh` now copies the three `.xpc` bundles, the Resources of WebKit and WebCore and `Helpers/jsc` from the user's Mac.  Not run: the Mac VM was in use and had under 10 GB of free host memory; a macOS CI runner has a different WebKit than the 26.7.2 cache, so it cannot stand in |
+| 6 | launchd: XPC services inside a framework, started on demand, **many instances** | **done in launchd, not run with WebKit's bundles** (d `feature/webkit-launchd`) | a service whose `XPCService` dictionary has `_MultipleInstances` gets a new process and a new port for every look-up of type 5 (0x324), the check-in goes to the instance by pid, the slot is free when it exits (64 slots).  `darwin/launchd/test/multi-instance.sh`: 3 connections give 3 processes (the old launchd: 1), a service without the key still gets 1.  Jobs for the three WebKit services: `darwin/webkit/launchd/`.  Not done: `xpc_connection_set_oneshot_instance`, endpoints, `xpc_copy_bootstrap` per instance beyond the creator token |
 | 7 | font registry (`com.apple.fonts`) | to check on the full stack | `lsd-stub` answers the name; whether that is enough for `XTCopyPropertiesForAllFontsWithOptions` is unknown |
 | 8 | sandbox | accepts everything | `__mac_syscall("Sandbox")` succeeds.  WebKit compiles `.sb` profiles and passes sandbox **extensions** between processes; whether empty or fake tokens pass its asserts is unknown |
 | 9 | entitlements (`csops`, `SecTask*`, audit tokens) | partial | the processes check each other (`com.apple.private.webkit.*`, `com.apple.QuartzCore.webkit-limited-types`, `...jit-write-allowlist`, `com.apple.runningboard.assertions.webkit`); `Source/WebKit/Scripts/process-entitlements.sh` is the list.  Apple's binaries carry their signatures |
@@ -121,3 +122,27 @@ first piece: port `JSCOnly` (`Source/cmake/OptionsJSCOnly.cmake`), cross-built w
 Most of WebKit is BSD, but **WebCore and JavaScriptCore contain LGPL files** (the KHTML/KJS heritage; LGPL 2.0/2.1).  Rule of
 this project: no GPL/LGPL code is merged.  Running Apple's binaries from the user's cache disk is not affected.  A fork with our
 changes, or shipping binaries built from it, needs an explicit exception (like `metal2vulkan`) or must stay outside the image.
+
+## 8. Round 1 (2026-12-15): the four kernel items, measured
+
+Branches: darwinator `feature/webkit-kernel`, d `feature/webkit-launchd`, macdeps `feature/webkit-xpc`, tests `feature/webkit-tests` (on `webkit-probes`), docs `feature/webkit-docs2`.
+Test bench: an own FreeBSD 14.5 VM (qcow2 overlay on the cloud image, the cache's `/System` copied in; the build VM was not touched except an own directory), the module built on the build VM and loaded in it.
+
+| step | before (main module) | after |
+|---|---|---|
+| `tests/webkit/kern` (24 checks: vm_map, stack, inherit, exception ports, fault delivery) | 6 failures, `Trace/BPT trap` | 0 failures |
+| `./jsc` (main thread, JIT, no options) | SIGTRAP in `makePagesFreezable` | `42`, `12195`, `42`, Wasm OOB `7` (= RuntimeError) |
+| `./jsc t` (second thread) | silent death (`registerThreadForMachExceptionHandling`) | same four results |
+| `multi-instance.sh` | 1 process for 3 connections | 3 processes, each checked in, all reaped |
+| `./wkview` (no daemons) | dies after `WKWebView` is created | unchanged; with `stack.sh` (launchd + stubs, no cfprefsd) it starts and spins in a loop of `kevent filter -17` (EVFILT_WORKLOOP) calls: next failure to look at |
+
+What is really implemented, in numbers: of the four named items, 4 of 4 for the path JavaScriptCore takes (EXCEPTION_STATE, 64 bit state); of the Mach exception interface about 3 of 9 calls
+(`thread_set`, `task_set` stored, delivery of `exception_raise_state`; missing: get, swap, host, `exception_raise`, `_state_identity`, `mach_exception_raise_*` with ports).
+Fault delivery is one thread blocking in the kernel until the handler replies (XNU does the same); a handler thread that faults itself would hang the process.
+
+Cache-independence: nothing here needs Apple files; the tests use the cache's libSystem and JSC, as before.  Without the cache disk the same kernel work stands, the user space does not (section 4).
+
+Still open, in order:
+1. `wkview` on the full stack (WindowServer, cfprefsd; the EVFILT_WORKLOOP loop), then `loadHTMLString` with the XPC bundles (needs macdeps to run on the Mac VM: item 5).
+2. Quirk found: a process killed with SIGKILL while it waits in `kevent` on a Mach port leaves the module unloadable (`kldunload: Device busy`; a reboot clears it).  Not fixed.
+3. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (needs the packed MIG reply layout, take it from libsystem_kernel).
