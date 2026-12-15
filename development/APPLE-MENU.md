@@ -93,3 +93,8 @@ Proof (2026-12-15, CI `appleeventsd-live` of d, an Intel macOS runner; the arm64
 2. Ship the agent (`apps/loginwindow/session`, built on a Mac like the other Mach-O apps) with a LaunchAgent job; today only the GNUstep loginwindow is in the image.
 3. Read the entitlements of the sender (`csent`) for command 600 and decode the other commands (process assertions, sessions) from AE.
 4. Observe Apple's daemon on the Mac VM when it is free: command 300 reply for a bundle id, ASN {0,1}, the `token` and `uuid` fields.
+
+## Round 2 status (2026-12-15)
+
+- d `feature/appleevents-routing` final commit d925071: hygiene, appleeventsd-live and dock-services-2 all green on macos-15-intel.
+- Not done, blocked by shared resources: `labtest-ae.sh` on the FreeBSD VM (other launchd instances running there, two cannot coexist); Mac VM runs (only 5 GB available, 10 GB needed, lock file held/present). Items 3 to 8 of the round 1 list are unchanged.
