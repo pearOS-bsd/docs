@@ -77,25 +77,46 @@ the host's address (10.0.2.2) instead of loopback, and a real revoked certificat
 
 Not done in revocation: the Valid database as a *source* of revocation data (the code runs: owner, schema v8 created, queries answered; there is no
 update source, so it is empty), CRLite, CRL files (Apple's trustd does not fetch CRLs; "CRL" data comes through the Valid database and CRLite), OCSP
-stapling is Apple's code (untested), `SecCAIssuerCopyParents` (missing intermediates from the AIA) still "none".
+stapling is Apple's code (untested), CA issuer fetch is written (below) but its run is pending.
 
-## The agent job (`com.apple.trustd.agent`): works with a root job, not with a job that runs as a user
+## The agent job (`com.apple.trustd.agent`): works, also as a user (round 2: the cause was d/launchd, not darwinator)
 
 Client side (Apple's `client.c`): a process in the system context (uid 0, or launchd manager name System / LoginWindow) asks `com.apple.trustd`, every
 other one asks `com.apple.trustd.agent`.  `d/darwin/launchd` answers `VPROC_GSK_MGR_NAME` "Aqua" only for a program whose last argument is the word
-`agent`; every other process counts as System.  That explains why the first agent saw no request after `setuid(501)` (the client went to the system
-daemon).  With the Aqua session faked that way (`tests/agent.sh`, `trusteval ... agent`):
+`agent`; every other process counts as System (test launchd only).
 
-| client | `com.apple.trustd.agent` job | result |
-|---|---|---|
-| uid 501, Aqua | runs as root (`JOBUSER=0`) | **works**: the agent gets 2 `trust_evaluate`, answer TRUSTED, the system trustd none |
-| uid 501, Aqua | runs as uid 501 (`UserName`) | the agent starts, checks in, prints `start`, **receives nothing**; the client waits in `mach_msg` for ever |
-| uid 501, System | `com.apple.trustd` as uid 501 | same hang |
-| uid 0 | root | works |
+Round 1 saw a job with `UserName` 501 start, "check in" and receive nothing.  Round 2 traced it with a trivial service (`Security/tests/portrecv.c`,
+`tests/userjob.sh`: the job checks in a name and receives, a client sends "ping" and gets "pong"):
 
-So the Mach path and the agent code are fine; what fails is a **daemon that runs as a non-root user** (launchd starts such a job "through chroot(8)
--u", the same pid) receiving on its checked-in port.  Not traced further (the tracing sysctl showed nothing).  Next: a trivial receive-loop job with
-`UserName`, compare the port names before and after the exec in launchd / darwinator; if it is the exec of a setuid-changed process, fix it there.
+* `UserName` = `nobody` (a real account): works.  `UserName` = `501`: `bootstrap_check_in` answered **kr 1**, the job never got its port.
+* Cause: `user_uid()` in `d/darwin/launchd/launchd.c` looks the name up in /etc/passwd; the test VM has no account 501, so the job's uid was -1 and the
+  check-in rule "the sender's uid equals the job's uid" refused the job's own check-in.  `chroot -u 501` accepted the number, so the process ran as 501.
+  trustd ignores a failed check-in and went on to receive on a port nobody could send to.  Not a darwinator or trustd fault.
+* Fix: `d` branch `fix/launchd-numeric-user`: a name that is only digits and has no passwd entry is the uid (and gid) itself.  CI "launchd" and
+  hygiene green.  (A real account always worked.)
+
+With the fixed launchd (`tests/agent.sh`, uid 501 Aqua client): the agent job as uid 501 gets both `trust_evaluate` calls, answer TRUSTED, the system trustd gets
+none; with the Aqua faked off and the system job as 501 the system trustd answers (2 calls).  Still open for the product: the real `_trustd` account and
+`UserName` in `com.apple.trustd.plist` (no such user in the image yet), and where an agent keeps its files (nothing was written under `$HOME/Library/trustd`).
+
+## CA issuer (AIA) fetch: implemented, test written, run blocked (see the incident below)
+
+`Security/src/trustd/caissuer.c` replaces the stub of `SecCAIssuerCopyParents` (Apple: `SecCAIssuerRequest.m`, NSURLSession).  Same rules: cache first
+(non-expired entries whose normalized subject is the normalized issuer of the certificate), nothing for a certificate without caIssuers, at most 10 entries,
+at most 3 requests, http only, the next URI when an answer has no parent, a DER certificate / a certs-only CMS message (`SecCMSCertificatesOnlyMessageCopyCertificates`,
+weak) / PEM, Cache-Control max-age 1 h .. 7 days (default 1 day) as cache time, the expired cache entries when nothing was found, the callback on the path
+builder's queue.  The "host timed out twice" table is shared with the OCSP code (`pear_host_skipped`).  Builds with trustd (compile proven on the VM).
+Test: `tests/caissuer.sh` (root -> intermediate -> leaf; the leaf alone is sent, the intermediate is only at `http://127.0.0.1:8889/int.cer`; expected
+TRUSTED chain 3 with the server up, chain 1 with it down).  **Not run to the end**: see below.
+
+## Incident of this round: Mach look-ups fail on the shared build VM (kr 22) after about 11:05
+
+After the agent and the user-job tests passed (10:58-11:00), every run of a private launchd on the build VM got `kr 22` (KERN_INVALID_HOST) from
+`bootstrap_look_up` / `bootstrap_check_in`, with every launchd I have (also the old ones), as root, with a trivial program that does nothing but those
+two calls; the launchd log shows the request arriving.  Load was low (1.0) by then.  Other agents' `t_foundation` / `timeout` processes died of signal 11
+in the same period (dmesg).  I did not touch the module (no kldunload).  Suspect: the loaded `darwinator.ko` lacks `c6a5568` (no-more-senders requests
+limited to 32 and scanning every name): a global table that fills up over many runs.  A reload of darwinator from the current main (and
+`fix/fcntl-ofd-timeout`) by the owner should clear it; then run `tests/caissuer.sh`, `tests/revocation/vm.sh` and `tests/userjob.sh` again.
 
 ## secd / keychain (SecItemAdd): measured, not started
 
@@ -117,7 +138,9 @@ Mac runner's.  Estimated: most of a round for "secd answers SecItemAdd with the 
 # FreeBSD VM (llvm21, header tree of dyld/tools/sdk in /root/oss)
 sh build.sh out && sh tests/build.sh out
 sh tests/revocation/vm.sh /path/launchd $PWD/out /work/dir     # needs darwinator + the Mac's cache, root
-sh tests/agent.sh /path/launchd $PWD/out /tmp/agent501 501     # the open agent problem
+sh tests/agent.sh /path/launchd $PWD/out /var/tmp/agent501 501 # the agent as a user (needs d with fix/launchd-numeric-user)
+sh tests/userjob.sh /path/launchd out/tests/portrecv 501       # a UserName job gets its messages
+sh tests/caissuer.sh /path/launchd $PWD/out /var/tmp/aia       # AIA caIssuers fetch
 out/tests/sqlbusy -s                                           # the sqlite finding (-s: with the shim, without: shows the failure)
 ```
 Traps: the test launchd passes at most 6 arguments (`@file` and `-R` exist for that), and the Security client keeps a dead connection if it asked before
