@@ -401,3 +401,9 @@ MRXPC_VOICE_RECORDING_STATE
 MRXPC_VOLUME_OPTIONS_KEY
 MRXPC_VOLUME_VALUE_KEY
 ```
+
+## Remaining items, round 4 (2026-12-15, no Mac VM: GPU VM and others running, 10 GB available)
+
+* **MediaRemote message ids read from code** (new file `MEDIAREMOTE-WIRE.md`): 133 rows.  A request is an XPC dictionary created by `MRCreateXPCMessage(uint64 id)`; the id sits under `MRXPC_MESSAGE_ID_KEY` and is `(category << 56) | index` (SendCommand = 0x0400000000000001, Ping = 0x010000000000000c, GetNowPlayingClient = 0x0200000000000021, RequestNowPlayingPlaybackQueue = 0x0200000000000007, ...).  Payloads: objects as protobuf `NSData`, plain dictionaries as binary plist (format 200), the command number as a number under `MRXPC_COMMAND_KEY`.  Why the first rounds missed it: the cache image has unnamed stubs, so Ghidra cuts every function at its first stub call; raw `objdump` over `__text` does not.
+* **Implemented fraction of MediaRemote on pearOS: still 0 %.**  Known now: the transport, the id space, two payload encodings.  Missing for a daemon: protobuf field numbers, argument keys per id, handshake.  No `mediaremoted` written (no guessing on the wire).
+* **Next:** read protobuf `writeTo:` code for the player path, content item and playback queue; then one Mac VM trace of ControlCenter's Now Playing round trip to confirm; then `d/mediaremoted`.
