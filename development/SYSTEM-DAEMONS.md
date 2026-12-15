@@ -16,8 +16,10 @@ Apple open source projects, what we have, what was measured, and what is not don
 | syslog | `libsystem_asl.dylib`, `/usr/sbin/syslogd`, `aslmanager`, `newsyslog`, `syslog` | `libsystem/upstream/syslog` (pristine, `69d8586`) | no | no | sources only; nothing built |
 | configd | `SystemConfiguration.framework`, `/usr/libexec/configd`, `scutil`, `scselect` | `SystemConfiguration/upstream/configd` (pristine, `585b7f2`) | no | export inventory only (macOS CI) | of 1125 exports of the system framework, 1059 are named in Apple's open source; 66 are not (VPNConfiguration*, a few keys); nothing built |
 
-"A stub is not an implementation": the 11 + 14 exports are the real code of Apple's open source, not stubs.  Nothing
-else in this table is an implementation yet; the last three rows say what exists and what is missing.
+"A stub is not an implementation": the 11 + 14 + 23 exports are the real code of Apple's open source built as it is, not stubs.
+Fraction of the needed symbols: copyfile 11/11, removefile 14/14, libsystem_notify 23/23.  Not implemented at all (sources
+stored only): libsystem_asl and syslogd, SystemConfiguration and configd, and the full Apple notifyd (ours is a smaller
+daemon of our own).
 
 ## copyfile and removefile (done as one coherent slice)
 
