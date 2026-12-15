@@ -239,3 +239,10 @@ its unmount that stale entry hid `/` until the next reboot.  This also explains 
 
 **Verified** on the GPU VM (ISO 29 with the new module loaded): after s33, s20 reaches "the panel draws the picture itself", and Down moves the selection and the panel
 to the next file (checked by hand).
+
+**Still open: the keys after the picture is drawn.**  With the fix the picture is drawn, but Down, Up and Cmd-Y then often do nothing (Down does work while the panel
+still shows the spinner).  Traced with DTrace in `WindowServer`: a key reaches `ws_server_key`, no event tap holds it, and no window gets it (`push_event` is not
+called).  In one opening a level 0 window of another program took the keyboard by appearing, the panel (level 3) never got a `set_key_window`, and when that window
+went away the keyboard was nobody's.  WindowServer `fix/key-window-borrowed` gives a borrowed keyboard back to its lender (unit test), but **the panel still ignored
+Down with it on the GPU VM**.  Next: find why the panel's own request to become key is not applied (suspect: `ws_set_key_window` refuses a window that is not on the
+screen yet, and AppKit orders it in later in a transaction) and compare with the Mac.
