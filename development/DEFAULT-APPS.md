@@ -83,7 +83,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | OSDUIHelper | CoreServices | com.apple.OSDUIHelper | AppKit | 115 | 0.7 | 0 | 0 | 0 | 1 | no |  |  |
 | Image Events | CoreServices | com.apple.imageevents | AppKit | 121 | 0.5 | 0 | 0 | 1 | 1 | no |  |  |
 | AirPort Base Station Agent | CoreServices | com.apple.AirPortBaseStationAgent | none/C | 122 | 0.3 | 1 | 0 | 0 | 1 | yes | PirPort Base Station Agent |  |
-| Digital Color Meter | Applications/Utilities | com.apple.DigitalColorMeter | AppKit | 128 | 2.4 | 1 | 0 | 1 | 1 | no | done: apps/digitalcolormeter |  |
+| Digital Color Meter | Applications/Utilities | com.apple.DigitalColorMeter | AppKit | 128 | 2.4 | 1 | 0 | 1 | 1 | no |  | done: apps/digitalcolormeter |
 | MTLReplayer | CoreServices | com.apple.MTLReplayer | AppKit | 135 | 0.9 | 3 | 1 | 0 | 1 | no |  |  |
 | ScreenSaverEngine | CoreServices | com.apple.ScreenSaver.Engine | AppKit | 34 | 1.4 | 0 | 3 | 1 | 2 | no |  |  |
 | ShortcutsActions | CoreServices | com.apple.ShortcutsActions | SwiftUI | 38 | 0.1 | 0 | 0 | 0 | 2 | no |  |  |
@@ -122,7 +122,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | Directory Utility | CoreServices/Applications | com.apple.DirectoryUtility | AppKit | 168 | 3.8 | 1 | 0 | 5 | 2 | no |  |  |
 | NetAuthAgent | CoreServices | com.apple.NetAuthAgent | AppKit | 177 | 1.4 | 5 | 0 | 5 | 2 | no |  |  |
 | DVD Player | CoreServices/Applications | com.apple.DVDPlayer | AppKit | 187 | 3.5 | 1 | 0 | 1 | 2 | no |  |  |
-| Stickies | Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no | done: apps/stickies |  |
+| Stickies | Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no |  | done: apps/stickies |
 | System Events | CoreServices | com.apple.systemevents | AppKit | 201 | 0.8 | 2 | 0 | 1 | 2 | no |  |  |
 | Installer Progress | CoreServices | com.apple.Installer-Progress | AppKit | 205 | 0.5 | 4 | 0 | 1 | 2 | no |  |  |
 | SpacesTouchBarAgent | CoreServices | com.apple.SpacesTouchBarAgent | AppKit | 222 | 0.5 | 2 | 0 | 0 | 2 | no |  |  |
