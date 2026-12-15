@@ -32,6 +32,16 @@ exported), same classes (`OS_xpc_*` below libdispatch's `OS_object`; an `XPC_TYP
 * Built two ways: macOS with the public SDK, and on FreeBSD from the open headers of `pearOS-bsd/dyld` (no Apple file).  The FreeBSD build, put in place of Apple's on macOS 26, gives
 the same output as Apple's in the same tests (CI job `freebsd-on-mac`).
 
+## Known differences (measured, CI `More of Apple's tools`)
+19 more Apple tools, each with Apple's libxpc and ours in place: 13 print the same (`sw_vers`, `uname`, `scutil`, `dscl`, `security`,
+`notifyutil`, `plutil`, `defaults`, `mdutil`, `pmset`, `networksetup`, `diskutil list`, `date`); `ps -ax` differs only by the processes of
+the test itself.  **Different:** `id` (no user or group names), `dscacheutil` (no user), `launchctl list` / `print` (needs
+`_xpc_pipe_interface_routine` and `xpc_strerror`, not written), `system_profiler SPSoftwareDataType`.  The first two: libinfo's request to
+`com.apple.system.opendirectoryd.libinfo` (a pipe routine, id `0x40000000`, found through launchd routine `0x324`, type 1, flags 8, as Apple's)
+is dropped by Apple's opendirectoryd (the answer is the send-once notification, id `0x47`), while Apple's own library gets an answer.  The
+request looks the same as Apple's pipe message in the probe; the cause is **not found** (next step: copy Apple's request to opendirectoryd
+with a proxy port, `test/probe/wiredump.c launchd` does the plumbing, and diff it with ours).
+
 ## Not done
 `xpc_activity_*`, `xpc_main` and XPC services, sessions and `xpc_listener`, rich errors, `launch_data_*`, most of `vproc`, serializer
 SPI, peer requirements, `xpc_connection_copy_invalidation_reason`; transactions do not tell launchd; `_xpc_runtime_is_app_sandboxed`
