@@ -152,12 +152,15 @@ Found on the way (all on the lab VM, evidence in `tests/webkit`):
 * The death report of darwinator now prints the strings in `rsi` and `rdx` (the reason of `abort_with_reason`, the function name of a CoreText assertion).
 
 Still open, in order:
-1. **The death of `wkview` after `loadHTMLString:`** is on a libdispatch worker: ShareKit (`+[SHKSharingService sortedServicesForServices:withContext:]`, called by `WKWebView`) does
+1. **The death of `wkview` after `loadHTMLString:`** (about 2 runs in 3) is on a libdispatch worker: ShareKit (`+[SHKSharingService sortedServicesForServices:withContext:]`, called by `WKWebView`) does
    `+[NSData dataWithContentsOfURL:options:error:]` with a nil URL (a resource of a skeleton bundle is missing) and the `NSInvalidArgumentException` is not caught.  The exception itself is harmless in the same
-   frames of Foundation and libdispatch (`kern nsdata`, `kern nsasync` end with SIGABRT, as on a Mac), but in the real flow `_Unwind_RaiseException` calls a personality routine whose pointer is
-   `0x0020019008070c10`: the value of a cache pointer that still has the chain bits of slide info version 2 (bits 40-55), i.e. a slot of the cache's data that the kernel did not rebase, so the call goes to a garbage address (SIGBUS).
-   Which slot (the cache is slid by `0x1940c000` here; the const data mapping is `r--` in `procstat -v`) is not known: `tests/webkit/scan.c` reads the cache mappings of a process for such words and found none in
-   `notifyd`.  Next: dump the slot from the dying `wkview` (stop it with `kern.darwinator.stop`), or compare `rebase_mapping` against dyld's own `mapSplitCacheSystemWide` handling of the second RW mapping.
+   frames of Foundation and libdispatch (`kern nsdata`, `kern nsasync` end with SIGABRT, as on a Mac).  What kills the process is the unwinder: `_Unwind_RaiseException` calls the personality routine of the frame
+   `_dispatch_client_callout` (8 bytes at `libdispatch + 0x178ac`) with the pointer `0x0020019008070c10` (SIGBUS, a jump to a non-canonical address).  Measured with `tests/webkit/crash.c` (ptrace, reads
+   libunwind's `unw_proc_info_t` on the stack): the frame's unwind encoding is DWARF (`0x04000000`), the FDE is in `libdispatch`'s `__eh_frame`, its CIE is `zPR` with the personality encoding `0x9b`
+   (indirect, pcrel, sdata4) and the value `4`, which points to the 8 bytes right after the field: `10 0c 07 08 90 01 20 00` = the R encoding byte and the first CFA instructions.  Those 8 bytes, read as the
+   "indirect" slot, are the garbage (the same bytes are in the cache file at `0x2d189d6` and in memory, so it is **not** a slot that the kernel failed to rebase: hypothesis dropped; no word of the cache's data has that value).
+   Why a Mac does not trip over the same CIE is not known (the other path of `kern nsasync` goes through the same function and works, so the unwinder takes a different way there: compact unwind with
+   a personality index instead of the DWARF entry).  Next: dump `__unwind_info` of libdispatch for that function in both processes; compare `_dyld_find_unwind_sections` answers.
 2. After a run of the whole stack (launchd, daemons, `wkview`) killed with SIGKILL `kldunload darwinator` says `Device busy` (a Mach-O process is still counted); after `kern` and `jsc` alone it unloads.  Cause not found; a reboot of the test VM clears it.
 3. `loadHTMLString:` with the three XPC bundles: needs macdeps (`framework-resources.sh`, branch `feature/webkit-xpc`) run against the Mac VM (item 5 of section 3); then the next failure (sandbox extensions, `CAContext`).
 4. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (needs the packed MIG reply layout, take it from libsystem_kernel).
