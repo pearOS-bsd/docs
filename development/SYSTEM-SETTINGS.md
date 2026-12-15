@@ -32,7 +32,7 @@ Sources: the x86_64h dyld shared cache of macOS 26.7.2 (`ipsw class-dump`, `ipsw
 
 ### The sidebar
 
-`System Settings.app/Contents/Resources/Sidebar.plist` (read (runner)): an array of sections; `content` lists pane identifiers (one entry, `com.apple.Passwords`, is an application); the last section is `catch_all` with `title` `SECTION_OTHERS`.  Panes not listed include those reached through General.  A second file, `Sidebar124.plist`, has `ordered_content` / `sortable_content`; which one is used when is **unknown**.  The test cache disk does not have these files: `macdeps` must fetch them.
+`System Settings.app/Contents/Resources/Sidebar.plist` (read (runner)): an array of sections; `content` lists pane identifiers (one entry, `com.apple.Passwords`, is an application); the last section is `catch_all` with `title` `SECTION_OTHERS`.  Panes not listed include those General names in `hosted_bundles` (an array of identifiers: About, Software Update, Storage, AirDrop & Continuity, Login Items, AppleCare ...).  Our sidebar built on the runner has the application's groups, with these differences from what a user sees (all **unresolved**): Battery is named `PowerPreferences` and Headphones `HeadphoneSettingsExtension` (probably `representations` / `hasPersonalities`), the catch-all group holds Class Progress, Home and Background Security Improvements (availability checks are not run), and `searchTermsFileName` is not read.  A second file, `Sidebar124.plist`, has `ordered_content` / `sortable_content`; which one is used when is **unknown**.  The test cache disk does not have these files: `macdeps` must fetch them.
 
 ### From a click to a pane on screen
 
