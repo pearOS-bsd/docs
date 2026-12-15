@@ -1,0 +1,100 @@
+# System Settings, ExtensionKit and SwiftUI of our own
+
+Goal (owner, 2026-12-15): our own SwiftUI, our own ExtensionKit and ExtensionFoundation, and our own System Settings built on them, compatible enough to replace Apple's application on a Mac and do the same things.  The proof is two-way: our application loads Apple's panes, and Apple's application loads our panes.
+
+Marks used below: **read** = read from a binary or a file of macOS 26.7.2; **inferred** = concluded from names and layout, not traced; **unknown** = not looked at or not available.
+
+Sources: the x86_64h dyld shared cache of macOS 26.7.2 (`ipsw class-dump`, `ipsw swift-dump`, Ghidra), and `Info.plist` of System Settings.app from the test cache disk.  **Not available on the Linux machine: the executable of System Settings and the pane `.appex` bundles** (they are not in the dyld cache).  No Mac was used.
+
+## 1. How it works on macOS 26
+
+### The pieces
+
+| piece | what it is | evidence |
+|---|---|---|
+| `System Settings.app` (`com.apple.systempreferences` 15.0) | the host.  Principal class `PreferencesApp`, main nib `MainMenu`, URL scheme `x-apple.systempreferences`, opens `.prefPane` and `.sysprefex`.  Contains `GeneralSettings.appex`, `systemsettingsagent`, `InstallHelper.xpc` | read: Info.plist; executable paths in the cache |
+| panes | `.appex` bundles, extension point `com.apple.Settings.extension.ui`, mostly in `/System/Library/ExtensionKit/Extensions` (242 extensions of all kinds there, 62 of them named `*Intents*`, `*Widget*` or `*Thumbnail*`) | read: extension point string in `Settings.framework`; the cache's executable list |
+| `Settings.framework` (private) | the SwiftUI side of **both** the pane and the host: `SettingsViewScene`, `SettingsServiceScene`, `SettingsExtensionHostViewController`, `SidebarItem`, the XPC protocols | read |
+| `SettingsHost`, `SettingsHostUI` | search indexing and list models for the host | read |
+| `ExtensionFoundation` | discovery (`_EXQuery`, `EXEnumerator`), launch (`_EXExtensionProcess`), XPC service `extensionkitservice` | read |
+| `ExtensionKit` | the host view controller and the extension's view side | read |
+| `PlugInKit`, `/usr/libexec/pkd`, `/usr/bin/pluginkit` | the older plug-in machinery; ExtensionFoundation still imports `PKHost`, `PKService`, `PKLaunchRequest`, `EXPKService` | read; whether Settings panes go through `pkd` at all is **unknown** |
+| `lsd` (Launch Services) | the database of extensions and extension points: discovery is `LSApplicationExtensionRecord` / `LSExtensionPointRecord` | read: imports of ExtensionFoundation |
+| RunningBoard + launchd | start the extension process: `RBSLaunchRequest`, `RBSLaunchdJobDescriptor`, `RBSAssertion` | read: imports of ExtensionFoundation |
+| `ViewBridge` | shows the pane's view inside the host's window | read: class hierarchy, below |
+| `PreferencePanes.framework` | legacy `.prefPane`: XPC services `legacyLoader-x86_64` and `cacheAssistant`; host object `NSProxyLegacyPreferencePane`, protocols `PreferencePaneProtocol` / `PreferencePaneHostProtocol` | read |
+
+### What a pane declares
+
+`EXAppExtensionAttributes.EXExtensionPointIdentifier` = `com.apple.Settings.extension.ui`.  Attribute keys known by `Settings.SettingsExtension.SettingsAttributes` (read): `providesAvailabilityCheck`, `providesSidebarItems`, `hasPersonalities`, `searchTermsFileName`, `managesSearchTerms`, `presentsInSidebar`, `allowsXAppleSystemPreferencesURLScheme`, `urlSchemes`, `iCloudSyncStoreIdentifier`, `cloudSyncConfiguration`; plus `legacyBundleIdentifier`.  That these sit in a `SettingsExtensionAttributes` dictionary inside `EXAppExtensionAttributes` is **inferred** (the string is in the binary; the CI job `settings-panes` of LaunchServices prints what a real runner's panes declare).
+
+The list and order of the sidebar: **unknown** (not in the cache; probably a file of the application).
+
+### From a click to a pane on screen
+
+1. **Discovery.**  The host runs an `_EXQuery` for the extension point.  Answered in process from the Launch Services database (feature flag `ExtensionKit/prefer_inprocess_discovery`) or by `extensionkitservice`: `beginExtensionsQuery:listenerEndpoint:reply:`, `extensionsWith:reply:`.  Result: `_EXExtensionIdentity` objects (bundle identifier, url, attributes, entitlements, SDK dictionary).
+2. **Launch.**  `_EXLaunchConfiguration` builds an `RBSLaunchRequest` / launch context; RunningBoard has launchd start the job.  Protocol `_EXLaunchServiceProtocol`: `prepareWithLaunchConfiguration:reply:`.
+3. **Extension side.**  `EXExtensionMain` / `NSExtensionMain` → `EXPKService` → `xpc_main`; `_EXViewServiceApplication bootstrapViewBridgeWithDelegate:error:`.
+4. **Scene.**  Host: `_EXHostViewController` with `_EXHostViewControllerConfiguration` (extension identity, scene identifier, initialization parameters) → `_EXHostSessionDriver` → `_EXHostViewControllerSession`.  XPC: `_EXSceneSessionExtensionXPCProtocol connectSceneSessionWithRequest:reply:`.  Settings sends `Settings.InitializationParameters` (`itemIdentifier`, `anchor`, `navigationPath`, `contentWidth`, `role`).
+5. **Remote view.**  Host `_EXRemoteViewController : NSRemoteViewController`; extension `_EXExtensionRootViewController : NSServiceViewController`.  The pixels and the events are ViewBridge's.
+6. **Settings protocol** (NSXPCConnection beside the view).  The host's `SettingsExtensionProxy` is an `NSXPCListenerDelegate` with a private listener; it gives the pane the endpoint (**inferred** from the field names and `handshakeWithEndPoint:`).
+
+| direction | protocol | messages (read) |
+|---|---|---|
+| host → pane | `SettingsProtocol`, `SettingsPrivateProtocol`, `SettingsUndoProtocol` | `handshakeWithEndPoint:`, `willSelect` / `willSelect:`, `didUnselect`, `willSelectWithNavigationPath:`, `willSelectWithSidebarItemWithUUID:`, `willSelectWithRevealElementKey:`, `revealElementForKey:`, `setNavigationWithPath:`, `popNavigationStack`, `openDocumentWithUrl:`, `handleOpenParameterWithAeDesc:`, `setCloudSyncEnabled:`, `isCloudSyncEnabled:`, `setSettingsHost:`, `undoLast` |
+| pane → host | `SettingsHostProtocol`, `SettingsPrivateHostProtocol`, `SettingsUndoHostProtocol` | `switchTo:arguments:`, `displayScene:fromExtension:title:completion:`, `signalWithMilestone:`, `updateAccessoryViewForExtensionIdentifier:sceneName:with:`, `updateTitlebarWithConfig:`, `navigationStackDidChange:`, `navigationTitleDidChange:`, `navigationSubtitleDidChange:`, `didBeginHosting`, `didEndHosting:`, `registerUndoActionWithLabel:uuid:urlString:`, `removeAllUndoActions` |
+| service scene (no UI) | `SettingsServiceProtocol` / `SettingsHostServiceProvider` | `openURL:`, `isAvailable:`, `getSidebarItems:`, `getSidebarSections:`, `filterSearchAnchorsForSidebarItem:suggestedAnchors:reply:` / `updateSidebarWithItems:`, `updateAvailabilityWithAvailable:`, `openTransactionWithReason:description:`, `closeTransaction` |
+
+Consequence for compatibility: the objects on this wire are secure-coded Swift classes with mangled runtime names (`_TtC8Settings24InitializationParameters`, `_TtC8Settings11SidebarItem`, `_TtC8Settings22SettingsNavigationPath`, ...).  Our framework must be a Swift module called `Settings` with those class names and coding keys, and the Objective-C selectors and type encodings above.  The coding keys are **unknown** (decompile `initWithCoder:` before writing them).
+
+### Daemons of the panes
+
+A pane is a user interface over the daemons and preference files of its subject.  Seen in the cache: `systemsettingsagent`, `CloudSettingsSyncAgent`, `com.apple.cloudsettings.{appearance,international,keyboard,sound,gamecontroller}.xpc`.  A pane-by-pane map is **unknown**: it needs the pane executables (`otool -L`, entitlements, mach look-up names).  pearOS has parts of the back ends already (cfprefsd, configd / SystemConfiguration, coreaudiod, CoreWLAN, IOBluetooth, IOPS, usernoted); how complete each one is for its pane was not checked.
+
+## 2. Where we stand
+
+### SwiftUI
+
+* `reef-src/macho/System/Library/Frameworks/SwiftUI.framework`: 1,372 files, 46,935 lines, BSD-3.  **It is a skeleton, not an implementation**: 888 files call `_skeleton()` (3,945 matching lines), which is `fatalError("... is not implemented yet")`.  `App.main()` is one of them, so a SwiftUI application built on this source stops at launch.  `NSHostingView.swift` has 38 such lines in 70.  It gives the public types and ABI shapes, which is valuable, but the view graph, layout and drawing have to be written.
+* The **published** Reef binary (`reef-src/upstream/cutefish-reef`, 7.2 MB, no source, x86_64) is the part that works, on Reef's own AppKit with a Linux host.  `reef-src/frameworks/SwiftUI` (about 430 lines) only adds symbols to it.
+* Building the source: `build.sh` runs `swiftc` on the Mac VM with the macOS 15 SDK.  Without Apple's SDK it needs a Swift toolchain (FreeBSD ports have `swift6` 6.4.0, not installed; not tried), and our own modules for `Foundation`, `AppKit`, `Combine`, `CoreText`, `CoreGraphics`, `Observation`, `Metal`, `os`, `Symbols`, `CoreTransferable`, `UniformTypeIdentifiers`, `DeveloperToolsSupport`.  **Not built here.**  A macOS CI runner can build it with Apple's SDK (not set up).
+* Candidate not yet evaluated: [OpenSwiftUI](https://github.com/OpenSwiftUIProject/OpenSwiftUI) (MIT, active), with OpenAttributeGraph and OpenRenderBox (MIT).  Its own README says AppKit integration is partial, the cross-platform AttributeGraph is incomplete and Linux has no UI back end.  Before writing a view graph, compare it with what a Settings window needs.
+* Apple's SwiftUI from the user's Mac runs on pearOS today (SWIFTUI.md): windows, text, buttons, toggles.  Scroll views and text fields have open problems, and a settings window needs both.
+
+### ExtensionKit / ExtensionFoundation
+
+* Ours: Launch Services records for extension points and plug-ins (`LaunchServices/lsd/apps.m`), a `pkd` answer with an empty list (`d/darwin/lsd-stub`), generated PlugInKit stubs (`SDK/src/PlugInKit`), `runningboardd` and `launchd` (`d/darwin`), Apple's `ViewBridgeAuxiliary` as a job.  New with this work: the pane registry (milestone 1).
+* Open source: none found (GitHub repository and code search: only SDK bindings and empty shims).  This is ours to write.
+* ViewBridge remote views are not working on pearOS yet (QUICKLOOK.md, "the view service").  Pane hosting depends on it.
+
+## 3. Plan
+
+Two rules.  The application is written against the public API shape, so it can run first on Apple's SwiftUI (from the cache) and move to ours later.  The host and Settings wire formats are Apple's from the start.
+
+Sizes are estimates of focused agent time, with wide error bars; anything touching ViewBridge or a SwiftUI engine can be several times larger.
+
+| | what you see | work | size |
+|---|---|---|---|
+| **M1** (this branch) | `settingspanes list` prints the panes; `resolve` turns a `x-apple.systempreferences:` URL into a pane.  Checked on a real macOS in CI | registry over the extension directories | done |
+| **M2** | our System Settings window: sidebar with the installed panes, names and icons, search, URL opening; panes show a placeholder | application (ObjC/AppKit first, or SwiftUI on Apple's from the cache); `macdeps` fetches the pane bundles; record the real sidebar order | 1 to 2 weeks |
+| **M3** | our host starts **our** test extension and gets an answer over XPC (process visible, log) | `ExtensionFoundation`: identity, query through Launch Services records, launch through runningboardd/launchd, XPC connection | 2 to 4 weeks |
+| **M4** | **Apple's Appearance pane inside our window** | `ExtensionKit` host side, ViewBridge remote views working on pearOS, the `Settings` host protocol and classes | 4 to 8 weeks, high risk |
+| **M5** | our pane inside **Apple's** System Settings on the Mac VM (second half of the proof) | our pane extension with the `Settings` classes; signing and entitlements | 2 to 4 weeks, high risk |
+| **M6** | our application replaces Apple's on the Mac VM and does the same things | parity pane by pane, `systemsettingsagent`, search, legacy `.prefPane` | months |
+| **S** (parallel) | a settings-like window drawn by **our** SwiftUI | decide reef skeleton vs OpenSwiftUI; view graph, then `VStack`/`HStack`, `Text`, `Toggle`, `Button`, grouped `Form`, `List`, `NavigationSplitView`, `Picker`, `Slider` | first window: 1 to 2 months; enough for M2's UI: 4 to 8 months |
+
+### Risks and open questions
+
+* **Apple's application may refuse our pane.**  ExtensionFoundation checks entitlements and code requirements (`com.apple.private.extensionkit.*`, flag `host_requires_entitlements`); whether a non-Apple extension may join `com.apple.Settings.extension.ui` is **unknown**.  The Mac VM has AMFI relaxed, which may hide what a normal Mac does.  Test this early, before M4, with a minimal pane.
+* M5 needs ExtensionKit metadata that Apple's tools generate; how a pane is linked (`Settings.framework` is private) must be tried on a Mac.
+* "Our own ExtensionKit on a Mac" means our application links our framework; Apple's panes link Apple's.  Both sides only have to agree on the wire.
+* To read on a Mac when the VM is free: the `Info.plist` and entitlements of a few panes, the application's resources and `nm`/classes of its executable, a trace of the XPC traffic while one pane opens, the coding keys.
+
+## Milestone 1: the pane registry
+
+`LaunchServices/settings/` (`SPRegistry.h/.m`, tool `settingspanes`), tests `test/settings/check.sh` (made-up bundles, no Apple file), CI job `settings-panes` (macOS).  It reads `/System/Library/ExtensionKit/Extensions` and the `Contents/Extensions` and `Contents/PlugIns` of the applications.  It scans directories, like ExtensionFoundation's `EXEnumerator`; on the way to M3 the source becomes the Launch Services database, which `lsd` already fills (there is no reader of it in our code yet).  It builds on FreeBSD (`build-bsd.sh` flags) as a Mach-O; **it was not run on pearOS** (no pane bundles are fetched there yet).
+
+```sh
+make -f Makefile.lsd check-settings      # macOS
+build/settingspanes resolve 'x-apple.systempreferences:com.apple.Displays-Settings.extension'
+```
