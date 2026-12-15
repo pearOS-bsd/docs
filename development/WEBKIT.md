@@ -279,3 +279,22 @@ Not tested: a host name (needs DNS: `mDNSResponder`/`getaddrinfo` over the real 
 4. `launchd` runs two Networking instances.
 5. Round 1 leftovers: `EXCEPTION_DEFAULT` and `_STATE_IDENTITY`, `thread_get_exception_ports` variants; `/.nofollow/` that really refuses symlinks; `csops` `CS_OPS_BLOB`, `IDENTITY`, `TEAMID`, `STATUS`.
 6. Owner: review/merge of the branches; the LGPL question before building or shipping the fork (not touched: only the cache binaries run).
+
+## 12. Round 4 (2026-12-15)
+
+### launchd: the "two Networking instances" item
+
+Not reproducible with the multi-instance launchd: one `WKWebView` load gives one instance each of GPU, Networking and WebContent and one `necp_open` (checked with `necp_trace=1` and the launchd log).  The earlier "two pids" came from the time before `_MultipleInstances` was implemented.  What the log did show: the UI process sends request **0x32c** (`xpc_connection_kill`: name `<bundle identifier>.<instance UUID>`, `signal` 9) to kill the first GPU instance, and launchd answered "no handler"; WebKit then starts a second GPU instance.  Fixed in `d` `feature/webkit-launchd` (bb40f91): the look-up (0x324) keeps the `instance` UUID (type 0xa, the key WebKit sets with `xpc_connection_set_instance`, flags 0x20), 0x32c finds the instance with that UUID and sends the signal.  Test: `multi-instance.sh` has 2 new checks (`xpcmulti ... kill` kills one of three instances, the others live); 6 of 6.  Still unknown why WebKit kills the first GPU process (needs the Mac to compare).
+
+### SCM_RIGHTS (darwinator 83c80ac)
+
+Darwin's `cmsghdr` data starts at a multiple of 4 (12-byte header), FreeBSD's at a multiple of 8 (16): a Mac program's `sendmsg` with a descriptor arrived with data length 0.  `sendmsg`/`recvmsg` (and the nocancel forms) now convert the control data both ways (`syscalls_compat.c`).  Found with `ktrace` of mDNSResponder: "failed to get errsd via SCM_RIGHTS".  Effect: `getaddrinfo("example.com")` of the Mac's libSystem now resolves through FreeBSD's package `mDNSResponder` (`/var/run/mDNSResponder` -> `/var/run/mdnsd`); before, error 8.  `kern` has 51 checks (2 new: `scm`).  `tests/webkit/gai.c` is the probe.  `localhost` through `getaddrinfo` works (libinfo, /etc/hosts); the package daemon answers "no such record" for `localhost` over dns_sd (Apple's own daemon special-cases it): open.
+
+### Host names in WebKit: not done, protocol captured
+
+`loadRequest:` of `http://localtest.me:8080/` (or `localhost`) still fails with -1003.  Networking looks up the Mach service `com.apple.dnssd.service` (libdns_services, an XPC protocol of Apple's mDNSResponder that is not in the open source) and gets "not found".  `tests/webkit/xpcdump.c` (a listener that prints what it gets) shows the request:
+
+    {command: "getaddrinfo", id: uint64 1, params: {flags: uint64, log_privacy_level: int64 1, use_failover: bool,
+     interface_index: uint64, hostname: string, delegate_id: data(32), protocols: uint64, service_scheme: "_443._https"}}
+
+The reply format is unknown (the client is in libdns_services of the cache; decompile it with rea, or watch the Mac).  Next: a `com.apple.dnssd.service` daemon in `d` that answers `getaddrinfo` (and `queryrecord`...) from `getaddrinfo(3)` of FreeBSD, with that reply format.  Fraction: request seen 1 of N commands; reply 0.
