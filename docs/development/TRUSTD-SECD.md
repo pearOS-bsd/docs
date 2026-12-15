@@ -72,16 +72,23 @@ Not done in revocation: the Valid database as a *source* of revocation data (the
 update source, so it is empty), CRLite, CRL files (Apple's trustd does not fetch CRLs; "CRL" data comes through the Valid database and CRLite), OCSP
 stapling is Apple's code (untested), `SecCAIssuerCopyParents` (missing intermediates from the AIA) still "none".
 
-## The agent job (`com.apple.trustd.agent`): not working yet
+## The agent job (`com.apple.trustd.agent`): works with a root job, not with a job that runs as a user
 
 Client side (Apple's `client.c`): a process in the system context (uid 0, or launchd manager name System / LoginWindow) asks `com.apple.trustd`, every
 other one asks `com.apple.trustd.agent`.  `d/darwin/launchd` answers `VPROC_GSK_MGR_NAME` "Aqua" only for a program whose last argument is the word
 `agent`; every other process counts as System.  That explains why the first agent saw no request after `setuid(501)` (the client went to the system
-daemon).  With the Aqua session faked that way (`tests/agent.sh`, `trusteval ... agent`), the client really asks `com.apple.trustd.agent`, the agent
-(a job with `UserName` 501, own HOME) starts, checks in and prints `start`, **but receives nothing**: the client waits in `mach_msg` for ever.  Same
-with the *system* job run as uid 501 and a uid-501 client (`tests/agent.sh ... 501 system`), while uid 0 client and uid 0 daemon work: the failure is in
-the user-to-user message path (launchd answer to a look-up of a name of a user job, or darwinator), not in trustd.  Not traced further (the tracing
-sysctl showed nothing); next: log what launchd sends in the reply of the look-up of a user's job, try the same with a trivial XPC daemon.
+daemon).  With the Aqua session faked that way (`tests/agent.sh`, `trusteval ... agent`):
+
+| client | `com.apple.trustd.agent` job | result |
+|---|---|---|
+| uid 501, Aqua | runs as root (`JOBUSER=0`) | **works**: the agent gets 2 `trust_evaluate`, answer TRUSTED, the system trustd none |
+| uid 501, Aqua | runs as uid 501 (`UserName`) | the agent starts, checks in, prints `start`, **receives nothing**; the client waits in `mach_msg` for ever |
+| uid 501, System | `com.apple.trustd` as uid 501 | same hang |
+| uid 0 | root | works |
+
+So the Mach path and the agent code are fine; what fails is a **daemon that runs as a non-root user** (launchd starts such a job "through chroot(8)
+-u", the same pid) receiving on its checked-in port.  Not traced further (the tracing sysctl showed nothing).  Next: a trivial receive-loop job with
+`UserName`, compare the port names before and after the exec in launchd / darwinator; if it is the exec of a setuid-changed process, fix it there.
 
 ## secd / keychain (SecItemAdd): measured, not started
 
