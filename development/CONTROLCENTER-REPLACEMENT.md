@@ -211,3 +211,45 @@ Ours (`CCStatusBar.m`) does the same.
 * **Open.**  The clock item drawn at the bottom left on some boots (FINDER-E2E.md): the window server moves status item windows into place (see "Clicks on the status items" above), so an item seen there is one it never placed; why the placing is missed on some boots is not found.
 * **Tried on the GPU VM** (ISO 29, image binaries replaced by nullfs, clicks over VNC): the clock opens and closes the panel; the Wi-Fi item opens its page; the AirPlay button opens the output list and the volume stays; a click in the middle of the Sound slider sets 0.49 with `coreaudiod` started by the lookup; Escape closes the panel, the Wi-Fi page and Notification Center.  Not tried: Now Playing previous / next (MediaRemote is not loaded on pearOS, so the buttons still do nothing there; only the hit test is tested).
 * **Seen, not changed.**  The tiles of the main panel are filled very slowly (empty glass 8 to 14 s after the click, complete after 40 s), also with the image's own ControlCenter; clicks sent meanwhile are handled late.
+
+## Remaining items, round 1 (2026-12-15, apps `feature/cc-remaining`, d `feature/bezel-brightness`)
+
+What each item was, what was done, what proof exists, what is still open.  "Real" = checked against Apple's code or behaviour; "tested" = ran on the FreeBSD build VM.
+
+| item | state |
+|---|---|
+| Brightness keys and their banner | **done, tested** (below) |
+| Wi-Fi join | **done, partly tested** (below) |
+| Bluetooth device list | **done for FreeBSD, tested with fakes**; macOS path (IOBluetooth) was there before and is untouched |
+| Focus modes | already there (`focusRows`: DNDModeConfigurationService on a Mac, usernoted's Focus on pearOS); nothing added |
+| Notification list | **built, compiled, not run** (below) |
+| AirPlay / Now Playing | **not done**: MediaRemote has no implementation on pearOS (below) |
+| Privacy indicators | **not done**: needs the Mac VM for evidence (below) |
+| Hosted status items | **not touched**: the open fault is in WindowServer's painter and needs the GPU VM (`ca_scene.c`; see "Hosting the status items" above) |
+
+### Brightness keys (d `darwin/bezelservices`)
+
+* **Apple, read from the binary** (`BezelServices` 26.7, x86_64, `-[... changeBrightnessBy:type:]` at 0x1cb89 and `displayOSD` at 0x1d00d): the same arithmetic as `changeVolumeBy:type:`: the level is rounded to 1/64, then moved to the next mark of a grid of sixteenths (type 0) or 64ths (type 1, Shift-Option).  It reads and writes the brightness through DisplayServices (`DisplayServicesGetBrightness` / `...SetBrightness`, 0 = done), does nothing when the display id is 0, then calls `ShowTransparentGraphic` with graphic 1 (`continuousBrightness`; 2 when a flag of the display is set), priority 0x1f4, chiclets = the level.
+* **pearOS:** `keys.h` decodes the two keys (`NX_KEYTYPE_BRIGHTNESS_UP` 2, `..._DOWN` 3; no sound, no mute, Option alone ignored), `apply.c` steps the level with the volume's function and shows graphic 1 with the volume's times (4000 ms press, 1000 ms release) and chiclets.  Backend: the ACPI video sysctl `hw.acpi.video.lcd0.brightness` (a percent), none under darwinator without it (the key then does nothing, as on a Mac without a controllable display), Apple's DisplayServices on a Mac.  `BS_BRIGHTNESS_FILE` (a file holding a percent) stands in for the sysctl in tests.
+* **Tested (build VM, darwinator, Apple's `CGEventCreateFromData` decoding WindowServer-format records, `bsreplay`):** 50 -> 56 -> 63 -> 69 -> (down) 63; the release leaves the level; 100 stays 100; 3 goes to 0; 0 stays 0; with no backlight and no file the level is unchanged.  `test/keys_test.c` (CI) has the decisions.
+* **Not verified:** the OSD request itself (graphic 1, 4000 / 1000 ms) was not observed on the Mac VM (it was in use by another job); it follows from the decompiled call and from the same code path as the volume.  The banner (`CCBanner.m`) already draws graphic 1 as "Display" with the sun glyphs (VOLUME-HUD.md).  Option + brightness (a settings pane on the Mac) and the brightness animation steps of the 0x1ce46 branch are not done.
+
+### Wi-Fi join (apps `controlcenter-cocoa`)
+
+* **Mac / CoreWLAN present:** the page now lists scan results strongest first under "Known Network" (the SSIDs of `CWConfiguration.networkProfiles`) and "Other Networks"; a click calls `-[CWInterface associateToNetwork:password:error:]` with no password.  A remembered network joins; a secured, unknown one fails and the Wi-Fi settings open (the real page asks for the password in a sheet: not drawn here).
+* **FreeBSD (CC runs with `CC_NO_SYSTEM_SERVICES=1`, so no CoreWLAN):** `ccp_wifi_scan_ex` reads the security flag of `ifconfig wlanN list scan` (CAPS has `P`), `ccp_wifi_join` drives `wpa_cli`: a network wpa_supplicant already knows is selected, an open one is added with `key_mgmt NONE`, a secured unknown one returns -2 (the page opens the settings), a given passphrase is checked (8 to 63 characters) and set as `psk`.  The SSID is passed as hex.
+* **Tested:** `test/platform_test.c fake` with a fake `wpa_cli` (build VM): known network selected, secured unknown = -2, bad passphrase refused, passphrase and open join issue the right commands (the command log is the proof).  CI runs it on the Mac runner (`make check-platform`).  **Not tested:** a real Wi-Fi card or a real `wpa_supplicant`, and the CoreWLAN path (no Wi-Fi on the VMs).  No password sheet.
+
+### Bluetooth device list
+
+FreeBSD without IOBluetooth: the paired devices are the `device { name "..."; }` blocks of `/etc/bluetooth/hcsecd.conf` (`ccp_bluetooth_devices`), listed under "My Devices".  Connecting and the connected state need `hccontrol` / hcsecd and are not done (a click opens the settings).  Tested with a fake file.
+
+### Notification list (apps `notificationcenter-cocoa`)
+
+The panel of the menu-bar clock now asks `com.apple.usernoted` (NSXPC, `WSUserNotificationRequests allDeliveredWithReply:`, the same service CC already uses for Focus) when it opens and shows up to six cards (app, title, text) under a "Notifications" header with "Clear All"; a click on a card activates it.  The protocol is pearOS's own (`SDK/include/wsbsd/WSUserNotifications.h`), not Apple's: **this does not satisfy the rule of Apple's wire format**.  Apple's list is in `~/Library/Group Containers/group.com.apple.usernoted/db2/db` (SQLite `record` / `app`); reading it, and the real NC protocol, need a look at the real database on the Mac VM first.  Compiled on the build VM and by CI on the real AppKit (workflow `notificationcenter`, green); **never run** on a desktop.
+
+### Not done, and why
+
+* **AirPlay and Now Playing:** CC loads Apple's `MediaRemote` and asks `MRMediaRemoteGetNowPlayingInfo`; Apple's framework talks to `com.apple.mediaremoted.xpc` (CCServices.m lists it).  pearOS has no `mediaremoted` (`reef-src/frameworks/MediaRemote` is an 8-line skeleton).  The wire (protobuf messages over XPC) has to be captured on the Mac VM before a daemon can be written; until then the Now Playing tile stays empty on pearOS and the buttons do nothing.
+* **Privacy indicators** (orange / green dot, app name in the Control Center page): what the real one reads (TCC / `ControlCenter` attribution, `kAudioDevicePropertyDeviceIsRunningSomewhere`, CMIO) and where it draws (its own status window or the item) was not observed; guessing would repeat the mistake of a lookalike.  Needs the Mac VM.
+* **Hosted status items:** unchanged, see above.
