@@ -4,7 +4,7 @@ Goal (owner, 2026-12-15): our own SwiftUI, our own ExtensionKit and ExtensionFou
 
 Marks used below: **read** = read from a binary or a file of macOS 26.7.2; **inferred** = concluded from names and layout, not traced; **unknown** = not looked at or not available.
 
-Sources: the x86_64h dyld shared cache of macOS 26.7.2 (`ipsw class-dump`, `ipsw swift-dump`, Ghidra), and `Info.plist` of System Settings.app from the test cache disk.  **Not available on the Linux machine: the executable of System Settings and the pane `.appex` bundles** (they are not in the dyld cache).  No Mac was used.
+Sources: the x86_64h dyld shared cache of macOS 26.7.2 (`ipsw class-dump`, `ipsw swift-dump`, Ghidra), and `Info.plist` of System Settings.app from the test cache disk.  **Not available on the Linux machine: the executable of System Settings and the pane `.appex` bundles** (they are not in the dyld cache).  The owner's Mac VM was not used; a GitHub macOS runner (26.7.3) was, through the CI job of milestone 1 (**read (runner)** below).
 
 ## 1. How it works on macOS 26
 
@@ -26,9 +26,13 @@ Sources: the x86_64h dyld shared cache of macOS 26.7.2 (`ipsw class-dump`, `ipsw
 
 ### What a pane declares
 
-`EXAppExtensionAttributes.EXExtensionPointIdentifier` = `com.apple.Settings.extension.ui`.  Attribute keys known by `Settings.SettingsExtension.SettingsAttributes` (read): `providesAvailabilityCheck`, `providesSidebarItems`, `hasPersonalities`, `searchTermsFileName`, `managesSearchTerms`, `presentsInSidebar`, `allowsXAppleSystemPreferencesURLScheme`, `urlSchemes`, `iCloudSyncStoreIdentifier`, `cloudSyncConfiguration`; plus `legacyBundleIdentifier`.  That these sit in a `SettingsExtensionAttributes` dictionary inside `EXAppExtensionAttributes` is **inferred** (the string is in the binary; the CI job `settings-panes` of LaunchServices prints what a real runner's panes declare).
+`EXAppExtensionAttributes.EXExtensionPointIdentifier` = `com.apple.Settings.extension.ui`, and a dictionary `EXAppExtensionAttributes.SettingsExtensionAttributes`.  Keys in `Settings.SettingsExtension.SettingsAttributes` (read): `providesAvailabilityCheck`, `providesSidebarItems`, `hasPersonalities`, `searchTermsFileName`, `managesSearchTerms`, `presentsInSidebar`, `allowsXAppleSystemPreferencesURLScheme`, `urlSchemes`, `iCloudSyncStoreIdentifier`, `cloudSyncConfiguration`.  Real panes also use (read (runner)) `legacyBundleIdentifier`, `legacyPrefPaneBundleName`, `searchTermsFileName`, `IconName`, `CloudSyncConfiguration`, `representations`, `isEmbedded`, `hosted_bundles` (General), `url_alias`, `alt_name`.
 
-The list and order of the sidebar: **unknown** (not in the cache; probably a file of the application).
+52 panes were found on the runner.  `pluginkit -m -p com.apple.Settings.extension.ui` printed nothing there; why is **unknown** (so our list is not yet compared with the system's own answer).
+
+### The sidebar
+
+`System Settings.app/Contents/Resources/Sidebar.plist` (read (runner)): an array of sections; `content` lists pane identifiers (one entry, `com.apple.Passwords`, is an application); the last section is `catch_all` with `title` `SECTION_OTHERS`.  Panes not listed include those reached through General.  A second file, `Sidebar124.plist`, has `ordered_content` / `sortable_content`; which one is used when is **unknown**.  The test cache disk does not have these files: `macdeps` must fetch them.
 
 ### From a click to a pane on screen
 
@@ -76,7 +80,7 @@ Sizes are estimates of focused agent time, with wide error bars; anything touchi
 | | what you see | work | size |
 |---|---|---|---|
 | **M1** (this branch) | `settingspanes list` prints the panes; `resolve` turns a `x-apple.systempreferences:` URL into a pane.  Checked on a real macOS in CI | registry over the extension directories | done |
-| **M2** | our System Settings window: sidebar with the installed panes, names and icons, search, URL opening; panes show a placeholder | application (ObjC/AppKit first, or SwiftUI on Apple's from the cache); `macdeps` fetches the pane bundles; record the real sidebar order | 1 to 2 weeks |
+| **M2** | our System Settings window: sidebar with the installed panes, names and icons, search, URL opening; panes show a placeholder | application (ObjC/AppKit first, or SwiftUI on Apple's from the cache); `macdeps` fetches the pane bundles and `Sidebar.plist` | 1 to 2 weeks |
 | **M3** | our host starts **our** test extension and gets an answer over XPC (process visible, log) | `ExtensionFoundation`: identity, query through Launch Services records, launch through runningboardd/launchd, XPC connection | 2 to 4 weeks |
 | **M4** | **Apple's Appearance pane inside our window** | `ExtensionKit` host side, ViewBridge remote views working on pearOS, the `Settings` host protocol and classes | 4 to 8 weeks, high risk |
 | **M5** | our pane inside **Apple's** System Settings on the Mac VM (second half of the proof) | our pane extension with the `Settings` classes; signing and entitlements | 2 to 4 weeks, high risk |
@@ -88,13 +92,14 @@ Sizes are estimates of focused agent time, with wide error bars; anything touchi
 * **Apple's application may refuse our pane.**  ExtensionFoundation checks entitlements and code requirements (`com.apple.private.extensionkit.*`, flag `host_requires_entitlements`); whether a non-Apple extension may join `com.apple.Settings.extension.ui` is **unknown**.  The Mac VM has AMFI relaxed, which may hide what a normal Mac does.  Test this early, before M4, with a minimal pane.
 * M5 needs ExtensionKit metadata that Apple's tools generate; how a pane is linked (`Settings.framework` is private) must be tried on a Mac.
 * "Our own ExtensionKit on a Mac" means our application links our framework; Apple's panes link Apple's.  Both sides only have to agree on the wire.
-* To read on a Mac when the VM is free: the `Info.plist` and entitlements of a few panes, the application's resources and `nm`/classes of its executable, a trace of the XPC traffic while one pane opens, the coding keys.
+* To read on a Mac when the VM is free: the entitlements of a few panes, `Sidebar124.plist` against what the application shows, `nm`/classes of its executable, a trace of the XPC traffic while one pane opens, the coding keys.
 
 ## Milestone 1: the pane registry
 
-`LaunchServices/settings/` (`SPRegistry.h/.m`, tool `settingspanes`), tests `test/settings/check.sh` (made-up bundles, no Apple file), CI job `settings-panes` (macOS).  It reads `/System/Library/ExtensionKit/Extensions` and the `Contents/Extensions` and `Contents/PlugIns` of the applications.  It scans directories, like ExtensionFoundation's `EXEnumerator`; on the way to M3 the source becomes the Launch Services database, which `lsd` already fills (there is no reader of it in our code yet).  It builds on FreeBSD (`build-bsd.sh` flags) as a Mach-O; **it was not run on pearOS** (no pane bundles are fetched there yet).
+`LaunchServices/settings/` (`SPRegistry.h/.m`, tool `settingspanes`), tests `test/settings/check.sh` (made-up bundles, no Apple file), CI job `settings-panes` (macOS).  It reads `/System/Library/ExtensionKit/Extensions` and the `Contents/Extensions` and `Contents/PlugIns` of the applications.  `settingspanes sidebar` follows `Sidebar.plist`; leaving hosted panes out of the catch-all section is **inferred**.  It scans directories, like ExtensionFoundation's `EXEnumerator`; on the way to M3 the source becomes the Launch Services database, which `lsd` already fills (there is no reader of it in our code yet).  It builds on FreeBSD (`build-bsd.sh` flags) as a Mach-O; **it was not run on pearOS** (no pane bundles are fetched there yet).
 
 ```sh
 make -f Makefile.lsd check-settings      # macOS
+build/settingspanes sidebar
 build/settingspanes resolve 'x-apple.systempreferences:com.apple.Displays-Settings.extension'
 ```
