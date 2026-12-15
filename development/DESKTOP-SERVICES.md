@@ -136,7 +136,7 @@ The 12 layouts of round 3 that did not compare equal, named: Adlam-QWERTY (TIS d
 - **Adlam, Pahawh**: `maxout` was counted in characters, the files hold characters outside the BMP (2 UTF-16 units): `maxout` is in UTF-16 units now, and such characters are written as numeric references.
 - **UnicodeHexInput**: its space bar answers a space in a dead state but unmapped keys answer nothing; the terminator is now taken from an unmapped key, not from the space bar.
 - **Tibetan-Wylie** stays different and is listed as inexpressible: Apple's uchr gives text **and** leaves a dead state (`ds=` in the transcript); `<when>` in a .keylayout has `output` or `next`, not both.
-Result: see the table at the end of this section (filled from the last full run).
+**Result (CI run 49603820551, all layouts, STEP=1): 249 layouts generated from Apple's answers, loaded by Apple's TIS and compared with `UCKeyTranslate`: 248 equal (non-strict: the leftover-state number after a completed combination is ignored), 0 differ or fail, 1 known inexpressible (Tibetan-Wylie: 12328 of 25676 entries differ), 0 crash TIS.**  Round 3 had 236 equal.  Still 0 served under Apple's ids by our own TIS; input methods, emoji and the input menu untouched.
 
 ### Fonts (CoreText, `fonts/tools/mksubst.py`, `checksubst.py`)
 
