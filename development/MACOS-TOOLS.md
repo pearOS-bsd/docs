@@ -31,7 +31,7 @@ Order of work (dependencies): defaults (done) -> cfprefsd + plutil -> notifyd ->
 | `security` | NEXT | keychain command line over `Security` (sealed store): find-generic-password, add-generic-password, list-keychains, find-certificate, cms, verify-cert |
 | `codesign` | LATER | -s - (ad hoc), -v, -d --entitlements, --remove-signature on ELF / bundles: a stamp and a verifier of our own format; real Apple signatures can be parsed (reading) but not trusted |
 | `tccutil` | LATER | reset / list over a privacy database (apps ask for Camera, Microphone, Files); stub that records decisions |
-| `csrutil` | LATER | `status` prints the state of SIP as the image defines it (the user asked to be told about SIP); enable/disable only edit a flag |
+| `csrutil` | M1 | see [SIP.md](SIP.md): `status`, and `enable`/`disable`/`clear` from recovery (darwinator `rootless/`) |
 | `screencapture / screencaptureui` | NEXT | `wsshot` already grabs the screen: -x, -R x,y,w,h, -w (window), -c (to pasteboard), -t png/jpg/pdf, -i, -T delay; the UI part (Shift-Cmd-5) is an AppKit app |
 | `say` | LATER | a wrapper over espeak-ng / flite (-v voice, -o file, -f file, -r rate); voices of the Mac are not available |
 | `caffeinate` | NEXT | -d -i -m -s -u -t -w: holds an assertion (WindowServer screen saver / display sleep, acpi); pmset reads them |
