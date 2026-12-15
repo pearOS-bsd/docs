@@ -31,3 +31,17 @@ Same: our `lsbom` against Apple's on a bom made by Apple's `mkbom` (all modes, o
 * **Against Apple's tools** (macOS runner, `pkg/compare-mac.sh`, run 49529949683): 35 cases same, 0 different.  New: `lsbom -p` for 17 specs (the first run found that Apple's letters differ from the man page memory: `m` is octal, `M` is `drwxr-xr-x ` with a trailing space, `u`/`g` are numbers, `U`/`G` names, folders print nothing for `s S t c`, `T` is a `ctime` string, `L` prints the quoted target, a tab and the mode); `pkgutil --expand` same tree and bytes; `--payload-files` same; `--file-info` same (mode with the type bits, no trailing blank line); receipt Bom = package Bom (cmp).
 * **Mac VM**: not used.  `/tmp/macvm.lock` was held and `free -g` showed 7 GB available (needs 10).  Our `hdiutil attach` against Apple's and powerd in place of `com.apple.powerd` stay open.
 * **Left**: full ISO + usability run; binary-plist receipts; `mkbom -i`; hfsfuse for writable HFS+ (owner decision); powerd sleep/wake, `pmset` settings, a real battery.  Merge of `integ/power-dmg-pkg` into iso main: owner decision.
+
+## Round 3 (2026-12-15)
+
+Integration: `integ/power-dmg-pkg` merges cleanly into iso main (git merge-tree, no conflict in build.sh; the dmg, pkg and powerd lines are separate). powerd is already in d main (darwin/powerd, built by darwin/build.sh). Workflows on the branch: pkg green, dmg linux and freebsd green, hygiene green. No full ISO was built: the build VM load was 19 (not low), the Mac VM lock /tmp/macvm.lock was held and about 5 GB were free.
+
+New: `dmg/compare-mac.sh` and a `macos` job in `dmg.yml` (runner macOS 26.7): Apple's hdiutil and ours in both directions on 6 formats. hdiutil-core now builds on macOS (getrandom, st_*timespec, libbz2.dylib).
+
+Result (run 49540270606 and earlier, 11 same, 14 different, the job is `continue-on-error`):
+- Direction A, Apple writes and ours reads: UDZO, UDBZ, ULFO, ULMO, UDRO all same (files, symlink, volume name). Note: macOS 26 writes APFS by default; the comparison passes `-fs HFS+`. Ours reads only HFS+ (dmgtool says "an APFS image is not supported yet": a gap). UDRW (a raw image without koly) is not read by dmgtool: a gap.
+- Direction B, ours writes and Apple reads: Apple's `hdiutil verify` and `attach` reject every UDIF image of ours with error -192 ("unable to recognize as a disk image", DIDiskImageNewWithBackingStore returned -192, after the probe chose CUDIFDiskImage with score 1000). Only our UDRW (raw HFS+) attaches in Apple's hdiutil: the HFS+ writer is accepted, the UDIF wrapper is not. So hdiutil create of ours is NOT yet interchangeable with Apple's.
+- Differences seen against Apple's own images (`-layout NONE`): ours has koly segment 1/1 + UUID + data checksum (Apple: 0/0, no UUID, no data checksum), mish blockDescriptors 0 and buffersNeeded 0x808 (Apple, whole disk: 0xfffffffe and 0 for UDRO), no `plst` resource. Patching each of these in ours, alone and all together, did not make Apple accept the image, so the cause is still open (candidates: the chunk table, the mish header checksum or reserved fields, the byte layout of the XML). Apple's image without plst is accepted, so plst is not required.
+- attach -plist: Apple prints `potentially-mountable` and `unmapped-content-hint` which ours omits.
+
+Next: byte-diff a chunk table and mish of Apple's `-layout NONE` UDRO against ours, transplant fields one by one; read APFS images and raw UDRW; the Mac VM run (our attach in place of Apple's, powerd as com.apple.powerd) when the lock is free; full ISO.
