@@ -38,8 +38,8 @@ Not implemented (36): the sensor creators (Accelerometer(+WithType), Gyro(+WithT
 | Mac VM (macOS 26.7.2 x86_64), 2026-12-15 | **IDENTICAL**, 19,236 lines |
 | Mac VM, ASan + UBSan, `tests/hid/run-fuzz.sh`: 30,000 mutated serialised events (18,145 accepted) through every accessor | no finding (one undefined double to int conversion found and fixed) |
 | Mac VM, ours put in place of Apple's (`tests/hid/run-override.sh`) | `dladdr(IOHIDEventCreate)` = our dylib, Apple-linked `evdiff` run through it gives the same 19,236 lines as Apple's own code |
-| CI runner `macos-15-intel` | see the workflow (strict) |
-| CI runner `macos-latest` (arm64) | informational: Apple's code converts a negative double to an unsigned integer differently on arm64 (clamps to 0) than on x86_64 (wraps); pearOS is x86_64 |
+| CI `macos-latest` (macOS 26 arm64), strict | Apple's code converts doubles by the arm64 rules there; ours reproduces both rule sets (`#if defined(__aarch64__)`). Result: see the CI of branch `iohid-event` (runners were queued for 10+ minutes) |
+| CI `macos-15-intel` (macOS 15.8.3) | **not an oracle**: macOS 15's IOHIDEvent differs from 26 (Translation 28 bytes without padding, smaller Digitizer / Pointer / Collection, no HeartRate type, `IOHIDEventCreateArrayOfEventsWithType` and `CollectionEventWithUsage` missing).  So the event layout changed between 15 and 26, which is one more reason the field table is generated from the macOS 26 probe, not copied from old headers |
 
 "In place of Apple's": `run-override.sh` builds ours as a dylib in a private path with every exported function renamed `pear_<name>` and a `__DATA,__interpose` table, then `DYLD_INSERT_LIBRARIES` (SIP and AMFI are off on the Mac VM).  Nothing under /System was touched, no snapshot needed.  Limit: calls made inside Apple's IOKit itself (event system client code calling `IOHIDEventCreate`) are direct branches in the cache and are not interposed; only the program's own calls and calls from other images are.
 
