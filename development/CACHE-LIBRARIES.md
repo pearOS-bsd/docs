@@ -45,5 +45,6 @@ Status: **started** (code in our repositories), **partial** (shim / reader / sma
 * Built from that tree with the flags of Apple's makefile, plus tz 2026f.  8996 of 8996 exports.
 * On a macOS 26 CI runner: the same 8385 lines of results as Apple's library, and Apple's Foundation gives the same 138 lines on top of ours.
 * On pearOS (lab VM): the same 8385 lines as Apple's library from the cache, with our data file.  Not part of the image yet.
+* On macOS 26.7.2 (Mac VM) Finder, Dock, Spotlight, TextEdit, System Settings, Calendar and Calculator ran on it through `launchctl debug --environment` / `open --env`; details in `thirdparty/icu/README.md`.  Sandboxed programs need the data at `/usr/share/icu`.
 * Needs a Mac or a macOS runner to build; a cross build with our own SDK is open.
 * No ICU data is in pearOS at `/usr/share/icu` today: a boot without the Mac cache needs `icudt78l.dat` from this build there.
