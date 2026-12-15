@@ -105,3 +105,12 @@ Proof (2026-12-15, CI `appleeventsd-live` of d, an Intel macOS runner; the arm64
 - Mac VM again not usable: 5 GB available, `/tmp/macvm.lock` present.
 - No code change. Real fraction unchanged: 3 of about 8 appleeventsd commands (100, 300, 600) implemented; no menu item run on pearOS or the Mac VM.
 - Next: run the lab test and the menu items as soon as the shots/release e2e stack is gone and the Mac VM has 10 GB free.
+
+## Round 4 status (2026-12-15)
+
+Blocked again by shared machines, no code added.
+
+- Build VM: the shots launchd stack (WindowServer, notifyd, wsbridge) is still running, so labtest-ae.sh cannot start a second launchd (names already held).
+- Mac VM: /tmp/macvm.lock is held (flock -n fails), a Mac qemu is running, free -g shows 6 GB available (10 GB needed). Not touched.
+- Real fraction unchanged: 3 of about 8 appleeventsd commands (100, 300, 600). No menu item has run on pearOS or the Mac VM.
+- Next: run labtest-ae.sh when the shots stack is gone; Mac VM observations of command 300/600 under flock; then ship loginwindow session job and rewrite AppKit/back-wsd/WsdMenuBar.m (Option alternates, Recent Items, send Apple events instead of running shutdown itself).
