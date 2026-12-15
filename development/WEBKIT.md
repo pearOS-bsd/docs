@@ -186,7 +186,7 @@ Branches: tests `feature/webkit-tests` (ef6a628 and the DOM commit), macdeps `fe
 | 4 | Networking dies in `CFBundleGetInfoDictionary(NULL)` from `NetworkConnectionToWebProcess::checkInWebProcess` | it does `CFBundleCreate(file:///System/Library/Frameworks/WebKit.framework/XPCServices/com.apple.WebKit.WebContent.xpc)` (the string was read from the cache's data mapping) | the `XPCServices` copy of item 3 |
 | 5 | Networking dies in `WTF::URLParser::internationalDomainNameTranscoder` (`RELEASE_ASSERT` after `uidna_openUTS46`) | no ICU data: `/usr/share/icu/icudt78l.dat` was not on the test VM (`macdeps/system-resources.sh` brings it; the image has it) | file copied from the cache disk image (`mcopy`), nothing to change in the repos |
 
-Things that look like errors and are not: `Sandbox directory couldn't be created` (all three print it at start; the cause was not looked for, nothing depends on it so far), `Task policy set failed: 78` (WebContent: `task_policy_set` is not
+Things that look like errors and are not: `Sandbox directory couldn't be created` and `Task policy set failed: 78` (both explained and fixed in section 10) (WebContent: `task_policy_set` is not
 implemented; harmless so far), `Audit token does not have required entitlement com.apple.private.webkit.use-xpc-endpoint` (Networking refuses an endpoint request of a process that has no entitlements; csops answers ENOENT for every
 signature question, so **every** entitlement check of WebKit says "no").   Whether a Mac prints the same lines was not checked (its log was not read).
 
@@ -204,3 +204,36 @@ signature question, so **every** entitlement check of WebKit says "no").   Wheth
 3. Entitlements: decide what `csops(CS_OPS_ENTITLEMENTS_BLOB)` should answer (the signature blob of Apple's own binaries is in their Mach-O files: `LC_CODE_SIGNATURE`; darwinator could read the entitlements of the executable of a pid like XNU does).  That is what Apple does and it would make the checks of WebKit see what a Mac sees.
 4. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (round 1, unchanged).
 5. The `jobs` of WebKit need the `.CaptivePortal`, `.Development` and `.EnhancedSecurity` variants only when WebKit asks for them; only three jobs exist.
+
+## 10. Round 2, continued (2026-12-15): entitlements, `/.nofollow/`, `pid_for_task`, the first URL load
+
+Branches: darwinator `feature/webkit-kernel` (c038fa0 csops, then `/.nofollow/` + `pid_for_task`), tests `feature/webkit-tests` (kern checks, `wkview` with `WKURL`).  Test VM, module rebuilt from the branch; `wk.sh` 8 of 8 after every change, `kern` 0 failures (35 checks).
+
+| # | what | cause / fix | proof |
+|---|---|---|---|
+| 1 | entitlements (round 2, open item 3) | `csops(CS_OPS_ENTITLEMENTS_BLOB 7)` and `(CS_OPS_DER_ENTITLEMENTS_BLOB 16)` now read slot 5 / slot 7 of the SuperBlob in `LC_CODE_SIGNATURE` of the process's executable (fat files: the x86_64 slice), as XNU's `cs_entitlements_blob_get`.  Too small a buffer: 8 byte header (magic `0xfade7171`, big endian length) and `ERANGE`, as XNU.  No signature or no slot: `ENOENT` (unchanged for unsigned programs) | `kern` forks and execs WebContent's executable and asks: header, then the full blob of 10258 bytes starting with `<?xml`, its keys are WebContent's (`com.apple.QuartzCore.webkit-end-points` ...); an unsigned program still gets `ENOENT`.  Not done: the `CS_OPS_BLOB`/`IDENTITY`/`TEAMID` answers, validation of the signature (nothing is checked, as AMFI off), the `CS_OPS_STATUS` flags (still 0) |
+| 2 | `Sandbox directory couldn't be created` (round 2 item 3, all three services) | **found**: WebKit makes its per-process directories through the path `/.nofollow/var/folders/zz/.../C/com.apple.WebKit.X.Sandbox` (XNU: the prefix means "absolute path, no symbolic link in any component"); darwinator did not know the prefix, `stat`/`open` gave ENOENT (ktrace of the services: `NAMI "/.nofollow/var/folders/..."`, `RET [5] -1 ENOENT`).  Fix: in `darwin_fetch_syscall_args` the prefix is stripped for the calls whose first (the `*at` calls: second) argument is a path (open, stat/lstat in both inode sizes, access, mkdir, rmdir, unlink, chdir, chmod, chown, readlink, xattr calls, `*at` family).  **Approximation**: the lookup afterwards follows links like an ordinary one, the "no link" check is not made | `kern` 5 checks (stat, open O_DIRECTORY, mkdir, mkdir seen without the prefix, missing path still ENOENT); the log lines of the three services no longer have the line |
+| 3 | `Task policy set failed: 78` | 78 is Darwin's `ENOSYS`: a Mach trap that darwinator did not have came back from `nosys`.  It was trap 46, `pid_for_task` (4 calls in WebContent).  Added (own task port, a task port from `task_for_pid`, or one received in a message).  Now WebContent prints `Task policy set failed: 5 ((os/kern) failure)` once: another call; **not yet found** which | `kern` 2 checks; log line changed from 5 x 78 to 1 x 5 |
+| 4 | `kldunload` "Device busy" after a stack run | not a leak of the module: the Darwin processes of the stack (launchd, its daemons, stale `lsd-stub` and `svc-stub` of earlier runs, 30 of them on the test VM) hold it.  `kill -9` every process with a pid above 1000 that is not sshd, then `kldunload` works | done on the test VM 3 times |
+
+### First URL load (`WKURL=http://127.0.0.1:8080/ sh wk.sh`, a `python3 -m http.server` on the test VM): **does not work yet, cause found**
+
+`loadRequest:` returns a navigation, the Networking service starts, and the delegate gets `NSURLErrorDomain -1003` ("A server with the specified hostname could not be found").
+`ktrace` (all processes under our launchd) shows **no `socket`, `connect` or `bind` call by Networking at all**: it fails before it tries.  What it does ask, and darwinator answers `ENOSYS`:
+`necp_open` (BSD syscall 501), 11 times, `necp_client_action` (502) twice, `os_fault_with_payload` (550) once.  This is **NECP** (Network Extension Control Policy), the kernel interface that Network.framework
+uses to evaluate paths, resolve and create flows; CFNetwork's URL loading sits on Network.framework.  So `loadRequest:` needs NECP in darwinator (client ids, `NECP_CLIENT_ACTION_ADD`/`COPY_PARAMETERS`/`COPY_RESULT` with the result TLVs for a local path, flows over normal sockets) plus the helper services Network.framework asks for
+(`com.apple.networkd` / `nehelper`, `mDNSResponder`/DNS for names).  XNU's `necp_client.c` is Apple open source (APSL): read for the format, not copied.  Nothing of it exists in darwinator; **fraction done: 0**.  This is the next big item for network loads; it is independent of drawing.
+
+### Other findings
+
+* `kern` hung on the **first run after every `kldload`** (4 of 4), later runs pass (11 of 11): the main thread is in `dlopen(Foundation)` inside `t_objc`, in `recv_msg_sz` (a `mach_msg` receive with no sender; no launchd is running).  This is the hang of round 1 (cause there: wrong test, it is not the exception child).  Open: which message Foundation's first load sends and why the second does not.
+* Cold or not, `run.sh` should run `kern` twice after a module load until this is fixed.
+
+### Open (replaces the list of section 9)
+
+1. Draw: `CAContext`/`CALayerHost` against our WindowServer; needs a window server on a VM that is free.
+2. NECP (above) and DNS for a URL load.
+3. Which call prints `Task policy set failed: 5`.
+4. Whether a Mac prints the lines of the three services at start: still not read (the Mac VM needs 10 GB of free RAM; the laptop had 8 GB available).  The two lines that are left after this round: `Task policy set failed: 5`, nothing else.
+5. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (round 1, unchanged).
+6. The `.CaptivePortal`, `.Development` and `.EnhancedSecurity` jobs: still only if WebKit asks.
