@@ -45,3 +45,11 @@ Result (run 49540270606 and earlier, 11 same, 14 different, the job is `continue
 - attach -plist: Apple prints `potentially-mountable` and `unmapped-content-hint` which ours omits.
 
 Next: byte-diff a chunk table and mish of Apple's `-layout NONE` UDRO against ours, transplant fields one by one; read APFS images and raw UDRW; the Mac VM run (our attach in place of Apple's, powerd as com.apple.powerd) when the lock is free; full ISO.
+
+## Round 4 (2026-12-15, continuation)
+
+* Build VM check (own dir `/root/pdp-r2`, removed temp files): `dmg/build.sh` and `pkg/build.sh` build on FreeBSD 14.5; `ldd` shows only base libraries plus `/usr/local/lib/libicuuc`, `libxml2` (both are picked up by the `ldd` closure rule of `iso/build.sh`, line 179 ff.). Run there: `hdiutil create/verify/attach/detach` (attach mounted the files, detach ejected, no `mount` entry left), `mkbom` + `lsbom`. A full ISO build was NOT run in this round (not enough proof that the 1h+ build was worth the shared-machine load); the ISO build of the integration branch stays the first step of the next round that has the machine free.
+* Receipts are now binary property lists (`bplist00`, one dictionary of 6 keys, date as double), like the Mac's installer. `pkg/test.sh` reads them with python `plistlib` and `pkgutil` reads them back.
+* dmg: ULMO is written as an xz stream (Apple), `dmgtool` reads raw UDRW images (GPT or APM partitions), the comparison no longer asks Apple to verify a UDRW image (Apple has no checksum for it). From the macOS runner (run 49542320445): 19 same, 6 different; after this round's changes the open cases B ULMO verify/attach, A UDRW and the `attach -plist` keys (now `potentially-mountable`, `unmapped-content-hint` added) are expected to flip; the next macOS run decides.
+* Mac VM: not used (three other VMs running, 13 GB available but falling; the macOS runner already covers hdiutil and pkg tools). `powerd` in place of `com.apple.powerd` and our `hdiutil attach` on the real Mac VM stay open.
+* Still not done: `mkbom -i`, `pkgutil --pkg-groups/--check-signature/--export-plist/--unlink`, Distribution choices, writable HFS+ (hfsfuse, owner decision), powerd sleep/wake and `pmset`.
