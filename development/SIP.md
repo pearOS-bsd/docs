@@ -106,6 +106,18 @@ printf 'mac_rootless_load="YES"\n' > /boot/loader.conf.d/rootless.conf
 To get out again: at the loader prompt `set csr-active-config=0x6f` (or `unset mac_rootless_load`).  This also
 shows the limit below.
 
+## Tested (2026-12-15, FreeBSD 14.5 amd64, throwaway VM)
+
+- `rootless/tests/run.sh` on a memory disk: 54 checks pass (root refused: write, truncate, unlink, rename,
+  link, create, chmod, chown, chflags, utimes, attributes, unprotected `kldload`, `/dev/mem`, a reserved
+  device, mount-over, debugger; exceptions and outside stay writable; entitled installer writes; `csrutil`).
+- `csrctl` from a Mach-O program through darwinator, without and with the policy: 5 checks each.
+- Whole system: `mkrootless -r /` (6 s), module preloaded by the loader, reboot.  The system boots with no
+  refusal during boot, sshd runs, system modules load, `/etc`, `/var`, `/usr/local`, `/root` are writable;
+  root is refused on `/usr/bin`, `/bin/sh`, `/sbin/init`, `/boot/kernel`, `/boot/loader.conf`, `/etc/rc`,
+  `kldunload mac_rootless`.
+- Not tested: the pearOS desktop and ISO with the policy on, real hardware, arm64, ZFS root.
+
 ## Limits: what needs a verified boot chain
 
 Without verified boot SIP protects a **running** system against root; it does not protect against someone who
