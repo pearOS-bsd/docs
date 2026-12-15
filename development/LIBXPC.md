@@ -8,11 +8,15 @@ Ours must take the place of Apple's on the Mac and nobody notices: same exports 
 exported), same classes (`OS_xpc_*` below libdispatch's `OS_object`; an `XPC_TYPE_*` pointer is the class), same wire.
 
 ## Done (measured)
-* **Implemented: 157 of 800 exported names** (a name that answers 0 is not counted; `PEAR_XPC_TRACE=1` names the stubs a program calls).
-  Of the **87 names our own programs import** (NO-MAC-INVENTORY) all but 4 are real (`__xpc_error_key_description` and the types are
-  data; missing real code: `xpc_shmem_create` is real, `_xpc_pipe_routine_reply` is real; the stubs left in that list: none called
-  by the programs tested).  The libSystem + CoreFoundation + Foundation closure of the cache imports 146 names: the ones those programs
-  call are implemented, the others answer 0.
+* **Real: 197 of the 800 exported names** (the 603 others exist so that every program binds and answer 0; they are listed in the
+  build's `stubs.txt`; `PEAR_XPC_TRACE=1` names the ones a program calls).  The 197 include about 30 class and type symbols.
+  Against what programs import (NO-MAC-INVENTORY, measured with the symbol tables): our own programs **87 of 87** real; Apple's programs
+  we run from the disk 39 of 39; the 14 applications 21 of 23 (`__xpc_runtime_is_app_sandboxed`,
+  `xpc_connection_set_peer_entitlement_exists_requirement` answer 0); everything the cache's libSystem + CoreFoundation + Foundation
+  closure imports 129 of 146 (the 17: `xpc_activity_*`, `xpc_bundle_create`/`_get_property`, `xpc_copy_entitlements_data_for_token`,
+  `xpc_get_service_identifier_for_token`, `xpc_traverse_serialized_data`, `XPC_ACTIVITY_*` constants, sandbox queries,
+  `xpc_connection_copy_invalidation_reason`); all 253 names any cache image imports 132.  A name that is present is not proof of
+  behaviour: the test below is the proof.
 * Observed on macOS 26.7.3 CI (not guessed): message ids, the value types, the `w00t` handshake, large data as memory entries, large
   messages with the body out of line (size `0x3fbd`), the launchd routines `0xcf`, `0xce`, `0x324`, `0x325`, `0x12d`, the text of
   `xpc_copy_description`, `XPCErrorDescription` strings, capacity of arrays.
@@ -21,11 +25,16 @@ exported), same classes (`OS_xpc_*` below libdispatch's `OS_object`; an `XPC_TYP
   `xpc_test` (values, pipes, bootstrap errors, connections: 139 checks, output identical to Apple's), the four pairs client/server
   (Apple/Apple, Apple/ours, ours/Apple, ours/ours) over a launchd job, both libraries in one process (large data each way),
   `NSUserDefaults`, `CFPreferences`, `NSXPCConnection`, and Apple's own `defaults`, `plutil`, `curl` (https), `sips`: same output.
-* Built two ways: macOS with the public SDK, and on FreeBSD from the open headers of `pearOS-bsd/dyld` (no Apple file).
+* **Under darwinator** (lab VM, the Mac's cache, no launchd there): the same test program bound to a private copy of our library
+  (`xpc_test_private`, `libxpc-pear.dylib`) passes all 139 checks, including connections, file descriptors, shared memory, large data
+  and Mach ports; Apple's own library there fails two of them (the cancel of a peer is not seen: darwinator does not give it the
+  notification it waits for) and `bootstrap_look_up` answers 22 against our 1102.
+* Built two ways: macOS with the public SDK, and on FreeBSD from the open headers of `pearOS-bsd/dyld` (no Apple file).  The FreeBSD build, put in place of Apple's on macOS 26, gives
+the same output as Apple's in the same tests (CI job `freebsd-on-mac`).
 
 ## Not done
 `xpc_activity_*`, `xpc_main` and XPC services, sessions and `xpc_listener`, rich errors, `launch_data_*`, most of `vproc`, serializer
 SPI, peer requirements, `xpc_connection_copy_invalidation_reason`; transactions do not tell launchd; `_xpc_runtime_is_app_sandboxed`
-answers 0 (no sandbox here).  Not run: under darwinator on our own libSystem (needs libobjc, libdispatch of ours).  Under darwinator
-with the Mac's cache, `DYLD_LIBRARY_PATH` does not replace the cached libxpc (the Mac's dyld there loads Apple's), so the test there is
-only Apple's own.
+answers 0 (no sandbox here).  Not run: on our own libSystem, libobjc and libdispatch (none is in one root yet); on the Mac VM (its
+lock was held by another run; the macOS 26.7.3 CI runner stands in).  Under darwinator with the Mac's cache, `DYLD_LIBRARY_PATH`
+does not replace the cached libxpc (the dyld there loads Apple's), so the in-place test is on macOS only.
