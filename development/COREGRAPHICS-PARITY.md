@@ -9,7 +9,7 @@ Goal of the owner: ours must be able to take the place of Apple's CoreGraphics a
 4. **Taking the place**: only the interposer, on a macOS runner.  The Mac VM was not used (lock held by another run, 5 GB free).
 
 ## Result
-112 of 727 functions (15.4 %): CGGeometry 24 of 30, CGAffineTransform 14 of 16, CGColor 13 of 22, CGColorSpace 10 of 40 (no ICC), CGPath 26 of 46, CGBitmapContext 7 of 13, CGContext 18 of 127.  Test output 4,715 lines: 4,449 identical (94.4 %), 4,611 within 1e-12.  Missing: images, PDF, gradients, shadings, layers, text, path filling and stroking (no rasteriser), displays, events, colour management, CTM-rotated rectangle fills.  CoreText: nothing implemented; waiting for the owner's font decision (Apple's fonts may not be shipped, a free font changes the metrics).
+125 of 727 functions (17.2 %): CGGeometry 24 of 30, CGAffineTransform 14 of 16, CGColor 13 of 22, CGColorSpace 10 of 40 (no ICC), CGPath 26 of 46, CGBitmapContext 7 of 13, CGContext 31 of 127.  Test output 5,863 lines: 5,579 identical (95.2 %), 5,742 within 1e-12.  The FreeBSD VM (x86_64) gives the same pixels as the Mac runner.  Missing: images, PDF, gradients, shadings, layers, text, stroking, clipping to paths, displays, events, colour management.  CoreText: nothing implemented; waiting for the owner's font decision (Apple's fonts may not be shipped, a free font changes the metrics).
 
 ## Facts found by measuring Apple's (for APPLE-DECISIONS.md)
 | question | what Apple does | evidence |
@@ -21,6 +21,8 @@ Goal of the owner: ours must be able to take the place of Apple's CoreGraphics a
 | `CGRectIntersectsRect` | touching rects do not intersect, an empty rect inside another does | r0.r2 |
 | `CGRectContainsRect` | edge comparison against the standardised first rect | r3.r3 |
 | `CGRectDivide` | a negative amount gives an empty slice | divneg |
+| rectangle coverage | edges rounded to 1/256 pixel; pixel coverage = floor(cx*cy/255) with cx = floor(255*overlap_x), cy likewise; partial coverage: alpha = round(A*cov8), colour = floor(c*alpha); gray uses the exact area with rounding | frac, covx, covy, covxy (all equal) |
+| polygon fill | exact area accumulated per pixel from vertices rounded to 1/256, alpha = floor(area*256) capped at 255 (half covered = 128); a lone axis-aligned rectangle path takes the rectangle route | pf0, pf1, pf7, pf9 |
 | bitmap row size | multiple of 32 bytes (gray 4 pixels = 32) | bpr.* |
 | 8-bit source-over | `sa = round(A*255)`, `sc = round(float(c)*float(A)*255)`, `out = sc + (d*(255-sa)+127)/255`; `NoneSkip` formats store the alpha in the skip byte like premultiplied ones | sweep (572/572) |
 | DeviceRGB to DeviceGray | luminance row of the D50 sRGB matrix (0.2225, 0.7169, 0.0606) in linear light, sRGB curve both ways | grayconv (12/12) |
@@ -33,7 +35,7 @@ Goal of the owner: ours must be able to take the place of Apple's CoreGraphics a
 | `CFRuntimeClass` | CF keeps the pointer to the class record: it must stay alive (found by a crash) | |
 
 ## Open
-* A rasteriser for `CGContextFillPath`/`StrokePath` (the most used calls after rectangles) that matches Apple's coverage: Apple's fractional coverage is not the plain area (0.25 gives 63, 0.85 gives 217, 0.64 gives 161); unresolved.
+* `CGContextStrokePath` (37 uses in our sources) and curve flattening exactly as Apple's (fill with curves: 11 of 96 rows differ).
 * Colour management between Generic RGB, sRGB, Display P3 and the device spaces (needs the profiles; the Mac VM has them).
 * `CGAffineTransformDecompose` (macOS 13): the first fit failed.
 * Run the same test on the Mac VM (x86_64, no fused multiply-add) once the lock and memory allow: the arm64 results above use fused multiply-adds that Apple's x86_64 code does not.
