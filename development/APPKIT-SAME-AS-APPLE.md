@@ -6,32 +6,35 @@ Goal of the owner: our AppKit and UIFoundation can take the place of Apple's on 
 
 Real AppKit of macOS 26.7.2 (x86_64, from the cache): 2,797 Objective-C classes, 65,777 method symbols, 5,029 exported symbols.  Ours (`/open/AppKit`, built on FreeBSD by `open/build-appkit-bsd.sh`): 295 classes, about 3,600 method symbols.  Method symbols are an upper bound for behaviour: a name that exists can still do too little.
 
-What real programs import from AppKit (21 programs of the Mac and third parties, `nm -u`, only names that the real AppKit exports): 910 distinct symbols.
+What real programs import from AppKit (22 programs of the Mac and third parties, `nm -u`, only names that the real AppKit exports): 956 distinct symbols.
 
 | program | AppKit imports | ours before | ours now |
 |---|---|---|---|
 | Stickies | 37 | 37 | 37 |
 | Digital Color Meter | 14 | 11 | 14 |
-| Calculator | 26 | 18 | 24 |
+| Calculator | 26 | 18 | 25 |
 | Font Book | 40 | 35 | 37 |
-| Preview | 208 | 145 | 196 |
+| Preview | 208 | 145 | 200 |
 | CotEditor | 282 | 137 | 176 |
-| Finder | 413 | 210 | 339 |
-| all 21 together (distinct) | 910 | 327 (36 %) | 650 (71 %) |
+| Finder | 413 | 210 | 368 |
+| all 22 together (distinct) | 956 | 333 (35 %) | 708 (74 %) |
 
 "ours" counts a name that the library defines.  Stickies also uses four classes of UIFoundation (`NSFont`, `NSLayoutManager`, `NSTextContainer`, `NSTextStorage`): of these our UIFoundation slice has `NSTextStorage`.
 
-What is left in the 260 names: 42 classes (mostly private ones of the newest AppKit: `NSGlassView`, `NSWritingToolsCoordinator`, ...), about 95 C functions and private constants (`NSAccessibilityUnignoredAncestor`, `NSRectClip`, `NSDrawNinePartImage`, `NSBeginAlertSheet`, ...), 153 Swift-mangled names.
+What is left in the 248 names: 42 classes (mostly private ones of the newest AppKit: `NSGlassView`, `NSWritingToolsCoordinator`, ...), 53 C functions, metaclasses and instance variable symbols (`NSAccessibilityUnignoredAncestor`, `NSRectClip`, `NSDrawNinePartImage`, `NSBeginAlertSheet`, ...), 153 Swift-mangled names.
+
+Class by class (names of methods, from the symbol tables of the real AppKit and of ours): of the 226 classes that ours and Apple's both have, Apple's have 29,214 method symbols and ours has 3,116 of them (11 %); `NSView` 26 of 1,401, `NSWindow` 55 of 2,232, `NSTableView` 18 of 1,173, `NSTextFieldCell` 0 of 165, `NSBezierPath` 51 of 123, `NSColor` 93 of 291.  Real symbols count categories and private helpers too, so this is a floor, not the share of behaviour a program needs.
 
 ## 2. Slice 1: the data constants of AppKit (AppKit repository)
 
-Every string and floating point constant that the public headers declare (1,447: 1,422 strings, 25 floating point values such as `NSFontWeightBold`, `NSAppKitVersionNumber`) is now defined by `decompiled/src/AppKitConstants.m`.
+Every data constant that AppKit exports and that is a string or a floating point value is now defined by `decompiled/src/AppKitConstants.m`: 2,162 (the 1,447 that the public headers declare: 1,422 strings and 25 values such as `NSFontWeightBold` and `NSAppKitVersionNumber`; and 715 more that the symbol table of the real AppKit has and that are string literals, found without a header).
 
-* How: `tools/appkit-constants.py` reads only the NAMES and types from the headers of the runner's SDK, `decompiled/test/constants_dump.m` reads the VALUES from the process that links the real AppKit, `tools/gen-constants.py` writes the file.  Workflow `.github/workflows/constants.yml` builds the committed file into a dylib, reads it with the same program and diffs against the real one: **1,447 of 1,447 equal** (run 49492632438).
-* What it replaced: 102 older definitions in `decompiled/src/*.m` and `open/stubs-extra.m`.  **70 of them had a wrong value** (the name used as the value: `NSAccessibilityChildrenAttribute` was `@"NSAccessibilityChildrenAttribute"`, Apple's is `@"AXChildren"`; the pasteboard, appearance and view animation constants too) and **14 were functions where Apple has a string** (`NSAccessibilityButtonRole`, ...: a program reading the data symbol would have read machine code).  Nobody noticed because no test compared values.
+* How: `tools/appkit-constants.py` reads only the NAMES and types from the headers of the runner's SDK, `decompiled/test/constants_dump.m` reads the VALUES from the process that links the real AppKit, `tools/gen-constants.py` writes the file.  Workflow `.github/workflows/constants.yml` builds the committed file into a dylib, reads it with the same program and diffs against the real one: **all equal** (public part: run 49492632438; with the 715 private ones: the workflow `constants`, same program).  On the pearOS VM the `/open/AppKit` built from it, loaded by the real dyld on darwinator, gives the same 2,162 values (diff of the two lists empty).
+* What it replaced: 104 older definitions in `decompiled/src/*.m` and `open/stubs-extra.m`.  **70 of them had a wrong value** (the name used as the value: `NSAccessibilityChildrenAttribute` was `@"NSAccessibilityChildrenAttribute"`, Apple's is `@"AXChildren"`; the pasteboard, appearance and view animation constants too) and **15 were functions where Apple has a string** (`NSAccessibilityButtonRole`, ...: a program reading the data symbol would have read machine code).  Nobody noticed because no test compared values.
 * 999 of the 1,447 values differ from the name, so a guess by name is not possible.
-* Built with `open/build-appkit-bsd.sh` on the FreeBSD VM: 241 objects, 0 failed, no duplicate symbol.
-* NOT covered: constants that the public headers do not declare (private ones such as `NSImageNameTouchBar...Template` are in the 260 left), integer and struct constants (`NSEdgeInsetsZero`, `NSZeroRect` come from Foundation), constants that are created at run time instead of being literals.
+* Built with `open/build-appkit-bsd.sh` on the FreeBSD VM: 241 objects, 0 failed, no duplicate symbol; the tests of `decompiled/Makefile` link the file too.
+* 160 of the public names live in other libraries (UIFoundation, ...) and are only re-exported by the real AppKit (`NSFontAttributeName` and the other attribute names, the document attributes, ...); the file defines them all because our UIFoundation is a stub; they move when ours is loaded.
+* NOT covered: 12 symbol table names that are not string literals (created at run time), integer and struct constants (`NSEdgeInsetsZero`, `NSZeroRect` come from Foundation), constants that are created at run time instead of being literals.
 
 ## 3. Slice 2: NSTextStorage (UIFoundation repository)
 
