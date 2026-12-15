@@ -61,6 +61,10 @@ In installer mode only, Sleep/Restart/Shut Down call `_NSShutdown`: `execl("/sbi
 
 **Our caller, Apple's component.**  `sysevent rsdn|apwn|abtm|logo` (our sender) brought up loginwindow's shut down dialog, its Force Quit panel, About This Mac and its log out dialog.
 
+### Lower calls (darwinator, branch `feature/darwin-reboot`)
+
+Darwin system call 55 (`reboot`) answered `EPERM` to everyone.  It now restarts or powers off with FreeBSD's privilege check (`RB_HALT` = power off).  Tried in a throw-away FreeBSD 14.5 VM with a static Mach-O: `r` restarted it (boot time changed), `h` powered it off (`acpi0: Powering system off`); without privilege `EPERM`.  pearOS itself runs FreeBSD's `/sbin/shutdown`; Apple's `shutdown`/`reboot` use `reboot3`, which our launchd does not implement.
+
 ### Not working / not verified
 
 * **pearOS has no Apple event delivery between processes** (`d/darwin/appleeventsd` only answers the check-in; `SDK/src/AppleEvents.m` is in-memory only).  Until there is, neither Apple's AppKit nor our sender reaches the agent on pearOS.  This is the next piece of work.
