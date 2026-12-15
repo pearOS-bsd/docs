@@ -11,15 +11,15 @@ Keyboard and trackpad reach a Mac program as `IOHIDEvent` objects (`IOHIDEventCr
 
 | group | exports | state |
 |---|---|---|
-| `IOHIDEvent*` object (create, fields, tree, serialisation) | 141 | **81 implemented** (57 %), see below |
+| `IOHIDEvent*` object (create, fields, tree, serialisation) | 141 | **105 implemented** (74 %), see below |
 | `IOHIDEventSystemClient*`, `IOHIDServiceClient*`, `IOHIDSession*`, `IOHIDEventSystem*`, `IOHIDEventQueue*` | about 170 | not done (needs the `com.apple.iohideventsystem` server, today `IOKit/hid-stub`) |
 | IOHIDDevice / Manager / Queue / Element / Value / Transaction / UserDevice | about 190 | not done here (Apple open source in `IOKit/upstream/IOKitUser`; needs the IOKit user client on darwinator) |
-| all `IOHID*` | 574 | 81 (14 %) |
-| all IOKit.framework | 2185 | 81 (3.7 %) |
+| all `IOHID*` | 574 | 105 (18 %) |
+| all IOKit.framework | 2185 | 105 (4.8 %) |
 
-Implemented (81): `IOHIDEventGetTypeID`, `IOHIDEventCreate`, `_IOHIDEventCreate` (`__IOHIDEventCreate`), `CreateCopy`, `CreateData`, `CreateWithData`, `CreateWithBytes`, `ReadBytes`, `GetDataLength`, `GetType`, `GetTypeString`, `IOHIDEventTypeGetName`, `Get/SetTimeStamp`, `Get/SetSenderID` (propagates to children), `Get/SetEventFlags`, `Get/SetPhase`, `Get/SetScrollMomentum`, `IsAbsolute`, `IsRepeat`, `SetRepeat`, `GetChildren`, `GetParent`, `AppendEvent`, `RemoveEvent`, `GetEvent`, `GetEventWithOptions`, `ConformsTo`, `ConformsToWithOptions`, `Get/Set` `Integer`/`Float`/`Double`/`UInt64` `Value` and `ValueWithOptions` (field table of all 44 types), `GetDataValue(+WithOptions)`, `GetVendorDefinedData`, `Get/SetPosition(+WithOptions)`, creators: Keyboard, Button, Mouse, RelativePointer, Scroll, Translation, Rotation, Scale, Velocity, Collection, CollectionWithUsage, LED, VendorDefined, Unicode, UnicodeWithQuality, Digitizer, DigitizerFinger, DigitizerFingerWithQuality, Swipe, DockSwipe, NavigationSwipe, FluidTouchGesture, BoundaryScroll, GenericGesture, SymbolicHotKey, Force.
+Implemented (105, of which `_IOHIDEventCreate` is the private 5 argument constructor `__IOHIDEventCreate`; the 104 others are in Apple's export list): `IOHIDEventGetTypeID`, `IOHIDEventCreate`, `_IOHIDEventCreate` (`__IOHIDEventCreate`), `CreateCopy`, `CreateData`, `CreateWithData`, `CreateWithBytes`, `ReadBytes`, `GetDataLength`, `GetType`, `GetTypeString`, `IOHIDEventTypeGetName`, `Get/SetTimeStamp`, `Get/SetSenderID` (propagates to children), `Get/SetEventFlags`, `Get/SetPhase`, `Get/SetScrollMomentum`, `IsAbsolute`, `IsRepeat`, `SetRepeat`, `GetChildren`, `GetParent`, `AppendEvent`, `RemoveEvent`, `GetEvent`, `GetEventWithOptions`, `ConformsTo`, `ConformsToWithOptions`, `Get/Set` `Integer`/`Float`/`Double`/`UInt64` `Value` and `ValueWithOptions` (field table of all 44 types), `GetDataValue(+WithOptions)`, `GetVendorDefinedData`, `Get/Set` `Integer`/`Float`/`Double`/`UInt64` `Multiple(+WithOptions)`, `Get/SetAttributeData`, `GetAttributeDataLength/Ptr`, `CreateArrayOfEventsWithType`, `GetTimeStampType`, `Get/SetTimeStampOfType`, `GetLatency`, `Get/SetPosition(+WithOptions)`, creators: Keyboard, Button, Mouse, RelativePointer, Scroll, Translation, Rotation, Scale, Velocity, Collection, CollectionWithUsage, LED, VendorDefined, Unicode, UnicodeWithQuality, Digitizer, DigitizerFinger, DigitizerFingerWithQuality, Swipe, DockSwipe, NavigationSwipe, FluidTouchGesture, BoundaryScroll, GenericGesture, SymbolicHotKey, Force, Progress.
 
-Not implemented (60): the sensor creators (Accelerometer, Gyro, Compass, AmbientLightSensor, Proximity*, AtmosphericPressure, Orientation*, MotionActivity/Gesture, Biometric, Brightness, HeartRate, GameController, TouchSensitiveButton, ForceStage, Progress, ZoomToggle), `DigitizerStylus*`, the `*Multiple*` accessors, `Get/SetAttributeData*`, `GetLatency`, `GetPolicy` (the first branch of the decompile is known, the cold paths are not), `Get/SetTimeStampOfType`, `GetTimeStampType`, `CopyDescription`, `CreateArrayOfEventsWithType`, the `*Internal` variants, `NeedsUngroupForLegacy`, `IOHIDEventServer*`.  A stub is not an implementation: none of these is present, so a program that needs one fails to link or load instead of getting a wrong answer.
+Not implemented (37): the sensor creators (Accelerometer(+WithType), Gyro(+WithType), Compass(+WithType), AmbientLightSensor, Proximity x3, AtmosphericPressure, Orientation / PolarOrientation / QuaternionOrientation / DeviceOrientationWithUsage, MotionActivity, MotionGesture, Biometric, Brightness, HeartRate, GameController, TouchSensitiveButton(+WithRadius), ForceStage, ZoomToggle), `DigitizerStylus*`, `ButtonEventWithPressure` (the Mac's argument order is not the one of its internal callee: tried, bytes differ), `GetPolicy` (the first branch of the decompile is known, the cold paths are not), `CopyDescription`, the `*Internal` variants, `NeedsUngroupForLegacy`, and the `IOHIDEventServer*` group.  `GetLatency`, `GetTimeStampOfType` and the continuous time stamp conversion are written from the decompile and only checked for their deterministic parts (the clock is not).  A stub is not an implementation: none of these is present, so a program that needs one fails to link or load instead of getting a wrong answer.
 
 ## Evidence (what Apple does)
 
@@ -31,12 +31,13 @@ Not implemented (60): the sensor creators (Accelerometer, Gyro, Compass, Ambient
 
 ## Tests
 
-`tests/hid/evdiff.c` prints a deterministic transcript (type names, every creator's serialised bytes and getters, tree operations, scroll momentum, vendor/unicode payloads, position, and a round trip of 6 integers and 5 doubles through every field of every type: 19,214 lines).  `tests/hid/run-diff.sh` builds it twice (against Apple's IOKit, and with our `IOHIDEvent.c` instead) and diffs.
+`tests/hid/evdiff.c` prints a deterministic transcript (type names, every creator's serialised bytes and getters, tree operations, scroll momentum, vendor/unicode payloads, position, and a round trip of 6 integers and 5 doubles through every field of every type: 19,236 lines).  `tests/hid/run-diff.sh` builds it twice (against Apple's IOKit, and with our `IOHIDEvent.c` instead) and diffs.
 
 | run | result |
 |---|---|
-| Mac VM (macOS 26.7.2 x86_64), 2026-12-15 | **IDENTICAL**, 19,214 lines |
-| Mac VM, ours put in place of Apple's (`tests/hid/run-override.sh`) | `dladdr(IOHIDEventCreate)` = our dylib, Apple-linked `evdiff` run through it gives the same 19,214 lines as Apple's own code |
+| Mac VM (macOS 26.7.2 x86_64), 2026-12-15 | **IDENTICAL**, 19,236 lines |
+| Mac VM, ASan + UBSan, `tests/hid/run-fuzz.sh`: 30,000 mutated serialised events (18,145 accepted) through every accessor | no finding (one undefined double to int conversion found and fixed) |
+| Mac VM, ours put in place of Apple's (`tests/hid/run-override.sh`) | `dladdr(IOHIDEventCreate)` = our dylib, Apple-linked `evdiff` run through it gives the same 19,236 lines as Apple's own code |
 | CI runner `macos-15-intel` | see the workflow (strict) |
 | CI runner `macos-latest` (arm64) | informational: Apple's code converts a negative double to an unsigned integer differently on arm64 (clamps to 0) than on x86_64 (wraps); pearOS is x86_64 |
 
