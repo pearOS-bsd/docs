@@ -159,7 +159,7 @@ Still open, in order:
    libunwind's `unw_proc_info_t` on the stack): the frame's unwind encoding is DWARF (`0x04000000`), the FDE is in `libdispatch`'s `__eh_frame`, its CIE is `zPR` with the personality encoding `0x9b`
    (indirect, pcrel, sdata4) and the value `4`, which points to the 8 bytes right after the field: `10 0c 07 08 90 01 20 00` = the R encoding byte and the first CFA instructions.  Those 8 bytes, read as the
    "indirect" slot, are the garbage (the same bytes are in the cache file at `0x2d189d6` and in memory, so it is **not** a slot that the kernel failed to rebase: hypothesis dropped; no word of the cache's data has that value).
-   Why a Mac does not trip over the same CIE is not known (the other path of `kern nsasync` goes through the same function and works, so the unwinder takes a different way there: compact unwind with
+   Why a Mac does not trip over the same CIE is not known (the other path of `kern nsasync` goes through the same function and works, so presumably the unwinder takes a different way there (not verified): compact unwind with
    a personality index instead of the DWARF entry).  Next: dump `__unwind_info` of libdispatch for that function in both processes; compare `_dyld_find_unwind_sections` answers.
 2. After a run of the whole stack (launchd, daemons, `wkview`) killed with SIGKILL `kldunload darwinator` says `Device busy` (a Mach-O process is still counted); after `kern` and `jsc` alone it unloads.  Cause not found; a reboot of the test VM clears it.
 3. `loadHTMLString:` with the three XPC bundles: needs macdeps (`framework-resources.sh`, branch `feature/webkit-xpc`) run against the Mac VM (item 5 of section 3); then the next failure (sandbox extensions, `CAContext`).
