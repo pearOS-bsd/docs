@@ -1,8 +1,16 @@
 # Camera access, the privacy indicator and the camera daemon (design)
 
-Status 2026-12-15: **design only, plus the kernel part** (the device rule of `mac_rootless`, tested).  The camera
-daemon, the indicator in WindowServer and the TCC check are not written.  Fraction really implemented: about 1 of 5
-parts (kernel rule).  There is no camera on pearOS yet (`webcamd` is not in the image).
+Status 2026-12-15 (round 3): **kernel rule, WindowServer indicator and the camera daemon exist; the Apple side is still not observed** (the Mac VM was in use by another agent, so none of the "open" rows below could be filled).  Fraction really implemented: about 3 of 5 parts: (1) kernel device rule, (2) camera daemon core, its three backends and every fail-closed row tested against fakes, (3) the indicator in WindowServer with its owner and entitlement check.  Not done: (4) TCC through Apple's XPC wire (the daemon runs `tccd -check`, the CLI of our tccd, and accepts only `auth_value 2`), (5) the client front (Apple's camera service name and messages), frames, `webcamd`.  There is no camera on pearOS yet.
+
+What is where:
+
+| part | where | test |
+|---|---|---|
+| device rule | `darwinator/rootless/mac_rootless.c` | `rootless/tests/run.sh` (root refused, entitled `cat` allowed, other entitlement refused) |
+| indicator | `WindowServer/src/indicator.c`, `include/ws_indicator.h`, hooks in `src/wsd.c` (drawn after the scene on every frame, `ws_server_overdraw` for the damage path, gone with its connection) | `test/test_indicator.c` (entitlement, colours, owner, 2x), `test/test_props.c` (the request over the wire: refused without entitlement 1010, bad kind 1001, bad size -304), run against the real WindowServer on FreeBSD |
+| camera daemon | `d/bsd/cameracaptured` (plain C, static) | `test_core` (one case per row of the table below), `test/run_backends.sh` (real parts, fake WindowServer / tccd / device, real processes: 25 checks), CI on Linux and FreeBSD (`d` workflow `cameracaptured`), and the real daemon with the real kernel rule in `rootless/tests/run.sh` (entitled: gets the device; the same binary without the entitlement: kernel refuses, client gets "device", the dot is withdrawn; window server killed: the client is told; the open and the close of the device are seen directly only in the unprotected runs, because a protected program cannot be inspected with `fstat`) |
+
+The registration message is **not Apple's**: it is id 59001, size 0x28, kind u32@0x20 (1 camera, 2 microphone), on u32@0x24, reply code 0, 1010 (no entitlement), 1001 (bad kind).  Apple's own message (a SkyLight request that the camera daemon sends) is not observed; when it is, this message is replaced, the structure stays.  Who may send it: the peer of the socket (`LOCAL_PEERCRED`, not what the client says about itself) whose protected executable carries `com.apple.private.camera` (camera) or `com.apple.private.microphone` (microphone) in `com.apple.rootless.entitlements`; no attribute, no dot (fail closed, also on a system without the policy).  The dot: a disc of 5 points at the top right (green for the camera, orange for the microphone, green wins), the place and colours are the ones of a Mac but not measured against it.
 
 ## Goal
 
@@ -86,12 +94,8 @@ Nothing in this list has a "fail open" path: a missing piece means no camera.
 
 ## Plan (in order)
 
-1. Record on the Mac VM: process, window, level and SkyLight messages of the dot, Apple's daemon name and entitlements
-   (needs the Mac VM lock; `APPLE-DECISIONS.md`).
-2. WindowServer: the indicator window and its registration message (the one Apple uses), tests in
-   `WindowServer/test`, pixel comparison with the Mac's dot.
-3. Camera daemon with a fake device (a file that produces frames) so that all fail-closed rows can be tested
-   without hardware; test: kill WindowServer, kill the daemon, kill `tccd`.
-4. `webcamd` in the image, protected, started only by the daemon; the `devices` list in the image's loader
-   configuration, only when protection is on.
+1. Record on the Mac VM: process, window, level and SkyLight messages of the dot, Apple's daemon name and entitlements (needs the Mac VM lock; `APPLE-DECISIONS.md`).  **Still open.**
+2. WindowServer: replace message 59001 with Apple's registration; pixel comparison with the Mac's dot.  The window itself exists as a frame overlay, not yet as a window that `CGWindowListCopyWindowInfo` hides (it must not be enumerable); to do.
+3. Done: the camera daemon with a fake device and a test per row (kill the window server, kill the daemon; tccd missing, hung, "unknown").  Not done: kill `tccd` while a session is open (an open session keeps running; only new requests are denied), the lock screen row, and the check that the peer at the WindowServer socket is the real WindowServer.
+4. `webcamd` in the image, protected, started only by the daemon; the `devices` list in the image's loader configuration, only when protection is on.
 5. A real camera on the laptop: compare with the Mac's FaceTime camera behaviour.
