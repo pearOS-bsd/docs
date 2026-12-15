@@ -9,7 +9,7 @@ Goal of the owner: ours must be able to take the place of Apple's CoreGraphics a
 4. **Taking the place**: only the interposer, on a macOS runner.  The Mac VM was not used (lock held by another run, 5 GB free).
 
 ## Result
-125 of 727 functions (17.2 %): CGGeometry 24 of 30, CGAffineTransform 14 of 16, CGColor 13 of 22, CGColorSpace 10 of 40 (no ICC), CGPath 26 of 46, CGBitmapContext 7 of 13, CGContext 31 of 127.  Test output 5,863 lines: 5,579 identical (95.2 %), 5,742 within 1e-12.  The FreeBSD VM (x86_64) gives the same pixels as the Mac runner.  Missing: images, PDF, gradients, shadings, layers, text, stroking, clipping to paths, displays, events, colour management.  CoreText: nothing implemented; waiting for the owner's font decision (Apple's fonts may not be shipped, a free font changes the metrics).
+134 of 727 functions (18.4 %): CGGeometry 24 of 30, CGAffineTransform 14 of 16, CGColor 13 of 22, CGColorSpace 10 of 40 (no ICC), CGPath 26 of 46, CGBitmapContext 7 of 13, CGContext 40 of 127.  Test output 6,695 lines: 6,187 identical (92.4 %), 6,350 within 1e-12.  The FreeBSD VM (x86_64) gives the same pixels as the Mac runner.  Missing: images, PDF, gradients, shadings, layers, text, dashes, clipping to paths, displays, events, colour management.  Strokes are approximate (116 of 160 test rows equal).  CoreText: nothing implemented; waiting for the owner's font decision (Apple's fonts may not be shipped, a free font changes the metrics).
 
 ## Facts found by measuring Apple's (for APPLE-DECISIONS.md)
 | question | what Apple does | evidence |
@@ -35,7 +35,8 @@ Goal of the owner: ours must be able to take the place of Apple's CoreGraphics a
 | `CFRuntimeClass` | CF keeps the pointer to the class record: it must stay alive (found by a crash) | |
 
 ## Open
-* `CGContextStrokePath` (37 uses in our sources) and curve flattening exactly as Apple's (fill with curves: 11 of 96 rows differ).
+* Stroke outline as one polygon like Apple's (ours overlaps pieces and over-counts coverage at sharp joins), thin and diagonal lines, dashes; curve flattening exactly as Apple's (fill with curves: 11 of 96 rows differ).
+* Miter limit: switch points agree with Apple's for 7 apex angles; default limit is 10 (the default column behaves like limit 20).
 * Colour management between Generic RGB, sRGB, Display P3 and the device spaces (needs the profiles; the Mac VM has them).
 * `CGAffineTransformDecompose` (macOS 13): the first fit failed.
 * Run the same test on the Mac VM (x86_64, no fused multiply-add) once the lock and memory allow: the arm64 results above use fused multiply-adds that Apple's x86_64 code does not.
