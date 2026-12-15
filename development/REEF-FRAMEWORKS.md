@@ -289,6 +289,8 @@ sha256 `17890f00...`, with `PROVENANCE.md` and `NOTICE`).  Details: `docs/HOST.m
 * **`[NSApplication sharedApplication]`, an `NSWindow` and an `NSTextField` on our WindowServer** (a private headless instance; software compositor): a window with the
   traffic lights and a text field with text, a click into the field and five typed keys.  Screenshots in the repository (`docs/img`).  No Apple file anywhere.
 
+CI: `reef-frameworks/.github/workflows/lab.yml` rebuilds the whole root from sources on a GitHub FreeBSD VM (10 minutes) and runs these checks under darwinator; green (run 49540501222), screenshots as an artifact.
+
 ### 10.2 The causes found
 | symptom of section 5 | cause | fix |
 |---|---|---|
