@@ -51,6 +51,24 @@ Facts found in Apple's behaviour (each is a line of the probe; ours does the sam
 
 Fraction: of the 66 selectors that the class dump lists for `NSTextStorage` 43 are public and 28 of them are implemented (missing: `coordinateAccess:`, `coordinateEditing:`, `coordinateReading:`, `beginEditTrackingForContextRange:`, `endEditTracking`, `fixGlyphInfoAttributeInRange:`, `fontSetChanged`, `setEditedMask:`, `textStorageController`, `setTextStorageController:`, `cui...`, `finalize`), 2 of 23 private ones; `NSConcreteTextStorage` 18 of 30 (the rest are locking and intent helpers).  Not compared: threads (reader/writer lock), the Swift attributed string bridge, scripting, writing tools tracking.
 
+## 3b. Slice 3: NSParagraphStyle, NSMutableParagraphStyle, NSTextTab (UIFoundation repository)
+
+Same method: `test/paragraphstyle_probe.m` (257 lines of output: defaults, what the setters keep, tab stops, copies, equality per property, description text, archive keys, language directions) runs against Apple's classes and against `src/NSParagraphStyle.m` + `src/NSTextTab.m`; `.github/workflows/paragraphstyle.yml` diffs them (empty diff on macos-26, run 49495604426).  The core that was in the AppKit repository (`decompiled/src/NSParagraphStyle.m`, written from the class dump only) was replaced; the probe found these differences from Apple, all fixed:
+
+* `NSTextAlignmentRight` is 2 and `NSTextAlignmentCenter` is 1 (the old header had them the other way round); the archive keeps the old numbers (right 1, center 2).
+* A new style has 12 left tab stops at 28, 56, ... 336, `allowsDefaultTighteningForTruncation` YES; `setTabStops:nil` brings the 12 back, `@[]` keeps none; the default tabs are archived as null, set tabs as an array.
+* `addTabStop:` keeps the array sorted by location (the 12 default tabs included), `removeTabStop:` removes one equal tab.
+* The setters do not clamp (negative spacing is kept); the alignment is one byte (-1 gives 255), a writing direction other than -1, 0, 1 becomes 0; `setParagraphStyle:nil` resets every field.
+* `isEqual:` looks at every field including the tightening flag and the tab stops; `copy` of an immutable style is the style.
+* `description` of a style and of a tab (`28L`, `12.25C`, `R`, `J`, `N`, `?`, `D` for a decimal tab, then the options); archive keys (`NSAlignment`, `NSWritingDirection` = direction + 1, `NSTabStops`, zero values left out); an `NSTextTab` archives `NSLocation`, `NSType`, and `NSTextAlignment` only when it has options; a decimal tab has the decimal separator of the locale as column terminator.
+* `+defaultWritingDirectionForLanguage:` is right to left for ar, he, fa, ur, ... (ours does not ask NSLocale: the Foundation of a system without locale data answers left to right for every language).
+
+Not covered: text lists and text blocks inside a style (only the empty arrays were compared), the Markdown presentation intents, `horizontalAlignment`/`baselineInterval` and other private selectors.  The copy in `AppKit/decompiled/src/NSParagraphStyle.*` and `NSTextTab.*` stays until the build takes UIFoundation's sources (then it is deleted).
+
+## 3c. Run on pearOS itself (not on a Mac)
+
+The same two probes were built for pearOS (`UIFoundation/tools/vm-run.sh`: clang for x86_64-apple-macosx, ld64.lld, the header tree of dyld/tools/sdk) and run on the FreeBSD VM under darwinator with the real dyld and the real Foundation of the cache.  Output of our NSTextStorage there: **343 of 343 lines identical** to Apple's NSTextStorage on macOS 26.  Output of our NSParagraphStyle family: identical except for the archive of the decimal tab's column terminator (the character set of that Foundation encodes a range as a string; on macOS the diff is empty).  The 1,447 constants of `/open/AppKit` (built on FreeBSD, loaded by the dyld of the VM through `constants_dump`) are **1,447 of 1,447 equal** to the values read from the real AppKit on the runner.  All on the VM happened in `/root/wf-appkit` only; nothing of the system was changed.
+
 ## 4. Ours in place of Apple's
 
 * **Not achieved on the Mac.**  The Mac VM was not used: only 5 GB of memory were free (rule: 10 GB) and a Mac VM of another agent was running; macOS CI took its place.
@@ -59,6 +77,7 @@ Fraction: of the 66 selectors that the class dump lists for `NSTextStorage` 43 a
 
 ## 5. Next steps (in this order)
 
+0. Of the 7 pure data classes still taken from the cache (`NSShadow`, `NSTextList`, `NSTextBlock`, `NSTextTable`, `NSTextTableBlock`, `NSGlyphInfo`, `NSFontDescriptor`) do the same as for the paragraph style (each is one probe and about 150 lines).
 1. `NSLayoutManager` + `NSTextContainer` + `NSFont` into UIFoundation with the same probe method; then the one image replaces the cache's on the Mac VM.
 2. The 95 C functions and private constants that programs import (`NSAccessibility*` helpers, `NSRectClip`, `NSDrawNinePartImage`, alert sheet functions).
 3. Run the probes on the Mac VM too (needs 10 GB free) to compare against 26.7.2 instead of the runner's 26.x.
