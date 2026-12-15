@@ -165,11 +165,12 @@ controls the boot.
 | `com.apple.rootless` readable by Mac programs, listed by `listxattr`, set/removed only through the policy | done (system namespace; everybody may read, as on a Mac) | same test: label read by `getxattr` / `fgetxattr`, `listxattr` lists it, `setxattr` and `removexattr` give `EPERM` |
 | `csrutil enable` marks the volume (recovery) | done, simulated recovery | `rootless/tests/run.sh` |
 | device node restriction (camera) | rule existed; now also tested for an entitled program (allowed) and a program with another entitlement (refused) | `rootless/tests/run.sh` |
-| inheritance of the mark by new objects | **partly**: counter, log and `mkrootless <paths>`; not automatic (see Updates) | `security.mac.rootless.unmarked` |
+| inheritance of the mark by new objects | **done as a userland sweep (round 2)**: `mkrootless -w SECONDS -r / rootless.conf /System /usr ...` watches `security.mac.rootless.unmarked`; when it moves it walks the trees and marks only objects without a mark (no rewrite of marked ones). The daemon needs `com.apple.rootless.install` on its own (protected) executable. The window between create and mark is up to SECONDS; a kernel hook would close it (ufs `MNT_MULTILABEL` only, ZFS has none) and is **not** done. Not yet started by the image (no launchd/rc entry; image is off by default) | `rootless/tests/run.sh`: installer creates a file, counter rises, file has no mark, daemon marks it (CI run 49522152586) |
+| restricted processes ignore `DYLD_*` | **done in the kernel answer, not yet seen with a real dyld**: `__mac_syscall("AMFI", 90)` (what dyld asks) returns `0x1` (@-paths only) with the policy on when the process executable carries `com.apple.rootless` or the process is set-uid/set-gid, and `0xff` otherwise or with the policy off. Apple's dyld sources then ignore `DYLD_INSERT_LIBRARIES`, path variables, custom cache, print variables and interposing. The exact Apple flag set for platform binaries is **not yet observed** on the Mac VM (we chose the minimum: @-paths) | `tests/c/rootlessdyld.c`, run from a protected and an unprotected path by `rootless/tests/run.sh` (CI) |
 | ISO build | done, **off by default**: `PEAR_SIP=1` builds `mac_rootless.ko`, `csrutil`, `mkrootless`, `rootless.conf` into the image (`/boot/modules`, `/usr/bin`, `/usr/libexec`, `/System/Library/Sandbox`); nothing is loaded or marked; the image is a read-only cd9660, so the marks are written by `csrutil enable` on the installed volume | `iso/build.sh` (`sip-iso`); a full image build with `PEAR_SIP=1` was **not run** this round |
 | privacy indicator, camera daemon | design: `PRIVACY-INDICATOR.md` | no code yet beyond the device rule |
 
-Not done: `ls -lO` against Apple's `ls` on the Mac VM (locked by another agent), a whole-desktop boot with the policy
+Round 2 not done (Mac VM needs the lock and 10 GB free; `free -g` showed 10 GB available with other VMs running, so it was not started): `ls -lO` against Apple's `ls`, Apple's flag set for DYLD on a restricted binary, the process that draws Apple's green dot and Apple's camera daemon entitlements, a real `DYLD_INSERT_LIBRARIES` run, recovery boot entry, a full ISO build with `PEAR_SIP=1`. Not done: `ls -lO` against Apple's `ls` on the Mac VM, a whole-desktop boot with the policy
 on, real hardware, arm64, ZFS root.
 
 ## Milestones
@@ -178,7 +179,7 @@ on, real hardware, arm64, ZFS root.
 2. **Done (above)**: flags and attributes shown to Mac programs, `csrutil enable` marks the volume, camera rule test,
    image build option.  Open from this milestone: automatic inheritance (needs a hook on the new vnode: ZFS and UFS
    `MNT_MULTILABEL` differ; options are a small kernel patch to `ufs`/`zfs` or a file-system independent sweep thread),
-   restricted processes ignore `DYLD_*` (darwinator tells dyld that everything is allowed).
+   (restricted processes ignore `DYLD_*`: done in round 2, kernel side).
 3. Image integration, rest: list the pearOS daemons that live outside `/usr/bin` and `/System` in `rootless.conf`,
    run the whole desktop with the policy on, an entitled updater, a recovery boot entry (`pearos.recovery=1`).
 4. Entitlements from the code signature; verified boot.  Camera daemon and indicator (`PRIVACY-INDICATOR.md`).
