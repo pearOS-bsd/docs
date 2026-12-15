@@ -226,7 +226,7 @@ uses to evaluate paths, resolve and create flows; CFNetwork's URL loading sits o
 
 ### Other findings
 
-* `kern` hung on the **first run after every `kldload`** (4 of 4), later runs pass (11 of 11): the main thread is in `dlopen(Foundation)` inside `t_objc`, in `recv_msg_sz` (a `mach_msg` receive with no sender; no launchd is running).  This is the hang of round 1 (cause there: wrong test, it is not the exception child).  Open: which message Foundation's first load sends and why the second does not.
+* (fixed in section 11) `kern` hung on the **first run after every `kldload`** (4 of 4), later runs pass (11 of 11): the main thread is in `dlopen(Foundation)` inside `t_objc`, in `recv_msg_sz` (a `mach_msg` receive with no sender; no launchd is running).  This is the hang of round 1 (cause there: wrong test, it is not the exception child).  Open: which message Foundation's first load sends and why the second does not.
 * Cold or not, `run.sh` should run `kern` twice after a module load until this is fixed.
 
 ### Open (replaces the list of section 9)
@@ -237,3 +237,45 @@ uses to evaluate paths, resolve and create flows; CFNetwork's URL loading sits o
 4. Whether a Mac prints the lines of the three services at start: still not read (the Mac VM needs 10 GB of free RAM; the laptop had 8 GB available).  The two lines that are left after this round: `Task policy set failed: 5`, nothing else.
 5. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (round 1, unchanged).
 6. The `.CaptivePortal`, `.Development` and `.EnhancedSecurity` jobs: still only if WebKit asks.
+
+## 11. Round 3 (2026-12-15): the first-run hang, NECP, and a URL load over TCP
+
+Test VM 2230, module rebuilt on the build VM 2222.  Proof of each step: `kern` 49 of 49 (10 new checks), `wk.sh` 8 of 8 (string load), `WKURL=1 sh wk.sh` 5 of 5 (URL load, the request is in the web server's log).
+
+### The first `kern` run after `kldload` (round 1 and 2 hang): found and fixed
+
+* Cause: the **forked child's names**.  After `fork` the child has a new, empty port name space, but its memory still holds the parent's names (libxpc keeps the pipe to launchd, `bootstrap_port`).  darwinator numbered the child's first ports (`0x2303, 0x2403, ...`) from the same start as the parent, so the stale name of the parent's launchd port became a **new port of the child itself**.  The `objc_exception_throw` child of `kern` sent its look-up (`0xcf`) to that port and waited for a reply for ever.  Later runs passed only because the stale name happened to equal the child's reply port, where the send fails at once.  On a Mac a stale name is invalid in the child (names carry a generation).
+* Fix (`mach_ipc.c`, `darwin_mach_fork`): the child counts its names from `parent->next + 0x40`, above everything the parent used.  4 of 4 first runs after a `kldload` pass.  This is an approximation of the generation: it is enough because a child never holds a name above its parent's counter at fork time.
+* Found with: `ktrace -i` (last call = `mach_msg2` with send and receive), `kern.darwinator.debug=2` (the message went to a port whose receiver is the child), debug lines for `task_get/set_special_port`.
+
+### NECP and a URL load: what is done, what fraction
+
+`loadRequest:` of `http://127.0.0.1:8080/` now works: the Networking service gets the page over a real TCP connection, WebContent shows it, JavaScript reads the title and body (`served:from http`).  What it needed, in the order the logs showed it:
+
+| Piece | State |
+|---|---|
+| `necp_open` (501) | a descriptor (a handle on `/dev/null`; clients are kept per process, not per descriptor).  Real: no kqueue/poll behaviour of the descriptor. |
+| `necp_client_action` (502) | **6 of 27 actions really done**: ADD (copies the parameter TLVs, makes a v4 UUID), REMOVE, COPY_PARAMETERS, COPY_RESULT (also UPDATED_RESULT and _FINAL: the same data every time), COPY_LIST, COPY_INTERFACE (name, index, generation 1, functional type, MTU, routable flags; signatures and addresses zero).  **5 accepted without effect**: CLAIM, AGENT, UPDATE_CACHE, ADD_FLOW, REMOVE_FLOW.  The other 16 fail with `ENOTSUP` (MAP_SYSCTLS, SIGN, VALIDATE, ...). |
+| The result of a client | 6 TLVs: client id, policy result PASS, parameter, filter unit, flags (SATISFIED, FLOW_ASSIGNED, FLOW_VIABLE, QOS, IPV4 or IPV6, IS_LOCAL for the loopback), interface {generation, index}, MTU.  The interface is `lo0` for a loopback remote address, else the first interface that is up and no loopback.  No agents, no policy, no flow divert, no local/remote endpoint TLVs, no gateway, no DNS result.  Measured, not compared with a Mac. |
+| `connectx` (447), `disconnectx` (448) | done for TCP: bind of the source address, connect, the data of the vectors after a connect that finished (none after `EINPROGRESS`), connection id 1.  `srcif` and the association id are ignored. |
+| `EVFILT_SOCK` (-13) | **only NOTE_CONNECTED**: an `EVFILT_WRITE` (one shot) tagged in `ext[3]` that comes back as filter -13 with `NOTE_CONNECTED`.  Network.framework waits for exactly this note after `connectx`; a failed connect also gives it (the next read shows the error).  NOTE_CONNRESET, READCLOSED, WRITECLOSED, TIMEOUT, DISCONNECTED are not delivered. |
+| Mach trap 61 `thread_switch` | yield / pause up to 10 ms.  Networking called it 8 times; before it returned `ENOSYS`. |
+
+Guess of the whole NECP surface that Network.framework uses for a plain TCP/loopback connection: about the half is there; UDP, listeners (`NECP_CLIENT_PARAMETER_FLAG_LISTENER`), browse/resolve, Bonjour (mDNSResponder), proxies, TLS agents and path monitoring (`nw_path_monitor` needs interface updates and the `COPY_UPDATED_RESULT` push) are **not done and not tested**.  The constants and layouts are those of Apple's public `bsd/net/necp.h` (APSL, read for the numbers, no code copied; this is a new file `syscalls_necp.c`).
+
+Not tested: a host name (needs DNS: `mDNSResponder`/`getaddrinfo` over the real resolver; `localhost` may work through `/etc/hosts`), HTTPS, a second request on the same connection, `nehelper`, `networkd`.
+
+### Findings on the way
+
+* launchd starts the Networking job **twice** for one WKWebView (two pids in the logs, two `necp_open` calls); only one does the load.  That is the "multiple instances of an XPC service" item: launchd side (`d`), not looked at yet.
+* `kevent filter -17 is not implemented` is logged 144 times in 30 s by Networking (EVFILT_WORKLOOP changes through `kevent` instead of `kevent_id`); they are answered as errors and WebKit works, so it is noise until proven otherwise.
+* The kernel message buffer is too small for `kern.darwinator.debug=1` with the stack up (the `lsd` directory scans fill it in seconds): capture with a loop `dmesg -c >> file` every 0.2 s.  New `sysctl kern.darwinator.necp_trace=1|2` logs only NECP (and, at 2, the kevent changes that are not Mach ports or workloops).
+
+### Open
+
+1. Draw: `CAContext`/`CALayerHost` against our WindowServer (needs a free VM with a window server).
+2. Compare the log lines and the NECP result with a Mac (`wkmac.m`): the Mac VM could not start (7 GB available, 10 needed).  The NECP result bytes are from reading the header, not from a Mac.
+3. DNS and a host name; HTTPS; `nw_path_monitor` (updates); UDP.
+4. `launchd` runs two Networking instances.
+5. Round 1 leftovers: `EXCEPTION_DEFAULT` and `_STATE_IDENTITY`, `thread_get_exception_ports` variants; `/.nofollow/` that really refuses symlinks; `csops` `CS_OPS_BLOB`, `IDENTITY`, `TEAMID`, `STATUS`.
+6. Owner: review/merge of the branches; the LGPL question before building or shipping the fork (not touched: only the cache binaries run).
