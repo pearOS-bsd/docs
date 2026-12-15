@@ -489,3 +489,32 @@ What the runs found (parity2):
 * **s12 (drag and drop) was not flaky because of the Finder.**  Same binary, runs that passed and runs that failed (FINDER-PARITY.md: base 0 of 6, later 4 of 6).  Two causes found.  (1) The scenario assumed a pristine e2e folder: an earlier run (or a failed one) that left `Alpha.txt` in `Folder1`, or `Beta document.txt` in `Folder2`, shifts every icon one slot, so the next drag started on a different file and ended on `Folder2` (log of this run: the same view point {399, 43} hit `Folder1` once and `Folder2` once).  `s12` now begins with `fixture_e2e` (lib.sh); this change was written last and NOT run (the GPU VM lock was taken by other runs for the rest of the session): the next full run of s12 is its test.  (2) The drop point itself is right with the current window server: the Finder logs `drag: perform draggingLocation {600, 425} window frame {{180, 216}, {920, 520}}` for a pointer at (781, 160) (expected 601, 424) and `{740, 449}` for a window moved to (40, 160) (expected 741, 448): the window transform of `DRAG-AND-DROP.md` is correct on this build; a window server build without it would put the drop at (screen x, H - screen y), which fits the failures of the first runs, so the state of the shared window server (other agents deploy their builds) is the second variable.  Before the fixture reset and the log reset the three of them (full /tmp, left-over files, window server build) could not be told apart.
 
 Not re-run in this round: the regression of the old scenarios (s04 to s27, s11 against the Finder with these changes).  s22 to s27 and s28 to s33 were run on the same code; the controls of View Options, Go to Folder and Get Info were changed (`FCSPopup`, `FCPermView`), which s22, s24 and s27 would show.
+
+## A session that slows down (2026-12-15, ISO 30b release blockers)
+
+**Symptom** (full run of ISO 30b, `dv10.iso`, 35 of 38): at the end of the run a new Finder window took **22 s** to appear.  The screen looked broken (the
+glass sidebar and toolbar capsules of a window whose content had not arrived).  In s19 the window that the scenario had just opened was not on the screen
+when it was measured ("Light: the window content is light, luma 149" is the wallpaper).  In s36 the drags to the screen edge did not tile.  Idle processes
+(Dock, wsbridge, WindowManager) used 30 to 60 % of a core each.
+
+**Cause, three parts, measured in the guest before anything was restarted.**
+
+1. *darwinator, no-more-senders.*  `lockstat` showed 70 % of the busy CPU spinning on locks, most of it on `darwin mach ipc`; `ns_check` ran for 16 to 60 ms
+   under that lock on every `mach_port_deallocate`.  It counted the send rights of every pending request by scanning every name of every task.  The table of
+   requests had 32 slots and **all 32 were taken**: every later request had been dropped without a word.
+2. *wsbridge* held **53475** port names (and 855 open descriptors).  Every reply of WindowServer with a port descriptor made a port that was never destroyed.
+3. *WindowServer* answered `GetWindowShmemReference` (30082) with a recorded success reply whose port stood for nothing.  The client could not map it and asked
+   again every time: NotificationCenter did about 80 requests a second, and each left a port in wsbridge.
+
+**Fixes.**  darwinator `fix/ns-check-cost`: each port keeps its count of send rights, only a port that lost one is looked at, no limit on requests, a right in
+a queued message counts (XNU counts it).  d `fix/wsbridge-port-leak`: a name-only port asks for no-more-senders and is destroyed when it arrives.
+WindowServer `fix/shmem-ref-error`: 30082 answers 1000, as the Mac's server does for a window without shared state (variants 0 and 2 of the recording).
+
+**Tests.**  darwinator `tests/c/syscalls.c` (100 pending requests; a right in a queued message; a message thrown away), WindowServer `test/test_wire.c`.
+
+**Result** (GPU VM, `dv10.iso` with the three fixes patched into a copy, cache4.img, full run `out/full-rb`): **35 of 38**, and the screen after the run is clean (no ghost glass; `pics/full-rb-post-e2e.png`).  After 2 hours: every process 3 to 4 % CPU (was 30 to 65 %), load 1.6, wsbridge under 500 names (was 53475), the no-more-senders table is gone.  What stays open from the run:
+
+* **s36 (22 of 24, was 19 of 24 with the same 35 of 38):** the drags to the left edge, the top edge, the corner and the Option-drag now tile (`-1 31 642 699`, `0 30 1280 699`); before they ended at `-419 370`.  Open: (a) the preview outline is missing from the picture taken with the button down for the first drag after a boot (later ones are drawn); (b) one Window > Move & Resize step is not applied after "Return to Previous Size" (the window stays at the last frame of the spring, `175 65 923 523`), seen once in the full run and more often later on a loaded host; the frames of every tile end 1 to 3 points off the Mac's (`642` for `641`): the spring's last frame is not exactly the target.
+* **s19 "Light again: luma 41":** the system flipped to Light (widgets, menu bar) but the Finder window followed only after about a minute.  Not reproduced on an idle host (6 of 6 switches follow within 2 s): the run had another agent's VM on the same host (load 6 to 15).  The first failure of the earlier run (no window on the screen at all) is gone with the slowdown.
+* **s20 (20 of 23): cause found, fix not merged.**  Trace of the window server (`~/.pear/glass/tabfix/logs/s20c-keydiag.txt`): after Space on a folder, a level 0 window of the view service appears and takes the keyboard (the `takes_key` rule), the panel (level 3) is ordered in without one, the helper goes away and the key window is **nobody's**; Esc is dropped (`key 53 ... to window 0`).  AppKit sends no key request for the panel at all.  WindowServer `fix/key-panel` (the lender of `fix/key-window-borrowed` plus: a level 3 window of the program that holds the keyboard takes it when it is ordered in) gives **s20 23 of 23** (also the list view panel), s22 and s24 stay green, `test_compose` has the case.  Not merged: the regression run with it had s36 at 17 of 24 and s18 at 4 of 10; whether that is the change or the loaded host was not settled.
+* carender-stub holds 8000 port names after 2 hours (one for each context, fence and image; it was 6374): open, not the cause of anything seen.
