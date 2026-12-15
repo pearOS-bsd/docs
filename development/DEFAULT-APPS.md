@@ -10,7 +10,7 @@ Goal (owner): our own version of every application of macOS, visible and hidden,
 ## Order
 1. **Launchers** (no window of their own): done, `apps/launchers`.
 2. **Screenshots**: `screencapture` (screens, rectangles, rectangle selection) and the hot keys work on pearOS (below); window selection, ``Screenshot.app` (launcher: done, `apps/launchers`) and `screencaptureui` (the toolbar) are not done.
-3. **Small AppKit applications** with their own documents and no private daemon: Stickies (190 KB, 0 private frameworks, 3 nibs), Digital Color Meter, Archive Utility, DiskImageMounter, Ticket Viewer, Dictionary, TextEdit (finish the existing one as a Mach-O).
+3. **Small AppKit applications** (done: Stickies, Digital Color Meter, `apps/stickies`, `apps/digitalcolormeter`, compared with the originals on the Mac VM, see their READMEs) with their own documents and no private daemon: Stickies (190 KB, 0 private frameworks, 3 nibs), Digital Color Meter, Archive Utility, DiskImageMounter, Ticket Viewer, Dictionary, TextEdit (finish the existing one as a Mach-O).
 4. **Utilities**: Script Editor, Console, Activity Monitor, Terminal, Font Book, Grapher, Audio MIDI Setup, Disk Utility, System Information, Keychain Access.
 5. **SwiftUI applications and those with daemons**: Calculator, Clock, Calendar, Reminders, Notes, Preview, Mail and the rest of rating 4 and 5.
 6. **Accessibility** programs, last.
@@ -83,7 +83,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | OSDUIHelper | CoreServices | com.apple.OSDUIHelper | AppKit | 115 | 0.7 | 0 | 0 | 0 | 1 | no |  |  |
 | Image Events | CoreServices | com.apple.imageevents | AppKit | 121 | 0.5 | 0 | 0 | 1 | 1 | no |  |  |
 | AirPort Base Station Agent | CoreServices | com.apple.AirPortBaseStationAgent | none/C | 122 | 0.3 | 1 | 0 | 0 | 1 | yes | PirPort Base Station Agent |  |
-| Digital Color Meter | Applications/Utilities | com.apple.DigitalColorMeter | AppKit | 128 | 2.4 | 1 | 0 | 1 | 1 | no |  |  |
+| Digital Color Meter | Applications/Utilities | com.apple.DigitalColorMeter | AppKit | 128 | 2.4 | 1 | 0 | 1 | 1 | no | done: apps/digitalcolormeter |  |
 | MTLReplayer | CoreServices | com.apple.MTLReplayer | AppKit | 135 | 0.9 | 3 | 1 | 0 | 1 | no |  |  |
 | ScreenSaverEngine | CoreServices | com.apple.ScreenSaver.Engine | AppKit | 34 | 1.4 | 0 | 3 | 1 | 2 | no |  |  |
 | ShortcutsActions | CoreServices | com.apple.ShortcutsActions | SwiftUI | 38 | 0.1 | 0 | 0 | 0 | 2 | no |  |  |
@@ -122,7 +122,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | Directory Utility | CoreServices/Applications | com.apple.DirectoryUtility | AppKit | 168 | 3.8 | 1 | 0 | 5 | 2 | no |  |  |
 | NetAuthAgent | CoreServices | com.apple.NetAuthAgent | AppKit | 177 | 1.4 | 5 | 0 | 5 | 2 | no |  |  |
 | DVD Player | CoreServices/Applications | com.apple.DVDPlayer | AppKit | 187 | 3.5 | 1 | 0 | 1 | 2 | no |  |  |
-| Stickies | Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no |  |  |
+| Stickies | Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no | done: apps/stickies |  |
 | System Events | CoreServices | com.apple.systemevents | AppKit | 201 | 0.8 | 2 | 0 | 1 | 2 | no |  |  |
 | Installer Progress | CoreServices | com.apple.Installer-Progress | AppKit | 205 | 0.5 | 4 | 0 | 1 | 2 | no |  |  |
 | SpacesTouchBarAgent | CoreServices | com.apple.SpacesTouchBarAgent | AppKit | 222 | 0.5 | 2 | 0 | 0 | 2 | no |  |  |
