@@ -10,7 +10,7 @@ Goal (owner): our own version of every application of macOS, visible and hidden,
 ## Order
 1. **Launchers** (no window of their own): done, `apps/launchers`.
 2. **Screenshots**: `screencapture` (screens, rectangles, rectangle selection) and the hot keys work on pearOS (below); window selection, ``Screenshot.app` (launcher: done, `apps/launchers`) and `screencaptureui` (the toolbar) are not done.
-3. **Small AppKit applications** (done: Stickies, Digital Color Meter, `apps/stickies`, `apps/digitalcolormeter`, compared with the originals on the Mac VM, see their READMEs) with their own documents and no private daemon: Stickies (190 KB, 0 private frameworks, 3 nibs), Digital Color Meter, Archive Utility, DiskImageMounter, Ticket Viewer, Dictionary, TextEdit (finish the existing one as a Mach-O).
+3. **Small AppKit applications** (done: Stickies, Digital Color Meter, Calculator Basic mode: `apps/stickies`, `apps/digitalcolormeter`, `apps/calculator`, compared with the originals on the Mac VM, see their READMEs) with their own documents and no private daemon: Stickies (190 KB, 0 private frameworks, 3 nibs), Digital Color Meter, Archive Utility, DiskImageMounter, Ticket Viewer, Dictionary, TextEdit (finish the existing one as a Mach-O).
 4. **Utilities**: Script Editor, Console, Activity Monitor, Terminal, Font Book, Grapher, Audio MIDI Setup, Disk Utility, System Information, Keychain Access.
 5. **SwiftUI applications and those with daemons**: Calculator, Clock, Calendar, Reminders, Notes, Preview, Mail and the rest of rating 4 and 5.
 6. **Accessibility** programs, last.
@@ -189,7 +189,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | Screen Sharing | Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  |  |
 | Feedback Assistant | CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  |  |
 | Tips | Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  |  |
-| Calculator | Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  |  |
+| Calculator | Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  | Basic mode done: apps/calculator |
 | QuickTime Player | Applications | com.apple.QuickTimePlayerX | SwiftUI+AppKit | 1627 | 7.2 | 8 | 6 | 20 | 4 | yes | PickTime Player |  |
 | AVB Configuration | CoreServices | com.apple.AVB-Audio-Configuration | AppKit | 2009 | 8.9 | 3 | 0 | 49 | 4 | no |  |  |
 | WallpaperAgent | CoreServices | com.apple.wallpaper.agent | AppKit | 2098 | 5.2 | 13 | 3 | 0 | 4 | no |  |  |
