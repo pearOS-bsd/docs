@@ -134,7 +134,7 @@ Test bench: an own FreeBSD 14.5 VM (qcow2 overlay on the cloud image, the cache'
 | `./jsc` (main thread, JIT, no options) | SIGTRAP in `makePagesFreezable` | `42`, `12195`, `42`, Wasm OOB `7` (= RuntimeError) |
 | `./jsc t` (second thread) | silent death (`registerThreadForMachExceptionHandling`) | same four results |
 | `multi-instance.sh` | 1 process for 3 connections | 3 processes, each checked in, all reaped |
-| `./wkview` (no daemons) | dies after `WKWebView` is created | unchanged; with `stack.sh` (launchd + stubs, no cfprefsd) it starts and spins in a loop of `kevent filter -17` (EVFILT_WORKLOOP) calls: next failure to look at |
+| `./wkview` | dies after `WKWebView` is created (no daemons) | with `stack.sh` and all job plists: `loadHTMLString:` **returns** (a navigation), the three services are looked up by bundle id (`name com.apple.WebKit.{WebContent,Networking,GPU}`, NOT FOUND: the bundles are not there), then the process dies on a dispatch worker (see open item 1) |
 
 What is really implemented, in numbers: of the four named items, 4 of 4 for the path JavaScriptCore takes (EXCEPTION_STATE, 64 bit state); of the Mach exception interface about 3 of 9 calls
 (`thread_set`, `task_set` stored, delivery of `exception_raise_state`; missing: get, swap, host, `exception_raise`, `_state_identity`, `mach_exception_raise_*` with ports).
@@ -142,7 +142,22 @@ Fault delivery is one thread blocking in the kernel until the handler replies (X
 
 Cache-independence: nothing here needs Apple files; the tests use the cache's libSystem and JSC, as before.  Without the cache disk the same kernel work stands, the user space does not (section 4).
 
+Found on the way (all on the lab VM, evidence in `tests/webkit`):
+
+* **dyld needs the directories of an alias path.**  CoreText's `libFontRegistryLibrary()` does `dlopen(".../ApplicationServices.framework/Frameworks/ATS.framework/Versions/A/Resources/libFontRegistry.dylib")`;
+  the image is in the cache, but with the `Frameworks` symlink in the path dyld only finds it when the directory `Versions/A/Frameworks/ATS.framework/Versions/A/Resources` exists on disk (`dl` shows the
+  difference).  Without it `wkview` died in `XTCopyPropertiesForAllFontsWithOptions` (this was the death of the first analysis).  Fix for the image builders: `dyld/tools/fwskel.py --dirs ROOT LIST`
+  (branch `feature/webkit-fwskel`) makes the directory part of every image path; the lab VM got that one directory by hand.
+* **`abort()` of a second thread died of SIGILL** (`__pthread_kill` with the thread's port name, the name `(tid << 8) | 3` had no entry before a first message): fixed in `darwin_thread_port_tid`; check `unwind:` of `kern`.
+* The death report of darwinator now prints the strings in `rsi` and `rdx` (the reason of `abort_with_reason`, the function name of a CoreText assertion).
+
 Still open, in order:
-1. `wkview` on the full stack (WindowServer, cfprefsd; the EVFILT_WORKLOOP loop), then `loadHTMLString` with the XPC bundles (needs macdeps to run on the Mac VM: item 5).
-2. Quirk found: a process killed with SIGKILL while it waits in `kevent` on a Mach port leaves the module unloadable (`kldunload: Device busy`; a reboot clears it).  Not fixed.
-3. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (needs the packed MIG reply layout, take it from libsystem_kernel).
+1. **The death of `wkview` after `loadHTMLString:`** is on a libdispatch worker: ShareKit (`+[SHKSharingService sortedServicesForServices:withContext:]`, called by `WKWebView`) does
+   `+[NSData dataWithContentsOfURL:options:error:]` with a nil URL (a resource of a skeleton bundle is missing) and the `NSInvalidArgumentException` is not caught.  The exception itself is harmless in the same
+   frames of Foundation and libdispatch (`kern nsdata`, `kern nsasync` end with SIGABRT, as on a Mac), but in the real flow `_Unwind_RaiseException` calls a personality routine whose pointer is
+   `0x0020019008070c10`: the value of a cache pointer that still has the chain bits of slide info version 2 (bits 40-55), i.e. a slot of the cache's data that the kernel did not rebase, so the call goes to a garbage address (SIGBUS).
+   Which slot (the cache is slid by `0x1940c000` here; the const data mapping is `r--` in `procstat -v`) is not known: `tests/webkit/scan.c` reads the cache mappings of a process for such words and found none in
+   `notifyd`.  Next: dump the slot from the dying `wkview` (stop it with `kern.darwinator.stop`), or compare `rebase_mapping` against dyld's own `mapSplitCacheSystemWide` handling of the second RW mapping.
+2. After a run of the whole stack (launchd, daemons, `wkview`) killed with SIGKILL `kldunload darwinator` says `Device busy` (a Mach-O process is still counted); after `kern` and `jsc` alone it unloads.  Cause not found; a reboot of the test VM clears it.
+3. `loadHTMLString:` with the three XPC bundles: needs macdeps (`framework-resources.sh`, branch `feature/webkit-xpc`) run against the Mac VM (item 5 of section 3); then the next failure (sandbox extensions, `CAContext`).
+4. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (needs the packed MIG reply layout, take it from libsystem_kernel).
