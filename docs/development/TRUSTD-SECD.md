@@ -137,9 +137,15 @@ limited to 32 and scanning every name): a global table that fills up over many r
   Ways through (next round, in this order): (1) headers taken from the Mac by macdeps (development only; the classes themselves are in the Mac's shared cache and bind at run time, as trustd does with
   Security / CoreFoundation); (2) our own minimal interface declarations for the dozen NS/PB/SF classes used (BSD-2, in `compat/`), which keeps the product free of Apple files.  Option 2 is the
   product answer; option 1 shows quickly whether secd then runs.
-* Key store: `USE_KEYSTORE=0` is Apple's bridge/simulator setting and stores items *without encryption* (a pad of 8 bytes); we do not ship that.  The plan stays: `src/secd/aks.c` with the calls of
-  `libaks.h`, behaviour of `tests/secdmockaks/mockaks.m` (class keys from a keybag file under `/var/db`, ref keys as the protobuf blob), AES-KW / AES-GCM from the Mac's CommonCrypto at run time.
-* Fraction really done for secd: compiles 11 of 25 files (44 %), runs 0 %.  Keychain: 0 % working.
+* Key store (round 4): `USE_KEYSTORE=0` is Apple's bridge/simulator setting and stores items *without encryption* (a pad of 8 bytes); we do not ship that.  `src/secd/aks.c` is now written
+  (all calls of `compat/libaks.h`; behaviour of `tests/secdmockaks/mockaks.m`, not its code): system bag file `/var/db/pearos-aks/system.bag` (env `AKS_DIR`), created without passcode on first use,
+  32 class keys sealed under a PBKDF2-SHA256 key (20000 rounds), lock / unlock / change passcode / save / load, `aks_wrap_key` = AES key wrap RFC 3394 (wrapped = key + 8, as secd's size checks expect),
+  reference keys (blob = class + wrapped key, 41 bytes; encrypt/decrypt AES-256-GCM, wrap/unwrap AES-KW).  Backup-bag calls answer "not found".  Not Apple's on-disk bag format (it is bound to the
+  hardware UID, so no other machine can read it either).  Proof: `sh tests/aks-test.sh` on the FreeBSD VM with libcrypto (`AKS_OPENSSL`): the RFC 3394 4.1 vector matches, wrap/unwrap,
+  wrong class and tampered key refused, locked bag answers NotReady, wrong passcode refused, bag save/unload/load/unlock, change secret, ref key blob turns back into the key, GCM tamper refused,
+  system bag survives a second process.  The Mach-O build (`SURVEY=1 ... SOURCES=src/secd/aks.c`) compiles; there the crypto is CommonCrypto at run time (CCCrypt, CCKeyDerivationPBKDF,
+  CCCryptorGCMOneshot*, CCRandomGenerateBytes) - **not yet run** (needs the Mac's libcommonCrypto on the VM; an Apple-file dependency to remove later with an own AES/GCM).
+* Fraction really done for secd: compiles 11 of 25 files + our key store (about 50 %), key store unit-tested on the host (RFC vector), secd itself runs 0 %.  Keychain: 0 % working.
 
 ## How to reproduce
 
