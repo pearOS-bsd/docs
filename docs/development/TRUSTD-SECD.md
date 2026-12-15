@@ -60,13 +60,20 @@ Same program, same files, Apple's client library on both sides (`tests/revocatio
 | good leaf | `evaluate: TRUSTED, result 4, chain 2` | 1 request; a second run: 0 (answer from the OCSP cache database) |
 | revoked leaf | `evaluate: not trusted, result 6, chain 2`, `error -67820: "test.pearos.example" certificate is revoked` | 1 request |
 
-Apple's trustd on a macOS runner runs the same script (`revocation-mac` job of `.github/workflows/trustd.yml`, `tests/revocation/mac.sh`); its lines
-are compared with `expected.txt` (result recorded below once the run finishes).  On the VM: `sh tests/revocation/vm.sh LAUNCHD OUTDIR WORKDIR`.
+Real certificates: `www.apple.com` (chain of 3) with `-R`: our trustd resolved `ocsp.apple.com`, fetched Apple's real OCSP response over http, validated it
+(responder certificate "Apple Public EV Server RSA CA 1 - G1 OCSP Responder", path checked) and answered TRUSTED with "revocation valid until" set.  Name
+resolution: Apple's `getaddrinfo` in the cache asks mDNSResponder, which does not run on the VM (-2); `http.c` falls back to /etc/hosts and a UDP A query
+to the servers of /etc/resolv.conf.  When the responder cannot be reached and a positive answer is required, ours answers
+`-67635 ... certificates do not meet pinning requirements` -- the same number and the same (mislabelled) text as Apple's trustd (-67635 is
+errSecIncompleteCertRevocationCheck).
 
-Difference found on the way (Apple vs ours, NOT fixed): with the **SSL policy** and a custom anchor, macOS 26 on the runner answers
-`-67635 certificates do not meet pinning requirements` (`SecPolicyCheckPinningRequired`); our trustd says TRUSTED (no pinning database, `SecPinningDb*`
-are stubs).  The revocation tests therefore use the basic policy.  To do: find what makes Apple require pinning here (Info dictionary key or pinning
-asset) and reproduce it.
+**Apple's side of the same test (macOS 26.7.3 runner, job `revocation-mac`, `tests/revocation/mac.sh`)**: the identical PKI and responder, but Apple's trustd
+never contacted the responder (0 requests with the URL as `http://127.0.0.1:8888`, `http://localhost:8888` and `http://localhost.localdomain:8888`) and
+answered -67635 for both leaves.  Its own log shows it fetching other OCSP responders over port 80 in the same minutes, so the fetch machinery runs;
+a loopback / local responder is not used on that runner (cause not known: not in the source we have, which has no address filter; the sandbox profile
+allows all outbound).  So the "revoked certificate is refused" proof against Apple's trustd is still missing; our side is proven (above), and
+`expected.txt` is what a reachable responder gives.  Next: Mac VM (reims) with the flock, `log stream` of trustd while the test runs, a responder on
+the host's address (10.0.2.2) instead of loopback, and a real revoked certificate from a public CA.
 
 Not done in revocation: the Valid database as a *source* of revocation data (the code runs: owner, schema v8 created, queries answered; there is no
 update source, so it is empty), CRLite, CRL files (Apple's trustd does not fetch CRLs; "CRL" data comes through the Valid database and CRLite), OCSP
