@@ -68,9 +68,14 @@ Same method: `test/paragraphstyle_probe.m` (257 lines of output: defaults, what 
 
 Not covered: text lists and text blocks inside a style (only the empty arrays were compared), the Markdown presentation intents, `horizontalAlignment`/`baselineInterval` and other private selectors.  The copy in `AppKit/decompiled/src/NSParagraphStyle.*` and `NSTextTab.*` stays until the build takes UIFoundation's sources (then it is deleted).
 
+## 3b2. Slice 4: NSTextList, NSTextBlock, NSTextTable, NSTextTableBlock (UIFoundation repository)
+
+`test/reflect_probe.m` goes through the Objective-C runtime only, so one file runs against Apple's classes and ours: superclass chain, protocols, method and property names, defaults, what the setters keep, copies, equality, `description`, archive keys, plus samples (`.github/workflows/reflect.yml`; the samples must be identical, the class surface is reported).  The samples are identical (list markers of 22 formats for 13 item numbers, block layers and archive, table flags, table block); found and fixed: the dimension numbers of `NSTextBlockDimension` (Width 0, MinimumWidth 1, MaximumWidth 2, Height 4, MinimumHeight 5, MaximumHeight 6; the old header had them wrong), the storage of a block (slots 0-6 dimensions, 8-19 padding, border and margin by edge; value types as a bit mask, the vertical alignment in its top two bits and cut to 3), the archive keys (`NSParam<n>`, `NSValueTypes`, `NSNumCols`, `NSTableFlags` 1 collapse, 2 hide, 4 fixed layout, `NSRowNum`, ...), the markers (alphabetic markers wrap after z, below 1 they run on into the characters before `a`; roman numerals only 1 to 3999; octal and hexadecimal unsigned; hyphen is U+2043, box is U+25AB), `NSTextList` compares by identity, `-[NSTextTableBlock init]` raises.
+NOT done: the layout and drawing methods of the block classes (`rectForLayoutAtPoint:...`, `boundsRectForContentRect:...`, `drawBackgroundWithFrame:...`, 3 to 4 per class; they need the layout manager), the keys of the border colors in the archive (not sampled: needs `NSColor`), `NSShadow` (needs `NSColor`).
+
 ## 3c. Run on pearOS itself (not on a Mac)
 
-The same two probes were built for pearOS (`UIFoundation/tools/vm-run.sh`: clang for x86_64-apple-macosx, ld64.lld, the header tree of dyld/tools/sdk) and run on the FreeBSD VM under darwinator with the real dyld and the real Foundation of the cache.  Output of our NSTextStorage there: **343 of 343 lines identical** to Apple's NSTextStorage on macOS 26.  Output of our NSParagraphStyle family: identical except for the archive of the decimal tab's column terminator (the character set of that Foundation encodes a range as a string; on macOS the diff is empty).  The 1,447 constants of `/open/AppKit` (built on FreeBSD, loaded by the dyld of the VM through `constants_dump`) are **1,447 of 1,447 equal** to the values read from the real AppKit on the runner.  All on the VM happened in `/root/wf-appkit` only; nothing of the system was changed.
+The same two probes were built for pearOS (`UIFoundation/tools/vm-run.sh`: clang for x86_64-apple-macosx, ld64.lld, the header tree of dyld/tools/sdk) and run on the FreeBSD VM under darwinator with the real dyld and the real Foundation of the cache.  Output of our NSTextStorage there: **343 of 343 lines identical** to Apple's NSTextStorage on macOS 26.  The samples of the list and block classes: identical too (the class surface differs by the layout and drawing methods).  Output of our NSParagraphStyle family: identical except for the archive of the decimal tab's column terminator (the character set of that Foundation encodes a range as a string; on macOS the diff is empty).  The 1,447 constants of `/open/AppKit` (built on FreeBSD, loaded by the dyld of the VM through `constants_dump`) are **1,447 of 1,447 equal** to the values read from the real AppKit on the runner.  All on the VM happened in `/root/wf-appkit` only; nothing of the system was changed.
 
 ## 4. Ours in place of Apple's
 
@@ -80,7 +85,7 @@ The same two probes were built for pearOS (`UIFoundation/tools/vm-run.sh`: clang
 
 ## 5. Next steps (in this order)
 
-0. Of the 7 pure data classes still taken from the cache (`NSShadow`, `NSTextList`, `NSTextBlock`, `NSTextTable`, `NSTextTableBlock`, `NSGlyphInfo`, `NSFontDescriptor`) do the same as for the paragraph style (each is one probe and about 150 lines).
+0. `NSShadow`, `NSGlyphInfo`, `NSFontDescriptor` and the colour classes with the same probe (they need `NSColor` / CoreText).
 1. `NSLayoutManager` + `NSTextContainer` + `NSFont` into UIFoundation with the same probe method; then the one image replaces the cache's on the Mac VM.
 2. The 95 C functions and private constants that programs import (`NSAccessibility*` helpers, `NSRectClip`, `NSDrawNinePartImage`, alert sheet functions).
 3. Run the probes on the Mac VM too (needs 10 GB free) to compare against 26.7.2 instead of the runner's 26.x.
