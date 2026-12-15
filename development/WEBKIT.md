@@ -207,7 +207,7 @@ signature question, so **every** entitlement check of WebKit says "no").   Wheth
 
 ## 10. Round 2, continued (2026-12-15): entitlements, `/.nofollow/`, `pid_for_task`, the first URL load
 
-Branches: darwinator `feature/webkit-kernel` (c038fa0 csops, then `/.nofollow/` + `pid_for_task`), tests `feature/webkit-tests` (kern checks, `wkview` with `WKURL`).  Test VM, module rebuilt from the branch; `wk.sh` 8 of 8 after every change, `kern` 0 failures (35 checks).
+Branches: darwinator `feature/webkit-kernel` (c038fa0 csops, then `/.nofollow/` + `pid_for_task`), tests `feature/webkit-tests` (kern checks, `wkview` with `WKURL`).  Test VM, module rebuilt from the branch; `wk.sh` 8 of 8 after every change, `kern` 0 failures (39 checks).
 
 | # | what | cause / fix | proof |
 |---|---|---|---|
