@@ -274,3 +274,42 @@ Limits, stated plainly:
 * The sample applications are sixteen programs (one, MyGo Music, had no selectors in the file read); the programs of ours come from ISO 29.
 * The experiment ran on the cache world (Apple's libSystem, libobjc, libdispatch, libicucore below), never on `use_cache=0`; the AppKit crash is not explained; the two dictionary failures are not explained; no window was created; the Mac VM was not used (5 GB available, the rule asks for 10).
 * The webkit parts of the package were not looked at.
+
+## 10. Round 2 (2026-12-15): Reef on our own libraries, and a window
+
+The owner decided (2026-12-15) to use Reef's frameworks as the shortcut for the middle layer, kept their licences and notices, and asked for the author's name
+(Reion Wong) in a NOTICE.  The work lives in a new repository, **pearOS-bsd/reef-frameworks** (BSD-2-Clause for our code; `upstream/reef` holds the package unchanged,
+sha256 `17890f00...`, with `PROVENANCE.md` and `NOTICE`).  Details: `docs/HOST.md`, `docs/LAB.md`, `docs/SHIM.md` in that repository.
+
+### 10.1 What now works (lab VM, `kern.darwinator.use_cache=0`, a chroot that holds no Apple file)
+* **Foundation and CoreFoundation of Reef on our own libSystem (branch `feat/no-mac-m1`), libobjc (`feat/objc4`), libdispatch (`feat/macho-dylib`)**: 15 of 15 small cases
+  (section 5 had 12 of 15), including both dictionary cases, `NSRunLoop`, `CFRunLoop` timers (one-shot, repeating, stop).
+* **`[NSApplication sharedApplication]`, an `NSWindow` and an `NSTextField` on our WindowServer** (a private headless instance; software compositor): a window with the
+  traffic lights and a text field with text, a click into the field and five typed keys.  Screenshots in the repository (`docs/img`).  No Apple file anywhere.
+
+### 10.2 The causes found
+| symptom of section 5 | cause | fix |
+|---|---|---|
+| `[NSApplication sharedApplication]` SIGBUS at address 0, `rax` holding instruction bytes | the experiment's stub for `reef_host` was a **function**; Reef's CoreGraphics, AppKit and libobjc read it as a pointer to the host table (`(*reef_host)->slot(...)`) | `libSystem.R` defines `reef_host` as a pointer to a 0x800 byte table with the slots found by disassembly (0x250 host_symbol, 0x268 allocate_low, 0x580 loader path, 0x588 launch items, 0x5d0 report_unsupported) |
+| `-[__NSStackBlock__ copyWithZone:]` (dictionaries) | Foundation sends messages to blocks (`-[NSDictionary keyEnumerator]` is made of one); the block classes sit on the arrays `_NSConcreteStackBlock` ... of libsystem_blocks.  On the Mac they are in the dyld cache (objc treats the cache as known).  Without it the arrays are empty memory (the guess about `__reef_set_block_hook` in section 5 was wrong) | `libobjc.R` builds `NSBlock`, `__NSStackBlock__`, `__NSMallocBlock__`, `__NSGlobalBlock__` in place with `objc_initializeClassPair` |
+| `CFRunLoopGetCurrent` illegal instruction | the run loop calls `epoll_create1`, `eventfd`, `timerfd_create`, `epoll_ctl`, `epoll_wait`, `ppoll` with Linux's numbers and the packed 12 byte `epoll_event`; the stubs returned -1 and the code halts | `shim/linux_io.c`: the same calls over kqueue (a timerfd is a kqueue with one timer; kqueues nest), pipes for eventfd.  Reef's binary stays; rebuilding CoreFoundation with Mach ports (the `CoreFoundation` repository) stays the goal |
+| the Swift layers (section 5: "must be replaced together") | with `use_cache=0` only Reef's Swift runtime is loaded | confirmed: no cache, no clash |
+
+### 10.3 What the lower layers still lack (measured on the closure of Foundation, CoreServices, CFNetwork, libc++ and the Swift runtime)
+163 names that Reef imports from libSystem were missing from our libSystem; 30 remain after the lab's stopgaps, all lazy: libm (100: openlibm builds as a stopgap), libunwind
+(LLVM's, built as a stopgap), compiler-rt 128 bit division, os_log, `getsectiondata`, `memset_pattern16`, `select`, DNSService*, CommonCrypto, copyfile, libsystem_info
+(83 of 431 exports), `libdispatch_init` not called by libSystem's initializer.  The two-level binding of dyld 4 is eager for all of them at `dlopen`.  The ICU of
+`thirdparty` (libicucore.A, Apple's API, built from open sources) replaces Reef's libicucore wrapper (which forwards to a Linux `.so`), and so do zlib and the other
+wrappers in `usr/lib` (`reef_host_symbol` maps a Linux library name to `$REEF_HOST_DIR/<name>.dylib`).
+
+### 10.4 The host table for pearOS
+`host/reef_host.c` (about 900 lines of C): 77 of the 317 entries (start, loop, screen, windows, input, the 2D context, text) on `libwsclient`, with a software rasteriser and
+`stb_truetype` on font files of the system (Inter, DejaVu Sans Mono; no Apple font).  The first call of every other entry is logged (`REEF_HOST_LOG=1`); one window with a text
+field asks for 9 more (`hostInstanceSetShownInDock`, placement, transient parent, user resizable, minimum and maximum size, text input, frame statistics, frame clock).
+
+### 10.5 Next
+1. Move the stopgaps to their owners (libm, libunwind, compiler-rt, os_log, libsystem_info, `libdispatch_init` in libSystem's initializer, block classes in libobjc/libsystem_blocks).
+2. Rebuild CoreFoundation's run loop with Mach ports in the `CoreFoundation` repository and compare with Reef's binary (the parity test exists there).
+3. More host entries by what programs ask: resizing, menus and the status item on our real Mac protocols, the clipboard (`pboard`), drag, paragraphs and `face*` for CoreText, planes and glass on QuartzCore/Solarium.
+4. The decision of section 8 step 5 (one AppKit, not two): measure our AppKit's selector coverage on the 16 applications with `tools/sel.py`.
+5. SwiftUI and the other frameworks of the package are untested on our libraries: try a SwiftUI hello window next.
