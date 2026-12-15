@@ -90,6 +90,12 @@ Measured: the six daemons of `d/darwin` that have a `build.sh` and no framework 
 5. Daemons that link only libSystem today (notifyd, wsbridge, distnoted, opendirectoryd, runningboardd, tccd, the `-stub` ones) built against these libraries and started by our launchd in the same kind of root.
 6. A whole root for the boot test: a lab boot with **no MACCACHE disk** (M0/M1 in the image needs `iso` to install these files and the rc script to leave `use_cache` at 0 when there is no cache disk).
 
+## libSystem split layout and the first libraries that replace Apple's on a Mac (2026-12-15, `libsystem`, branch `feat/no-mac-m1`)
+* **Split layout** (step 1 of M2 below): `libSystem.B.dylib` re-exports `libsystem_{kernel,platform,pthread,malloc,c,blocks}` and `libdyld` under `/usr/lib/system`; 27 checks under darwinator.  Exports of macOS 26.7.2 covered by name: kernel 1326/1581, platform 181/192, pthread 200/209, malloc 118/118, c 1194/1360, blocks 19/19.  `libsystem_m` and `libsystem_info` are not built.  Apple's per-file compiler flags are read from its `.xcodeproj` files at build time.
+* **Replaces Apple's on macOS** (GitHub macOS runners, same binary with Apple's and with ours, `DYLD_LIBRARY_PATH`, `dladdr` proves which was loaded): `libiconv.2` + `libcharset.1` + 25 i18n modules (989 identical lines on macOS 26; macOS 15's library differs in UTF-7 and `//TRANSLIT`), `libresolv.9` (155/155 exports, 389 identical lines on macOS 15 and 26).  These are shared-cache dylibs on the Mac: nothing under `/System` is modified; the override is per process.
+* Found: Apple's `locale_charset()` answers "UTF-8" in every locale unless `CHARSETALIASDIR` is set (disassembly of libcharset.1, confirmed by the differential test).
+* Gap in darwinator found by the tests: `clock_get_time()` on the clock service fails, so `sleep()` and `nanosleep()` with a remainder fail.
+
 ## Done / not done (2026-11-20)
 * Done: the Mac side starts from the cache disk in the image (macdeps rc script), Control Center of ours runs on it.
 * Not started: steps 1, 2, 4, 5.  Step 3: only `/open` (AppKit, Cocoa, stand-ins) and the open sources in `upstream/` of the runtime repositories.  (State of 2026-11-20; steps 1 and 2 are done since, and M1 above.)
