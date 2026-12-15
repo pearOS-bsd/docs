@@ -118,19 +118,28 @@ in the same period (dmesg).  I did not touch the module (no kldunload).  Suspect
 limited to 32 and scanning every name): a global table that fills up over many runs.  A reload of darwinator from the current main (and
 `fix/fcntl-ofd-timeout`) by the owner should clear it; then run `tests/caissuer.sh`, `tests/revocation/vm.sh` and `tests/userjob.sh` again.
 
-## secd / keychain (SecItemAdd): measured, not started
+## secd / keychain (SecItemAdd): round 3, the C half compiles, the Objective-C half is the wall
 
-`SecItemAdd` answers -25291 (no `com.apple.securityd.xpc`).  On macOS 26 the service lives in `secd` (`com.apple.secd`: `com.apple.securityd.xpc`,
-`com.apple.security.octagon`) and `securityd` (`com.apple.securityd`: file keychains); `secitemd` is the recovery variant.  Compile test of the
-sources we have (`keychain/securityd`, `OSX/sec/ipc`): 11 of 14 files stop at the first include, because the subset of the tag in `upstream/` lacks
-`keychain/ckks` (199 files), `keychain/ot` (273), `keychain/analytics` (48), `keychain/KeychainDBMover` (8), `ViewList.list`; behind them
-`ACMLib.h` (access control), `libaks` (AppleKeyStore: the keybag and the class keys; a kext on the Mac), the protobuf of `SecDbKeychainV7`, and
-`vproc_swap_string`.  The item encryption (`SecDbKeychainItemV7.m`) is wrapped by keys from AKS, so a key store of our own (a keybag file under
-`/var/db`, class keys from a password-derived key, the "UID key" from a file) has to stand in for AKS.  Decision for round 2: take the missing
-folders of the same tag (headers first, `ckks` / `ot` compiled out as the Mac's `secd` does with `SecItemDb` feature flags where it can), implement
-`libaks` in `src/` over a keybag file in the format of Apple's `aks` calls (the structure is private; only the calls matter to secd), run secd in the test
-launchd, then `SecItemAdd` / `CopyMatching` from the cache's client; compare the database (`keychain-2.db` schema, SecItemSchema.c is Apple's) with a
-Mac runner's.  Estimated: most of a round for "secd answers SecItemAdd with the schema of Apple", more for CKKS/Octagon (not needed offline).
+`SecItemAdd` still answers -25291 (no `com.apple.securityd.xpc`); nothing of secd runs yet.  What changed this round (Security `feature/trustd-secd`, `tests/secd-survey.sh`):
+
+* The missing folders of tag Security-61901.120.67 are fetched (sparse checkout, no `ckks` / `ot`: the Mac's `server.c` guards them with `#if OCTAGON` / `SECUREOBJECTSYNC`, which are
+  xcconfig settings, so they are simply off here).  Added to `upstream/apple-Security` (APSL, unmodified): `Analytics`, `OSX/sec/SharedWebCredential`, `tests/secdmockaks`.
+  `tests/secdmockaks` is Apple's own **mock AppleKeyStore** (aks_* over software keys, with the ref-key protobufs): the exact semantics the key store of pearOS has to have.
+* **All 11 C files of secd now compile** (`OSX/sec/ipc/server.c`, `keychain/securityd/{SecDbItem,SecDbQuery,SecItemBackupServer,SecItemDataSource,SecItemDb,SecItemSchema,SecItemServer,SecKeybagSupport,spi}.c`,
+  `OSX/utilities/SecAKSWrappers.c`) on the FreeBSD VM against the open header tree.  New in `compat/`: `libaks.h` with every aks_* call, type and constant these sources use (prototypes taken from the uses;
+  the key class numbers and AKS return codes are our own choice, the Mac's are private and only compared inside secd), `CommonCrypto/CommonDigestSPI.h` (CCDigest), `unicode/uclean.h`,
+  `login/SessionAgentStatusCom.h`, `corecrypto/ccec.h`, `os/lock_private.h` (scoped guard).  `build.sh` got `SURVEY=1` (compile only) and `EXTRA_DEFS`.  trustd still builds (checked).
+* `server.c` is the whole `secd` (`main`: ICU zone, sandbox profile `com.apple.secd`, `_SecDbServerSetup`, `securityd_xpc_init_listener(com.apple.securityd.xpc)`); with `SECURITYD_SYSTEM=1` it is
+  `securityd_system` (only add / copy / update / delete for the system keychain).  Either is a candidate for the first run.
+* **The wall**: the 14 Objective-C files (`server_xpc.m`, `server_endpoint.m`, `util.m`, `SecDbKeychainItem.m`, `SecDbKeychainItemV7.m`, `SecDbKeychainMetadataKeyStore.m`, ...) need Apple's *private*
+  headers that are not open: `Foundation/NSXPCConnection.h`, `NSError_Private.h`, `NSXPCListenerDelegate`, `ProtocolBuffer/PBCodable.h` (the generated protobuf classes are in the tree), `SecurityFoundation/SFKey.h` /
+  `SFEncryptionOperation.h` (the V7 item and metadata-key AES-GCM), `AppleFeatures`, `TribecaXPC.h`.  Ok today: `SecAKSObjCWrappers.m`, `SecItemServer+SWC.m`, `SecLogSettingsServer.m`.
+  Ways through (next round, in this order): (1) headers taken from the Mac by macdeps (development only; the classes themselves are in the Mac's shared cache and bind at run time, as trustd does with
+  Security / CoreFoundation); (2) our own minimal interface declarations for the dozen NS/PB/SF classes used (BSD-2, in `compat/`), which keeps the product free of Apple files.  Option 2 is the
+  product answer; option 1 shows quickly whether secd then runs.
+* Key store: `USE_KEYSTORE=0` is Apple's bridge/simulator setting and stores items *without encryption* (a pad of 8 bytes); we do not ship that.  The plan stays: `src/secd/aks.c` with the calls of
+  `libaks.h`, behaviour of `tests/secdmockaks/mockaks.m` (class keys from a keybag file under `/var/db`, ref keys as the protobuf blob), AES-KW / AES-GCM from the Mac's CommonCrypto at run time.
+* Fraction really done for secd: compiles 11 of 25 files (44 %), runs 0 %.  Keychain: 0 % working.
 
 ## How to reproduce
 
