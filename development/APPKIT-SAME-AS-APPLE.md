@@ -1,0 +1,64 @@
+# AppKit: ours in place of Apple's (measured, 2026-12-15)
+
+Goal of the owner: our AppKit and UIFoundation can take the place of Apple's on the Mac and a program cannot tell.  This page says what was measured, what was done in the first slice, what the tests prove and what is still open.  Evidence is on the pages of the runs named below (GitHub Actions, `macos-26` runner = the macOS we follow); the real binaries were only read on the laptop (`~/.pear/extracted/AppKit`, never in a repository).
+
+## 1. What has to be provided (inventory)
+
+Real AppKit of macOS 26.7.2 (x86_64, from the cache): 2,797 Objective-C classes, 65,777 method symbols, 5,029 exported symbols.  Ours (`/open/AppKit`, built on FreeBSD by `open/build-appkit-bsd.sh`): 295 classes, about 3,600 method symbols.  Method symbols are an upper bound for behaviour: a name that exists can still do too little.
+
+What real programs import from AppKit (21 programs of the Mac and third parties, `nm -u`, only names that the real AppKit exports): 910 distinct symbols.
+
+| program | AppKit imports | ours before | ours now |
+|---|---|---|---|
+| Stickies | 37 | 37 | 37 |
+| Digital Color Meter | 14 | 11 | 14 |
+| Calculator | 26 | 18 | 24 |
+| Font Book | 40 | 35 | 37 |
+| Preview | 208 | 145 | 196 |
+| CotEditor | 282 | 137 | 176 |
+| Finder | 413 | 210 | 339 |
+| all 21 together (distinct) | 910 | 327 (36 %) | 650 (71 %) |
+
+"ours" counts a name that the library defines.  Stickies also uses four classes of UIFoundation (`NSFont`, `NSLayoutManager`, `NSTextContainer`, `NSTextStorage`): of these our UIFoundation slice has `NSTextStorage`.
+
+What is left in the 260 names: 42 classes (mostly private ones of the newest AppKit: `NSGlassView`, `NSWritingToolsCoordinator`, ...), about 95 C functions and private constants (`NSAccessibilityUnignoredAncestor`, `NSRectClip`, `NSDrawNinePartImage`, `NSBeginAlertSheet`, ...), 153 Swift-mangled names.
+
+## 2. Slice 1: the data constants of AppKit (AppKit repository)
+
+Every string and floating point constant that the public headers declare (1,447: 1,422 strings, 25 floating point values such as `NSFontWeightBold`, `NSAppKitVersionNumber`) is now defined by `decompiled/src/AppKitConstants.m`.
+
+* How: `tools/appkit-constants.py` reads only the NAMES and types from the headers of the runner's SDK, `decompiled/test/constants_dump.m` reads the VALUES from the process that links the real AppKit, `tools/gen-constants.py` writes the file.  Workflow `.github/workflows/constants.yml` builds the committed file into a dylib, reads it with the same program and diffs against the real one: **1,447 of 1,447 equal** (run 49492632438).
+* What it replaced: 102 older definitions in `decompiled/src/*.m` and `open/stubs-extra.m`.  **70 of them had a wrong value** (the name used as the value: `NSAccessibilityChildrenAttribute` was `@"NSAccessibilityChildrenAttribute"`, Apple's is `@"AXChildren"`; the pasteboard, appearance and view animation constants too) and **14 were functions where Apple has a string** (`NSAccessibilityButtonRole`, ...: a program reading the data symbol would have read machine code).  Nobody noticed because no test compared values.
+* 999 of the 1,447 values differ from the name, so a guess by name is not possible.
+* Built with `open/build-appkit-bsd.sh` on the FreeBSD VM: 241 objects, 0 failed, no duplicate symbol.
+* NOT covered: constants that the public headers do not declare (private ones such as `NSImageNameTouchBar...Template` are in the 260 left), integer and struct constants (`NSEdgeInsetsZero`, `NSZeroRect` come from Foundation), constants that are created at run time instead of being literals.
+
+## 3. Slice 2: NSTextStorage (UIFoundation repository)
+
+`UIFoundation/src/NSTextStorage.{h,m}`: `NSTextStorage` (abstract) and `NSConcreteTextStorage`, notifications, delegate protocol, layout manager list, edit state, attribute fixing (default font), keyed coding.  NSLayoutManager, NSTextContainer, NSFont stay open.
+
+How it was made (rule "do what Apple does"): the interface comes from the class dump of UIFoundation in the cache (`ipsw dyld macho ... --objc`, instance variables, selectors, protocols); the behaviour from `test/textstorage_probe.m`, one program that runs against Apple's class (`-framework AppKit`) and against ours (Foundation only) on the runner and prints what a program can see.  `.github/workflows/textstorage.yml` diffs the two outputs: **the diff is empty** (run 49492653754, 340 lines: classes, notifications, delegate calls with masks and ranges, merging of edits, layout manager calls, fixing, exceptions, coding keys).
+
+Facts found in Apple's behaviour (each is a line of the probe; ours does the same):
+
+* `+[NSTextStorage alloc]` returns an `NSConcreteTextStorage`; `copy` is an `NSConcreteAttributedString`, `mutableCopy` an `NSConcreteMutableAttributedString`; `attributedSubstringFromRange:` is not a text storage.
+* `edited:range:changeInLength:` takes the range of the characters that were replaced (the old range).  The state is a start, an end in the new coordinates and the summed change.  With several edits: `start = min(starts)`, `end = max(end, location + length) + delta`, `editedRange = {start, end - start}`.  Fitted on 67 combinations of previous and new edit, all 67 equal.
+* `deleteCharactersInRange:` and `replaceCharactersInRange:withAttributedString:` report both masks (3), `replaceCharactersInRange:withString:` only characters (2), attribute changes only attributes (1); a change of zero length reports nothing.
+* Outside a group every edit runs `processEditing` at once; inside `beginEditing`/`endEditing` (nested; an unbalanced `endEditing` does nothing) only the last `endEditing` does.  Order: will notification, delegate will, fix attributes, layout managers (the last one added first), did notification, delegate did.  Edits made by the delegate during "will" merge into the state and do not start another round.  `processEditing` with nothing edited still notifies, with mask 0 and range `{NSNotFound, previous length}`; afterwards the location is `NSNotFound` and the length stays.
+* `addLayoutManager:` does not look for a duplicate and calls `setTextStorage:` on it; `removeLayoutManager:` removes one entry and calls `setTextStorage:nil`.
+* Attributes are fixed when they are read: a run without `NSFont` gets Helvetica 12 (the same object, so equal runs merge); the read answers with the longest run.  `fixesAttributesLazily` is YES, `ensuresFixingAttributes` YES, `ensuresFixingFontAttributes` NO.
+* Coding: class `NSTextStorage`, keys `NSString` (a mutable string), `NSAttributes`, `NSDelegate`; secure coding.
+
+Fraction: of the 66 selectors that the class dump lists for `NSTextStorage` 43 are public and 28 of them are implemented (missing: `coordinateAccess:`, `coordinateEditing:`, `coordinateReading:`, `beginEditTrackingForContextRange:`, `endEditTracking`, `fixGlyphInfoAttributeInRange:`, `fontSetChanged`, `setEditedMask:`, `textStorageController`, `setTextStorageController:`, `cui...`, `finalize`), 2 of 23 private ones; `NSConcreteTextStorage` 18 of 30 (the rest are locking and intent helpers).  Not compared: threads (reader/writer lock), the Swift attributed string bridge, scripting, writing tools tracking.
+
+## 4. Ours in place of Apple's
+
+* **Not achieved on the Mac.**  The Mac VM was not used: only 5 GB of memory were free (rule: 10 GB) and a Mac VM of another agent was running; macOS CI took its place.
+* Tried on the runner: `DYLD_INSERT_LIBRARIES=libtextstorage.dylib` in a program that links the real AppKit.  The Objective-C runtime reports `Class NSTextStorage is implemented in both .../UIFoundation and .../libtextstorage.dylib` and **keeps Apple's** (the image of the class stays UIFoundation, run 49492653754, step "Ours in place of Apple's").  So the class from the cache cannot be overridden by inserting a library; a replacement means replacing the whole UIFoundation image (SIP is off on the Mac VM) together with `NSLayoutManager` and `NSFont`, because Apple's layout manager calls about 20 private selectors of the text storage that ours does not have.
+* On pearOS itself `/open/AppKit` takes `UIFoundation` from the cache (`open/stubs-tbd/UIFoundation.tbd`); `NSTextStorage` of ours is therefore not loaded there yet.
+
+## 5. Next steps (in this order)
+
+1. `NSLayoutManager` + `NSTextContainer` + `NSFont` into UIFoundation with the same probe method; then the one image replaces the cache's on the Mac VM.
+2. The 95 C functions and private constants that programs import (`NSAccessibility*` helpers, `NSRectClip`, `NSDrawNinePartImage`, alert sheet functions).
+3. Run the probes on the Mac VM too (needs 10 GB free) to compare against 26.7.2 instead of the runner's 26.x.
