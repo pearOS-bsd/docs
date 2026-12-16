@@ -416,3 +416,23 @@ MRXPC_VOLUME_VALUE_KEY
 * **Privacy indicator: where it is drawn (static).**  In Apple's ControlCenter: `SensorIndicatorCoordinator`, `SensorIndicatorsController`, `SensorIndicatorsView` (compact / expanded / popover), `MenuExtraPrivacyIndicatorView`; attributions (`SensorActivityAttributions`, `camerasInUseMatchingAttribution:`, `microphoneRecordingAttributions`, `screenCaptureAttributions`) come from CoreMediaIO / CoreMedia (cameras, microphone) and TCC (`kTCCServiceScreenCapture`); the entitlement `com.apple.private.skylight.privacy-indicator` means the dot itself is a SkyLight system window.  Not implemented; the feed (who tells ControlCenter that a camera is in use) was not traced.
 * **Brightness banner request:** not observed.  A spy listener was put on `com.apple.OSDUIHelper` (Apple's agent booted out; it logs every XPC dictionary) and brightness / volume keys were posted as `NSEventTypeSystemDefined` through `CGEventPost` and as HID keyboard events (consumer page 0x0C, usages 0x6F, 0x70, 0xE9) through `IOHIDEventSystemClientDispatchEvent`, as user and as root over ssh: BezelServices did not call the helper (no HID path from a headless ssh session into the session's event system).  Needs a real key from the VM's display (QEMU monitor `sendkey`) in a later round.
 * **Not done:** Wi-Fi/Bluetooth on a desktop, hosted status items (WindowServer stream), the pearOS-owned MediaRemote client.
+
+## Round 6 (controlcenter): observations on the Mac VM
+
+Reims Mac VM, snapshot=on overlay, under flock /tmp/macvm.lock; powered off and lock released afterwards.
+
+### Brightness / volume OSD (still not observed)
+- Spy listener on com.apple.OSDUIHelper (gui/501, Apple's job booted out) works: a kickstart shows "== listening".
+- QEMU monitor `sendkey` reaches the guest (meta_l-spc opened Spotlight), but `f14`, `f15`, `f1`, `f2`, `volumeup`, `volumedown` never produced an OSDUIHelper request and BezelServices never started.
+- Reason (hypothesis): macOS only maps brightness/volume usages for Apple keyboards, and the QEMU usb-kbd is generic. Next try: a QEMU `usb-host`/custom HID consumer-control device (usage page 0x0C, 0xE9/0xEA/0x6F/0x70) or an Apple vendor/product id on the emulated keyboard.
+
+### Privacy indicator feed (screen recording, observed)
+`screencapture -V 4` on the VM, `log stream` filtered on ControlCenter, replayd, tccd:
+- Apple's ControlCenter (pid 409, com.apple.controlcenter) does not log any sensor line. Its only ReplayKit/ScreenCaptureKit lines are `-[RPDaemonProxy purgePickersForApplicationBundleID:]` and `-[SCControlCenterManager updatePickersWithType:config:bundleID:]`.
+- replayd decides the indicator: `+[SCScreenCaptureSession windowRecordingIndicatorWithClientOutputType:fullDisplayShare:]` and `shouldDisableWindowSharingIndicatorWithClientOutputType:`.
+- The TCC check is kTCCServiceScreenCapture, requestor com.apple.replayd, accessor com.apple.screencapture.
+- Conclusion: for screen capture, ControlCenter talks to replayd (RPDaemonProxy / SCControlCenterManager). Camera and microphone feeds (CoreMediaIO, CoreAudio attributions via tccd) are not observed: the VM has no camera or mic.
+- Not implemented: a pearOS privacy indicator. The pearOS ControlCenter (com.pearos.controlcenter) runs as a hosted process under Apple's ControlCenter status-item scenes on this VM (FrontBoard scene `...-Aux[1]-NSStatusItemView`).
+
+### CI
+d `mediaremoted`: cross-build job green; the macOS protocol job (macos-15) stayed queued (no runner capacity). Protocol test remains verified on the Mac VM only.
