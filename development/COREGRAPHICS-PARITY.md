@@ -42,6 +42,28 @@ macos-latest: 8,419 of 9,107 lines identical (92.4 %), 8,592 (94.3 %) within 1e-
 * `CGDataProviderGetInfo` is not implemented: Apple's answer is a pointer that is neither the user info nor NULL.
 * CoreText: waits for the font decision.
 
+## Round 3 (2026-12-16): path clipping, path state, gradients (started)
+Code: `CoreGraphics` branch `feature/cg-slice-geometry-bitmap` (`src/CGBitmapContext.c`, new `src/CGGradient.c`); tests: sections `clips`, `gradients`, `gradprobe`, `ditherprobe` of `test/slice_test.c`.
+
+New functions (about 17): `CGContextClip`, `CGContextEOClip`, `CGContextClipToRects`, `CGContextGetClipBoundingBox`, `CGContextIsPathEmpty`, `CGContextGetPathCurrentPoint`, `CGContextGetPathBoundingBox`, `CGContextCopyPath`, `CGContextDrawPath`, `CGContextFillRects`, `CGContextStrokeRectWithWidth`, `CGContextSetStrokeColorWithColor`, `CGGradientCreateWithColorComponents`, `CGGradientRetain/Release/GetTypeID`, `CGContextDrawLinearGradient` (first model, not fitted). A rotated `CGContextClipToRect` now works too (it was ignored before).
+
+| question | what Apple does | evidence |
+|---|---|---|
+| clip with an empty path | the clip does not change (not "clip everything") | clip.v7 |
+| path clip mask | 8-bit coverage per pixel; the fill is scaled by it; nested clips multiply; save/restore keeps them | clip.v*, clipgray |
+| `CGContextGetClipBoundingBox` | the control-point box of the clipping path (a curve's box includes its control points), intersected with the previous box and the context; `CGRectNull` when empty; in user space of the current CTM | clip.v8/v10/v11, cliprect.bbox* |
+| path queries | IsPathEmpty, current point, bounding box (control-point box) and CopyPath are in user space; no path gives CGRectNull / (0,0) / an empty path | pathq.* all equal |
+| `ClipToRects` | union of the rectangles | cliprects |
+| gradient pixels | NOT a plain linear ramp: the value is dithered with a fixed 16 x 16 pattern (floor or ceil of the exact value, per pixel; a constant colour of 127.5 gives 127 and 128 in a fixed pattern of period 16 in x) | gp.phalf, gp.pq, gp.p256 |
+
+Results: clips 20 of 24 bounding boxes equal (the rest differ by one ulp), path state queries all equal, clip pixel rows 200 of 200 except curve edges (same open curve flattening as for fills).
+The probes `ditherprobe` (16 x 32 pixels, 32 fractional steps, three channels) are there to read the 16 x 16 threshold matrix off Apple's output.
+
+### Open (round 3)
+* Gradient: the dither matrix and the exact position mapping (t) are not fitted; radial gradients, shading, `CGContextDrawShading` are missing.
+* Curves: ellipse edges differ by up to 4 % coverage (flattening is not Apple's; uniform splits of 2 to 12 per quarter do not fit better than tolerance 0.06).
+* Overlapping strokes (a rectangle and an ellipse stroked in one path): Apple's overlap is partly transparent where ours is full.
+
 ## Facts found by measuring Apple's (for APPLE-DECISIONS.md)
 | question | what Apple does | evidence |
 |---|---|---|
