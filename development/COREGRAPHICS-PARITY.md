@@ -78,9 +78,19 @@ Method: with a horizontal ramp every column has one value for all 16 rows, and t
 | mid-colour, alpha, gray destination | `palpha`, `p256g`, `phalf`, `pq`, `m64`, `m256` all equal once the table is used | gp.*, g4.m* |
 | dither rank 256 | the matrix holds 256 once; it was stored in an `unsigned char` (0) in round 3: fixed | g4.w32.row9 |
 
-Result of the change on the x86_64 runner data (probe rows equal, ours static run locally against macos-15-intel output): `gp.*` 7 of 9 probes all rows, `gs.slow*` all rows except vertical, `g4.*` all rows except `w512` (one pixel in 6 rows; a cell boundary that Apple's float arithmetic rounds the other way) and `w64v` (vertical). Before: linear gradients matched 93 of 360 rows.
+More facts from the same data (`ditherprobe3`, `grad.*`):
 
-Open in this round: the dither indexing of a vertical gradient (the matrix indexed [y][x] or [x][y] gives empty intervals on `g4.w64v`; `ditherprobe3` was added to read it), reversed and diagonal axes, cell rule for fractional lengths (L = 63.5 differs in a few pixels), multi-stop gradients (`g5.stops3`), the `K` rule beyond 4000.
+| question | what Apple does | evidence |
+|---|---|---|
+| dither on a vertical axis (device dx = 0) | reads another column of the matrix: column index = popcount(x) + (x >= 8) for x = 0..15 (only the first six columns are used); the row index is the buffer row | dr.v.* (256 of 256 pixels), g4.w64v, gs.slow256v all equal |
+| dither on reversed and diagonal axes | the ordinary matrix [row][column] | dr.r.*, dr.d.* (253 of 253 pixels read) |
+| origin of the dither matrix | the top left corner (floor) of the painted region: the context rectangle, cut by the clip box and, when the start or end is not extended, by the half planes at the ends of the axis. A diagonal axis (4,1)-(12,5) without extension starts the matrix one pixel to the left (column index x - 1) | grad.g0..g3.l3.o0 (24 of 24 rows) |
+| context alpha | the gradient pixel is dithered with the gradient's own alpha, then every channel and the alpha are multiplied by the context alpha and rounded: alpha 0.5 gives 128 everywhere, not 127/128 | grad.clipctm (6 of 6 rows) |
+| axis of a diagonal gradient | cell index is floor of the projection times K as for a horizontal one | grad.g*.l3 |
+
+Result (x86_64 runner macos-15-intel output of run 49834486374 against ours run locally, static): 21,162 of 22,243 output lines identical (95.1 %).  All gradient probes are equal (`grad.*` 367 of 367, `dr.*`, `dq.*`, `dp.*`, `gs.*`, `g5.*` 100 %) except `g4.w512` (6 of 16 rows) and `gp.p1000` (2 rows): one pixel each where u = t*K sits within 0.002 of a cell boundary and Apple's float arithmetic goes the other way (tried float32 products and incremental accumulation: no better).  Before round 4: linear gradients 93 of 360 rows.  The arm64 Apple output differs from the Intel Apple output in 265 of these lines (fused multiply-add), ours equals the arm64 output in the same number as the Intel one.
+
+Open in this round: radial gradients and shading; `K` beyond length 4000 (22 of 25 lengths fitted exactly, the rest only constrained by a 64 pixel window); whether the dither origin follows a clip other than a rectangle; reversed vertical axis; gradient with `CGContextSetBlendMode`.
 
 ## Facts found by measuring Apple's (for APPLE-DECISIONS.md)
 | question | what Apple does | evidence |
