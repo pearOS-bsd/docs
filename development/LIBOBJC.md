@@ -35,3 +35,15 @@ Repository `pearOS-bsd/libobjc`, branch `feat/objc4` (not merged).  Built on Fre
 * spi-core in the root: waits for the CI run that builds it (see STATE.md).
 * Dispatch workloops/kqueue timing with 6-7 GUI processes: the GUI processes cannot run in the no-cache root (no Foundation/AppKit of ours there yet).
 * The darwinator hang above is not analysed further (kernel side).
+
+# Round 4 (2026-12-16)
+
+* **CI green** (libobjc run 49813774719, branch `feat/objc4`): build, `macos` (diff of `diff`, `foundation`, `spi`, `spi-core`, `swift` against Apple's libobjc 228 plus Apple's objc4 suite on both libraries, including the new `objc_copyClassNamesForImage`, `getClass` hook and exception sections and the leaks-attach note) and `leakdebug`.  The earlier red runs were a missing `objc-exception.h` include in `spi.m` (fixed) and the leaks attach case.
+* **`spi-core` in the no-cache root.**  `spi-core.x86_64` (built on the Mac by that run) in the no-mac-m2 root with our libSystem (+libunwind), libc++/libc++abi (+typed new), libdispatch and libobjc, `kern.darwinator.use_cache=0` only for the run (restored to 1): exit 0, output equals `spi-core.ref` (Apple's libobjc output on the Mac) line for line, except the first line, which is the library path that `mac-test.sh` strips (`loaded /usr/lib/libobjc.A.dylib`: ours, from the root).  `DYLD_PRINT_LIBRARIES` lists libobjc, libobjc-trampolines, libSystem, libc++abi, libc++ and libdispatch from the root.  The run covers weak refs, associated objects, 7.68 million pool deallocs, side tables, image lists, the getClass hook and 12000 exceptions through 16 frames with 6 threads, on darwinator.
+* **Hand-off to stream no-mac-m2** (not done by this stream, their chain): (1) add `libunwind` to the EXTRA list of `libsystem/tools/umbrella.sh` as called from `chain.sh`, so `libSystem.B` re-exports `__Unwind_Resume`; (2) take libcxx branch `feat/typed-new` (builds LLVM's `vendor/apple/shims.cpp`; libc++abi exports `__ZnwmSt19__type_descriptor_t`, `__ZnamSt19__type_descriptor_t`).  Without both, every program with `@finally`/C++ weak defs dies in dyld in the no-cache root.
+* **Hand-off to stream darwinator:** `dispatch_test` x 6 in parallel hangs (main thread in `ulock_wait`, workers in `darwin_psynch_rw_wait` / `darwin_workq_kernreturn`) in 8 of 25 rounds with our libdispatch and 15 of 25 with Apple's from the cache.  Repro: `libdispatch/test/darwinator-root.sh` (branch `feat/dispatch-r3`) or the loop in it.  Kernel side, not libdispatch.
+
+## Not done (round 4)
+* Apps and the login session on ours (needs the Mac VM and a launchd-wide environment; the bootout/bootstrap per job method of round 2 covers only the agents).
+* Workloop/kqueue timing with GUI processes (no Foundation/AppKit of ours in a no-cache root yet).
+* Merging `feat/objc4`, `feat/macho-dylib`, `feat/dispatch-r3`, libcxx `feat/typed-new`: waits for the owner or the release.
