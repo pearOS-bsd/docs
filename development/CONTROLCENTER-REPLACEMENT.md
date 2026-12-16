@@ -436,3 +436,10 @@ Reims Mac VM, snapshot=on overlay, under flock /tmp/macvm.lock; powered off and 
 
 ### CI
 d `mediaremoted`: cross-build job green; the macOS protocol job (macos-15) stayed queued (no runner capacity). Protocol test remains verified on the Mac VM only.
+
+## Round 7 (controlcenter)
+
+* **mediaremoted CI:** d run 49788770952 (macos-15 protocol job) finished green (5m13s), as did the Linux cross-build.  The protocol test now passes on the Mac VM and on a runner.
+* **Notification list, store step done:** `d/bsd/usernoted` keeps the delivered list in Apple's store, `<dir>/db2/db` (SQLite: `dbinfo`, `app`, `record`, `requests`, `delivered`, `displayed`, `categories`, trigger `app_deleted`; `record.data` binary plist `styl/app/uuid/date/srce/orig/req{iden,titl,subt,body,dest}`; `delivered.list` = 16-byte uuids), module `WSUNStore`.  Default directory is now `~/Library/Group Containers/group.com.apple.usernoted`; `db.plist` (authorisations, Focus, app name/path, which Apple's schema has no place for) stays beside it.  Tests: `bsd/usernoted/test/store_test.m` (schema, plist keys, uuid list, replace, persistence, removal) passes on the FreeBSD VM (GNUstep); the real daemon + `wsnotify` wrote app/record/delivered rows (record.data 206 bytes, list = the record's uuid).  Not yet checked: that Apple's own usernoted accepts our file (needs the Mac VM: copy our db2 over the snapshot's and call `getDeliveredNotifications`), and the `build` field of dbinfo is not written.
+* **Still the wsbsd protocol:** the client side (panel to usernoted, `com.apple.usernoted` service) is unchanged; the five `com.apple.usernotifications.listener` selectors are not served yet (rule 8a open).  Fraction: store format about 70 percent (requests/displayed/categories lists not written), listener 0.
+* **Not done this round:** brightness OSD keys, privacy indicator server, MediaRemote client, hosted status item, Wi-Fi/Bluetooth on a real desktop.
