@@ -32,7 +32,7 @@ New functions (about 45): `CGDataProvider` (CreateWithData, CreateWithCFData, Co
 | dashes | pieces cut along the flattened path; lines 1 pixel wide or thinner show no cap whatever the cap style | dash.* |
 
 ### Result of the round (macos-latest, last run)
-See `CoreGraphics/README.md`; final numbers are written there from the CI artifact.
+macos-latest: 8,419 of 9,107 lines identical (92.4 %), 8,592 (94.3 %) within 1e-12; static and interposed equal; 172 of 727 functions named (23.7 %).  Details in `CoreGraphics/README.md`.
 
 ### Open
 * Colour interpolation: for pixel values that are not 0 or 255 about 2 of 32 values differ by 1 (Apple keeps more bits than 8; the 8-bit shift model is exact for impulses, a rounded model is better for colours; neither fits both).  Fitting needs a probe with two arbitrary values per tap.
