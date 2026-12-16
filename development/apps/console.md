@@ -1,6 +1,6 @@
 # Console (apps/console, branch feature/console)
 
-Our `Console.app` (`com.apple.Console`), an AppKit program written from what the original of macOS 26.7.2 shows.  Status on 2026-12-16: **written and pushed, not yet compiled** (the shared Mac VM lock was not available for 1.5 hours; the build and the side by side comparison are still to do).
+Our `Console.app` (`com.apple.Console`), an AppKit program. Status 2026-12-17: **builds and starts on the Mac VM (macOS 26.7.2), merged to apps main**; the window (1000 x 500 at 140,165), sidebar, tabs, empty state and info pane look like the original in a side by side picture; menus were built from the original's tree but our menu dump was not finished in the turn (not diffed); streaming ran only to the point of a picture.
 
 ## What it is meant to do
 * Window 1000 x 500 at 140,165 (the original's size and place, read with the accessibility API), unified toolbar with title `Console` and subtitle `N messages`, sidebar (Devices, Reports: Crash Reports, Spin Reports, Log Reports, Diagnostic Reports, Mac Analytics Data, system.log), tab row (All Messages / Errors and Faults), message table, info pane, empty state "No Messages / Start streaming".
