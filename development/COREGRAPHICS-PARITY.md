@@ -167,3 +167,16 @@ New: CGEvent and CGEventSource data model (`src/CGEvent.c`, 33 functions: source
 CoreText (`feature/ct-notes`): CTRunDelegate (Create, GetRefCon, GetTypeID, dealloc callback on release) and CTRubyAnnotation (Create, CreateCopy, alignment, overhang, size factor, text per position) added with probes for invalid enums, versions and equality. Not compiled locally (needs the Apple headers): the macOS runner is the first compile. 9 + 10 = 19 CoreText functions of about 200; still 0 that need fonts.
 
 Honest numbers: CoreGraphics real implementations about 220 + 33 (events, data model only) of 727 declarations; CoreText 19 of about 200.
+
+### Round 4, later additions (found by fitting against Apple's output of run 49885357780)
+| question | what Apple does | evidence |
+|---|---|---|
+| bounding box of a cubic (`CGPathGetPathBoundingBox`) | roots of the derivative by the stable quadratic formula (`q = -(B + sign(B) sqrt(D))/2`, roots `q/A` and `C/q`), value by Horner's rule in the power basis; Bernstein form and plain `(-B +- sqrt D)/2A` do not reproduce its low bits | p.mixed (0x1.f46b1348b68p-7) and p.xf0 (0x1.499ef89797754p+2) both fit; all `p.xf#`, `p.mixed`, `p.closed*` pathbbox rows now equal |
+| `CGPathAddArc` pieces | quarter turns from the start angle, the remainder last (not equal division): an arc of 4.28 rad = 90, 90, 71 degrees; quarter pieces use kappa 0.5522847498 | p.arc9, p.arc10, p.arc15: control points equal in all untransformed cases (el rows 63 -> 68 of 92, arcm 77 -> 80 of 114) |
+| `CGPathAddArc` with a matrix, small angle (0.001 rad) | differs from ours by about 1e-12 relative in the control points (Apple: `0x1.e80a3d70a75c4p+5`, ours `...76b5`); the formula `4/3 (1-cos(d/2))/sin(d/2)` reproduces it but breaks the untransformed arcs, so the transformed path of Apple is computed differently: open | arcm13 |
+
+Caveat for local fits: the local build uses glibc `sin`/`cos`; Apple's libm differs in the last bit, so ULP-level lines can differ locally and on the runner. Only conclusions from arithmetic (no libm) are safe: the bounding box fits are.
+
+Also added: CGFunction and CGDataConsumer (objects with release callbacks; 7 functions), section `objs`; its Apple-only part draws axial and radial shadings through a function (6 shapes, with the number of evaluate calls) so that the next round can fit how Apple samples the function before CGShading is written.
+
+Local count of equal lines against Apple's output (no CF lines): ea324aa 23619 of 25046, now 23827 (+208).
