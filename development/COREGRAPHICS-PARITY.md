@@ -54,13 +54,14 @@ New functions (about 17): `CGContextClip`, `CGContextEOClip`, `CGContextClipToRe
 | `CGContextGetClipBoundingBox` | the control-point box of the clipping path (a curve's box includes its control points), intersected with the previous box and the context; `CGRectNull` when empty; in user space of the current CTM | clip.v8/v10/v11, cliprect.bbox* |
 | path queries | IsPathEmpty, current point, bounding box (control-point box) and CopyPath are in user space; no path gives CGRectNull / (0,0) / an empty path | pathq.* all equal |
 | `ClipToRects` | union of the rectangles | cliprects |
-| gradient pixels | NOT a plain linear ramp: the value is dithered with a fixed 16 x 16 pattern (floor or ceil of the exact value, per pixel; a constant colour of 127.5 gives 127 and 128 in a fixed pattern of period 16 in x) | gp.phalf, gp.pq, gp.p256 |
+| gradient pixels (value) | dithered with a fixed 16 x 16 threshold matrix (a permutation of 1..256, the same for all channels, indexed by device pixel x and buffer row y, both mod 16): byte = floor(value x 255 + (rank - 0.5) / 256). Read off 256 fractional steps of a constant colour; reproduced 4096 of 4096 rows of the probe, and slow ramps (one byte level over 256 pixels) 4093 of 4096 pixels with t = (x + 0.5) / length | dq.j*, gs.slow256 |
+| gradient pixels (full-range ramp) | NOT explained: black to white over 256 pixels follows floor(ideal + dither) in only 790 of 1024 pixels (a free linear fit gives 797); the error looks like a position jitter of about +-0.4 pixel that is invisible on slow ramps. Not fitted | gp.p256 |
 
-Results: clips 20 of 24 bounding boxes equal (the rest differ by one ulp), path state queries all equal, clip pixel rows 200 of 200 except curve edges (same open curve flattening as for fills).
+Results (macos-15-intel, x86_64, run 49821926376, static = interposed): 14,386 of 15,411 output lines identical (93.3 %), 14,550 within 1e-12.  Clip pixel rows 235 of 240 (the rest are curve edges), clip bounding boxes 22 of 24 (the rest differ by one ulp), path state queries all equal, constant-colour gradients (dither matrix) all equal, `DrawPath` 31 of 50 rows (ellipse edges and overlapping strokes), linear gradients 93 of 360 rows (full-range ramps unexplained), arm64 run queued (the macOS runner queue was 10 to 25 minutes, several jobs were never acquired; the workflow now also runs on `macos-15-intel`, which took 30 to 50 seconds when it ran).
 The probes `ditherprobe` (16 x 32 pixels, 32 fractional steps, three channels) are there to read the 16 x 16 threshold matrix off Apple's output.
 
 ### Open (round 3)
-* Gradient: the dither matrix and the exact position mapping (t) are not fitted; radial gradients, shading, `CGContextDrawShading` are missing.
+* Gradient: full-range ramps are off by up to one level (see the table); radial gradients, shading, `CGContextDrawShading` are missing; alpha stops and gray destinations are not fitted (probes `gp.palpha`, `gp.p256g` are in the output).
 * Curves: ellipse edges differ by up to 4 % coverage (flattening is not Apple's; uniform splits of 2 to 12 per quarter do not fit better than tolerance 0.06).
 * Overlapping strokes (a rectangle and an ellipse stroked in one path): Apple's overlap is partly transparent where ours is full.
 
