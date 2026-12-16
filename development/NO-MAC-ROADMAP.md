@@ -105,6 +105,14 @@ Measured: the six daemons of `d/darwin` that have a `build.sh` and no framework 
 * **Fixed on the way**: the workflow's second LLVM clone failed because `dyld/tools/sdk/build-dyld.sh` already makes `$W/llvm-libcxx`; it now reuses it and widens the sparse set.
 * **Next**: the six remaining C daemons in the same root (add to `assemble.sh`/`m2.sh`), then CoreFoundation of ours (M3) for cfprefsd, then a lab boot with no cache disk.
 
+## M2 round 2: opendirectoryd and runningboardd in the same root (2026-12-16, `d` run 49788522317 green)
+* **Added to the no-Apple-file root** (now 5 daemons of about 10 C ones: launchd, notifyd, distnoted, opendirectoryd, runningboardd): both are started by our launchd from their job plists at the first look-up.  `odtest` (new, `d/darwin/opendirectoryd/test/odtest.c`, libxpc only) sends the requests Libinfo sends (getpwuid, getpwnam found and not found, getgrgid, an unknown rpc) through `xpc_pipe_create` / `xpc_pipe_routine`.  `m2.sh` checks the replies (root, uid 0, gid 0, group wheel, error 2 for an unknown user, rc 5 = EIO for the call that is not served).
+* **Same client against Apple's and ours** (macOS 15 and 26 runners, `opendirectoryd/test/mac.sh`: Apple's service vs our daemon as a system job with other names): output IDENTICAL except TIME (Apple 3-4 ms, ours 19 ms).
+* **Two libxpc differences found and fixed** (they were why the first runs failed with rc 32 = EPIPE): (1) a message that arrives at a listener without a handshake (an xpc pipe request) now gets an implicit peer connection that the listener's handler receives, as Apple's libxpc does; before, it was dropped; (2) `xpc_pipe_routine` returns EIO (5), not EPIPE, when the daemon drops the request (send-once notification), as Apple does.
+* **Timings** (GitHub runner): odtest including the on-demand start of opendirectoryd 96 ms; launchd up 10 ms; dntest 1,044 ms (unchanged: the cold start of distnoted); notifytest 110 ms; whole build 239 s.
+* **runningboardd**: only started on demand and looked up (`lookuptest com.apple.runningboard` = kr 0, process present); no wire client against it yet, so this is a start proof, not a behaviour proof.
+* **Not done**: tccd (needs sqlite3), lsd-stub (needs the `__qtn_*` quarantine calls), wsbridge, hid-stub; getpwnam through our own libsystem_info over XPC (Libinfo of ours answers from `/etc`, not from opendirectoryd); cfprefsd (CoreFoundation, M3); a boot of the image with no cache disk; our libraries in place of Apple's on the Mac VM.
+
 ## Done / not done (2026-11-20)
 * Done: the Mac side starts from the cache disk in the image (macdeps rc script), Control Center of ours runs on it.
 * Not started: steps 1, 2, 4, 5.  Step 3: only `/open` (AppKit, Cocoa, stand-ins) and the open sources in `upstream/` of the runtime repositories.  (State of 2026-11-20; steps 1 and 2 are done since, and M1 above.)
