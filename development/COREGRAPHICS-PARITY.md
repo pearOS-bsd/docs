@@ -92,6 +92,27 @@ Result (x86_64 runner macos-15-intel output of run 49834486374 against ours run 
 
 Open in this round: radial gradients and shading; `K` beyond length 4000 (22 of 25 lengths fitted exactly, the rest only constrained by a 64 pixel window); whether the dither origin follows a clip other than a rectangle; reversed vertical axis; gradient with `CGContextSetBlendMode`.
 
+## Round 5 (2026-12-16 evening): radial gradient fitted, more paths and contexts, CoreText data objects
+Code: `CoreGraphics` branch `feature/cg-slice-geometry-bitmap` (`src/CGBitmapContext.c`, `src/CGPath.c`; test sections `gradprobe7`, `paths2`, `ctx2`), `CoreText` branch `feature/ct-notes` (`src/CTParagraphStyle.c`, `test/ct_test.c`, workflow `ct-diff.yml`).
+
+### Radial gradients (probe `gradprobe6`, Apple output of run 49844746188, macos-15-intel)
+Fitted with a small Python model on the 12 probe shapes (768 pixel rows); ours now equals Apple's in 756 of 768 rows (the other 12 rows: 4 each in `off`, `off0`, `big`, one or two pixels where a cell boundary is within float noise, as for linear gradients).
+
+| question | what Apple does | evidence |
+|---|---|---|
+| colour per pixel | same lookup table as the linear gradient: s of the circle through the pixel centre, `j = floor(s*K - 0.002)`, colour at `(j+0.5)/K`; the exact end colours outside [0,1] (extend options) | g6.* : 0 of 2472 pixels with a wrong cell in `conc` |
+| table size K | `K = 16*ceil((L+2)/16) - 2` with `L` = distance of the centres + the larger radius, in device pixels (scale 2 doubles L). Seen: L 6 -> 14, 28 -> 30, 36 -> 46, 200 -> 206. The alternatives "radius difference" and "end radius" fit the same 12 shapes except `off` (K 46): only `distance + max(r0, r1)` fits all | g6.off (4092 of 4096 pixels at K 46), g6.big |
+| dither matrix | the same 16 x 16 matrix as linear gradients, row = buffer row; column = pixel x, EXCEPT when the start is a point on the end centre (a plain circle): then the column is `(x - ox + 1) >> 1` (read off the 16 x 32 period of the data, 100 % consistent) | g6.conc, big, sm, sc (all pixels) |
+| dither origin | the top left of the painted region: the whole context when an extend option is set, else the box of the union of both circles (floor) | conc0 (4,4), ring0 (8,8), off0 (20,12): all pixels |
+
+Still open for radial: the two uncertainties are probed in `gradprobe7` (21 shapes: radii with the larger one first and last, one extend option only, cones with a start radius, a scaled CTM, far apart centres); results in the next round.
+
+### Paths and contexts added (first model, not yet compared: CI queue)
+`CGPathAddRects`, `CGPathAddRelativeArc`, `CGPathAddArcToPoint`, `CGPathCreateCopyByTransformingPath`, `CGPathCreateMutableCopyByTransformingPath`, `CGPathIsRect`, `CGPathContainsPoint`; `CGContextAddLines/AddRects/AddArcToPoint`, `Convert{Point,Size,Rect}To{Device,User}Space`, `GetUserSpaceToDeviceSpaceTransform`, `SetFillColor/SetStrokeColor` (components), `SetFill/StrokeColorSpace`, `Flush`, `Synchronize`, text matrix, text position, text drawing mode, character spacing, font size (state only: no text is drawn). The model for `ArcToPoint` is the textbook tangent arc; `IsRect` and `ContainsPoint` are guessed from the headers; every one of them is a group in the test output (`q.*`, `x2.*`) to be compared with Apple's before it is believed.
+
+### CoreText: the first two classes
+`CTParagraphStyle` (Create, CreateCopy, GetValueForSpecifier, GetTypeID) and `CTTextTab` (Create, GetAlignment, GetLocation, GetOptions, GetTypeID) as real CF objects. They need no font files, so the font decision does not block them. Defaults are guesses (alignment natural, writing direction natural, rest 0) until the first run of `ct-diff.yml` against Apple's shows the real ones.
+
 ## Facts found by measuring Apple's (for APPLE-DECISIONS.md)
 | question | what Apple does | evidence |
 |---|---|---|
