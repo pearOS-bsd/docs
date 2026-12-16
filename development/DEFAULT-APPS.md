@@ -183,22 +183,22 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | Games | Applications | com.apple.games | SwiftUI+AppKit | 330 | 10.8 | 9 | 19 | 0 | 4 | yes | Pames |  |
 | Messages | Applications | com.apple.MobileSMS | none/C | 356 | 7.6 | 9 | 92 | 0 | 4 | no |  |  |
 | Siri | CoreServices | com.apple.Siri | AppKit | 406 | 8.6 | 15 | 50 | 0 | 4 | yes | Piri |  |
-| Stocks | Applications | com.apple.stocks | none/C | 459 | 4.8 | 24 | 33 | 0 | 4 | no |  |  |
+| Stocks | Applications | com.apple.stocks | none/C | 459 | 4.8 | 24 | 33 | 0 | 4 | no |  | written (apps/stocks, feature/stocks): welcome page, watchlist panel, news column, no data; original is Mac Catalyst |
 | PIPAgent | CoreServices | com.apple.PIPAgent | SwiftUI+AppKit | 561 | 1.3 | 2 | 0 | 0 | 4 | no |  |  |
 | Keychain Access | CoreServices/Applications | com.apple.keychainaccess | SwiftUI+AppKit | 648 | 3.8 | 1 | 0 | 17 | 4 | yes | Keyring Access |  |
 | Print Center | Applications/Utilities | com.apple.printcenter | SwiftUI+AppKit | 691 | 4.3 | 5 | 1 | 0 | 4 | no |  |  |
 | WidgetKit Simulator | CoreServices | com.apple.widgetkit.simulator | SwiftUI+AppKit | 726 | 4.1 | 5 | 4 | 2 | 4 | yes | Widget Simulator |  |
 | screencaptureui | CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  |  |
-| Home | Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  |  |
+| Home | Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  | written (apps/home, feature/home): signed-out window and menus; HomeKit not available; original is Mac Catalyst |
 | Screen Sharing | Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  |  |
 | Feedback Assistant | CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  |  |
-| Tips | Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  |  |
+| Tips | Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  | written (apps/tips, feature/tips): window, home page and menus as the original (own texts); original is SwiftUI, id com.apple.helpviewer |
 | Calculator | Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  | Basic mode done: apps/calculator |
 | QuickTime Player | Applications | com.apple.QuickTimePlayerX | SwiftUI+AppKit | 1627 | 7.2 | 8 | 6 | 20 | 4 | yes | PickTime Player |  |
 | AVB Configuration | CoreServices | com.apple.AVB-Audio-Configuration | AppKit | 2009 | 8.9 | 3 | 0 | 49 | 4 | no |  |  |
 | WallpaperAgent | CoreServices | com.apple.wallpaper.agent | AppKit | 2098 | 5.2 | 13 | 3 | 0 | 4 | no |  |  |
 | AirPort Utility | Applications/Utilities | com.apple.airport.airportutility | AppKit | 2355 | 42.5 | 3 | 0 | 36 | 4 | yes | PirPort Utility |  |
-| VoiceMemos | Applications | com.apple.VoiceMemos | AppKit | 3104 | 9.3 | 21 | 12 | 0 | 4 | no |  |  |
+| VoiceMemos | Applications | com.apple.VoiceMemos | AppKit | 3104 | 9.3 | 21 | 12 | 0 | 4 | no |  | written (apps/voicememos, feature/voicememos): window and menus as the original; recording untested; original is Mac Catalyst |
 | UniversalControl | CoreServices | com.apple.universalcontrol | none/C | 3203 | 7.8 | 15 | 4 | 0 | 4 | no |  |  |
 | Calendar | Applications | com.apple.iCal | AppKit | 3687 | 13.6 | 30 | 32 | 35 | 4 | no |  |  |
 | WindowManager | CoreServices | com.apple.WindowManager | AppKit | 4924 | 10.5 | 15 | 0 | 0 | 4 | no |  | exists: apps/windowmanager-cocoa |
@@ -227,7 +227,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | Journal | Applications | com.apple.journal | AppKit | 10825 | 47.0 | 27 | 13 | 0 | 5 | no |  |  |
 | Books | Applications | com.apple.iBooksX | AppKit | 11582 | 119.4 | 29 | 36 | 7 | 5 | no (Apple Books is) |  |  |
 | Finder | CoreServices | com.apple.finder | SwiftUI+AppKit | 12528 | 49.5 | 41 | 8 | 78 | 5 | yes | Pinder | exists: apps/finder-cocoa |
-| Weather | Applications | com.apple.weather | AppKit | 12778 | 37.4 | 25 | 13 | 1 | 5 | no |  |  |
+| Weather | Applications | com.apple.weather | AppKit | 12778 | 37.4 | 25 | 13 | 1 | 5 | no |  | written (apps/weather, feature/weather): window and panels as the original, no data (WeatherKit); original is Mac Catalyst |
 | TV | Applications | com.apple.TV | AppKit | 20265 | 79.7 | 36 | 23 | 28 | 5 | no (Apple TV is) |  |  |
 | Maps | Applications | com.apple.Maps | AppKit | 24339 | 83.4 | 61 | 54 | 1 | 5 | no |  |  |
 | Freeform | Applications | com.apple.freeform | SwiftUI+AppKit | 28865 | 126.6 | 27 | 12 | 15 | 5 | yes | Peeform |  |
