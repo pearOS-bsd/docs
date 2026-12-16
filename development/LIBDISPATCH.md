@@ -54,3 +54,7 @@ override, not from our library; with no override nothing crashed.
 * Not built: the introspection and profile variants, `libswiftDispatch` (the Swift overlay; the Mac's is used), arm64.
 * Behaviour is shown for what the programs above exercise.  Dispatch is about 300 exported functions: not each one is compared.  Data symbols
   `_dispatch_queue_offsets` and `_dispatch_allocator_layout` have the same bytes as the Mac's.
+
+## Correction (2026-12-16, libobjc round)
+The whole-session run above set the variable with `launchctl setenv`; a re-check with `vmmap | grep DIR` (see LIBOBJC.md) shows that Finder, Dock, SystemUIServer, ControlCenter and NotificationCenter restarted by `killall` do NOT receive it (launchd starts them without it) and keep Apple's libraries.  What took ours: the daemons (cfprefsd, lsd, mdworker ...) and applications started with `open --env DYLD_LIBRARY_PATH=DIR`.  Treat "ours mapped in every one of them" as true only for those.
+
