@@ -156,5 +156,8 @@ Fractions are measured, not hoped: exports are checked by name against the expor
 * Done: the Mac side starts from the cache disk in the image (macdeps rc script), Control Center of ours runs on it.
 * Not started: steps 1, 2, 4, 5.  Step 3: only `/open` (AppKit, Cocoa, stand-ins) and the open sources in `upstream/` of the runtime repositories.  (State of 2026-11-20; steps 1 and 2 are done since, and M1 above.)
 
+## Step 3: libobjc (2026-12-15, branch `feat/objc4` of `libobjc`)
+`libobjc.A.dylib` and `libobjc-trampolines.dylib` build from objc4-951.1 on FreeBSD, with the same 409 exports as Apple's libobjc 228.  Put in place of Apple's with `DYLD_LIBRARY_PATH`, `test/diff.m` prints the same on macOS 26 (CI) and under darwinator with the Mac's dyld cache (lab VM).  Not in the image; the `use_cache=0` world still needs the names of `libobjc/src/link/*.syms` from libSystem, libc++ and libc++abi.  New in libobjc 228 and written from the binary: `_objc_setHook_methodSetImplementation` (details in the `libobjc` README).
+
 ## How a new session continues
 Start with step 1 (cfprefsd) and step 2 (dyld); record every measurement of Apple's behaviour next to the code; update this file and `pearos-skill/skills/pearos/STATE.md` at each milestone.
