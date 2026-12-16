@@ -30,7 +30,7 @@ Status: **started** (code in our repositories), **partial** (shim / reader / sma
 | 22 | HIToolbox, HIServices, ApplicationServices | menus, events, Carbon | closed | none | `HIToolbox` |
 | 23 | Private frameworks used by Finder/Dock/Settings | ~50 names: Accounts, CloudKit, Sharing, TimeMachine, UserManagement, ViewBridge, WidgetObservation ... | closed | partial: shims in `SDK/src` (old GNUstep path) | one repo `PrivateFrameworks` |
 | 24 | Swift runtime (libswiftCore, Concurrency, Foundation overlays) | Swift | open (swift repo) | none | `swift-runtime` |
-| 25 | libicucore, libxml2, zlib, sqlite3, libcurl ... | third-party | open | none | `thirdparty` |
+| 25 | libicucore, libxml2, zlib, sqlite3, libcurl ... | third-party | open | **libicucore built** (below); the others none | `thirdparty` |
 | 26 | WebKit, JavaScriptCore | web | open | none | not planned |
 
 ## Reading the table
@@ -38,3 +38,13 @@ Status: **started** (code in our repositories), **partial** (shim / reader / sma
 - Rows 8–11 are the big ones (Foundation, CoreGraphics, CoreText): no open Apple source; alternatives: swift-corelibs-foundation + our own CoreGraphics.
 - Rows 12–16 are what we already write (QuartzCore, SkyLight, AppKit, CoreUI).
 - Row 15 (UIFoundation, the text system) is the largest missing piece for an AppKit that does not use the cache.
+
+## libicucore (2026-12-15, `thirdparty/icu`, branch `icu`)
+
+* What Apple ships: ICU 78.1 (`LC_ID_DYLIB` current version 78.1, data `icudt78l`), read from the 26.7.2 shared cache.  The matching source is apple-oss-distributions/ICU tag `ICU-76142.5.1.200`: the tag name says 76, the tree is 78.1.
+* Built from that tree with the flags of Apple's makefile, plus tz 2026f.  8996 of 8996 exports.
+* On a macOS 26 CI runner: the same 8385 lines of results as Apple's library, and Apple's Foundation gives the same 138 lines on top of ours.
+* On pearOS (lab VM): the same 8385 lines as Apple's library from the cache, with our data file.  Not part of the image yet.
+* On macOS 26.7.2 (Mac VM) Finder, Dock, Spotlight, TextEdit, System Settings, Calendar and Calculator ran on it through `launchctl debug --environment` / `open --env`; details in `thirdparty/icu/README.md`.  Sandboxed programs need the data at `/usr/share/icu`.
+* Needs a Mac or a macOS runner to build; a cross build with our own SDK is open.
+* **Data file into the image (2026-12-16).**  The `icu` workflow (manual run) now publishes release `icu-78.1` of `pearOS-bsd/thirdparty`: `icu-data-78.1.tar.gz` (`icu/icudt78l.dat` 35 MB, `icutzformat.txt`, `LICENSE.ICU`) and `libicucore-pearos-x86_64.tar.gz`.  `iso/build.sh` (branch `feature/icu-data`) installs the data file as a real `/usr/share/icu` when `ICU_DATA_OURS=1` (`ICU_DATA_TARBALL=<file>` for a local copy), instead of linking Apple's from the cache disk.  Default is unchanged until an image with it has booted and been scored; checked so far: the release download, the tar layout and the install step on the laptop.  Not done: the dylib itself in the image (nothing in the image loads `/usr/lib/libicucore.A.dylib` outside the shared cache, which comes from the disk), arm64.
