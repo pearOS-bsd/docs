@@ -42,3 +42,6 @@ A hosting view with Text, Circle and Rectangle shows on pearOS (shapes and text)
 
 ## RenderBox on screen (2026-12-14)
 SwiftUI `Canvas`, `drawingGroup` and gradients are drawn by Apple's RenderBox on our Metal and are on screen as on the Mac (lab VM and GPU VM).  Layout of the pieces: `Metal/docs/API-SURFACE.md` (measured surface, gaps, row 6), `WindowServer/docs/STATUS.md` (contents that are an IOSurface), `d/darwin/carender-stub/README.md` (surface ports).  The helper (`metal2vulkan`, branch `pearos`), the driver (`Metal`), `carender-stub` (`d`) and WindowServer belong together.
+
+## Round 3 (2026-12-16, stream appkit-swiftui)
+OpenSwiftUI was evaluated in round 1 and 2 of the settings stream (`SYSTEM-SETTINGS.md`, "Evaluation: OpenSwiftUI" and "round 2": OpenSwiftUICore builds on Linux, taken by file, not as a package; DarwinPrivateFrameworks: nothing taken).  No SwiftUI code was written in this round: the slice that lets the simplest apps run came first from AppKit (display path of `NSView`, `APPKIT-SAME-AS-APPLE.md` section 3e), because SwiftUI's hosting view sits on `NSView` / `NSWindow` display and layers.  Next for SwiftUI: a Swift toolchain on pearOS is the blocker for OpenSwiftUI itself (no `swift` there), so the S track continues in the settings stream on the Linux/macOS runners.
