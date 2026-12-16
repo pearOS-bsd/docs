@@ -4,8 +4,10 @@ Goal: what macOS does.  Even root cannot change protected system files, replace 
 kernel modules that are not part of the system, or debug protected processes.  Same interfaces: `csrutil`,
 `csr_check` / `csrctl`, `rootless.conf`, the `com.apple.rootless` attribute and entitlements.
 
-Status: **milestone 1** (branch `sip-milestone-1` of `darwinator`, directory `rootless/`).  Off by default:
-the image does not build or load it.  The owner turns it on.
+Status: **milestone 2** (branch `sip-milestone-2` of `darwinator`, directory `rootless/` and `src/rootless.c`; builds on
+`sip-milestone-1`).  Off by default: the image does not load it, and builds it only with `PEAR_SIP=1` (branch `sip-iso`
+of `iso`).  The owner turns it on with `csrutil enable` from the recovery system.  Camera / privacy indicator design:
+`PRIVACY-INDICATOR.md`.
 
 ## Evidence: what Apple does
 
@@ -79,9 +81,21 @@ daemon must be the only entitled program.
 
 ## Updates
 
-1. An updater that runs on the live system is a protected, static program with `com.apple.rootless.install`;
-   after installing it runs `mkrootless` again (new files have no mark: inheritance is not implemented).
-2. Or the update is applied to another boot environment, or from recovery, where the policy is not loaded.
+New objects.  macOS gives a new object the flag of its directory.  `mac(9)` has no hook that sees the new vnode on
+every file system (`mpo_vnode_create_extattr` is called only by UFS with `MNT_MULTILABEL`, not by ZFS), so the
+policy **cannot mark by itself**.  What exists (milestone 2):
+
+- when a program that may write (installer entitlement) creates or renames something into a protected directory, the
+  policy logs it and counts it in `security.mac.rootless.unmarked`;
+- `mkrootless -r / rootless.conf /usr/bin /usr/libexec ...` walks only the given trees and puts the marks the
+  configuration gives (seconds for a few directories, 6 s for the whole system).
+
+So the rule for an updater is: an update is applied by a static, protected program with
+`com.apple.rootless.install`, and it runs `mkrootless` over the directories it changed before it ends.  Until the
+updater has done that, the new files are writable by root (the directory is not).  Where this window is not
+acceptable, apply the update to another boot environment or from recovery, where the policy is not loaded and
+`csrutil enable` marks everything again.  The updater itself is not written (owner: update and installer come last,
+after a stable system).
 
 `pkg` and `freebsd-update` do not have the entitlement: with protection on they cannot change the base
 system.  Mac behaviour (only Apple's updater can) is the same, but FreeBSD users must be told.
@@ -90,9 +104,13 @@ system.  Mac behaviour (only Apple's updater can) is the same, but FreeBSD users
 
 `csrutil enable|disable|clear [volume]` works only when the running system says it is the recovery one
 (`pearos.recovery=1` in the recovery's loader configuration; root of the installed system cannot set it while
-protected).  It writes `<volume>/boot/loader.conf.d/rootless.conf` (`mac_rootless_load`,
-`csr-active-config`).  `csrutil status` works everywhere.  `/boot` is protected, so root cannot edit the
-setting from the running system.
+protected).  `enable` first runs `mkrootless` over the volume (the policy is not loaded in the recovery system, so the
+marks can be written; the volume's own `/usr/libexec/mkrootless` and `/System/Library/Sandbox/rootless.conf` are used)
+and fails without changing the setting if that fails; then it writes `<volume>/boot/loader.conf.d/rootless.conf`
+(`mac_rootless_load`, `csr-active-config`).  `disable` and `clear` leave the marks (they do nothing while the
+configuration says off).  `csrutil status` works everywhere.  `/boot` is protected, so root cannot edit the
+setting from the running system.  Tested: recovery simulated by `pearos.recovery=1` on a volume in a memory disk
+(`rootless/tests/run.sh`); a real recovery boot (a second boot entry that sets it) is not built yet.
 
 To turn it on today, by hand, with protection not loaded:
 
@@ -139,12 +157,32 @@ controls the boot.
   `DYLD_INSERT_LIBRARIES` yet (darwinator tells dyld that everything is allowed).
 - A kernel bug gives everything, as on any system without kernel integrity protection.
 
+## Milestone 2 (2026-12-15): what was added
+
+| item | state | evidence |
+|---|---|---|
+| `ls -O` / `stat` say `restricted` and `sunlnk` | done: `st_flags` of `stat64`, `lstat64`, `fstat64`, `fstatat64` and `getattrlist(ATTR_CMN_FLAGS)` carry `SF_RESTRICTED` (0x80000) for objects with `com.apple.rootless` and `SF_NOUNLINK` (0x100000) for `com.apple.rootless.sunlnk`; the policy-loaded check is cached (no cost without the policy); not done: the 32 bit `stat` calls | `darwinator/tests/c/rootlessflags.c` run as root and as `nobody` by `rootless/tests/run.sh` (CI); `ls -lO` of Apple's own `ls` against it is not run (Mac side not available this round) |
+| `com.apple.rootless` readable by Mac programs, listed by `listxattr`, set/removed only through the policy | done (system namespace; everybody may read, as on a Mac) | same test: label read by `getxattr` / `fgetxattr`, `listxattr` lists it, `setxattr` and `removexattr` give `EPERM` |
+| `csrutil enable` marks the volume (recovery) | done, simulated recovery | `rootless/tests/run.sh` |
+| device node restriction (camera) | rule existed; now also tested for an entitled program (allowed) and a program with another entitlement (refused) | `rootless/tests/run.sh` |
+| inheritance of the mark by new objects | **done as a userland sweep (round 2)**: `mkrootless -w SECONDS -r / rootless.conf /System /usr ...` watches `security.mac.rootless.unmarked`; when it moves it walks the trees and marks only objects without a mark (no rewrite of marked ones). The daemon needs `com.apple.rootless.install` on its own (protected) executable. The window between create and mark is up to SECONDS; a kernel hook would close it (ufs `MNT_MULTILABEL` only, ZFS has none) and is **not** done. Not yet started by the image (no launchd/rc entry; image is off by default) | `rootless/tests/run.sh`: installer creates a file, counter rises, file has no mark, daemon marks it (CI run 49522152586) |
+| restricted processes ignore `DYLD_*` | **done in the kernel answer, not yet seen with a real dyld**: `__mac_syscall("AMFI", 90)` (what dyld asks) returns `0x1` (@-paths only) with the policy on when the process executable carries `com.apple.rootless` or the process is set-uid/set-gid, and `0xff` otherwise or with the policy off. Apple's dyld sources then ignore `DYLD_INSERT_LIBRARIES`, path variables, custom cache, print variables and interposing. The exact Apple flag set for platform binaries is **not yet observed** on the Mac VM (we chose the minimum: @-paths) | `tests/c/rootlessdyld.c`, run from a protected and an unprotected path by `rootless/tests/run.sh` (CI) |
+| ISO build | done, **off by default**: `PEAR_SIP=1` builds `mac_rootless.ko`, `csrutil`, `mkrootless`, `rootless.conf` into the image (`/boot/modules`, `/usr/bin`, `/usr/libexec`, `/System/Library/Sandbox`); nothing is loaded or marked; the image is a read-only cd9660, so the marks are written by `csrutil enable` on the installed volume | `iso/build.sh` (`sip-iso`); a full image build with `PEAR_SIP=1` was **not run** this round |
+| privacy indicator, camera daemon | **round 3: written and tested against fakes and against the real kernel rule** (about 3 of 5 parts, see `PRIVACY-INDICATOR.md`; the Apple side is not observed) | `WindowServer` `test_indicator`, `test_props`; `d/bsd/cameracaptured` `make check`; `rootless/tests/run.sh` |
+| ISO: rest | round 3: `PEAR_SIP=1` also installs the rc script `mkrootless` (the inheritance daemon, starts only when the policy is loaded), gives `mkrootless` its install entitlement and builds `cameracaptured` with the camera entitlement when `d` is checked out in `$WORK/d`; the entitlements are best effort (the image's file system needs extended attributes: a NOTE is printed when not).  Not run as a full ISO build in this round | `iso` branch `sip-iso` |
+| `rootless.conf` for pearOS | round 3: WindowServer, dyld, the GPU helpers and the rc scripts of the stack stay protected inside the `/usr/local` exception (the longest path wins) | `rootless/tests/run.sh` (a protected program in an exception is refused, its neighbour is free) |
+| 32-bit `stat` calls | not needed: x86_64 Mac programs use `stat64` (338 to 340), `fstatat64`, `getattrlist`; `darwinator` has no 32-bit `stat` numbers at all, so nothing can bypass the flags that way | `src/syscalls.c` table |
+
+Round 2 not done (Mac VM needs the lock and 10 GB free; `free -g` showed 10 GB available with other VMs running, so it was not started): `ls -lO` against Apple's `ls`, Apple's flag set for DYLD on a restricted binary, the process that draws Apple's green dot and Apple's camera daemon entitlements, a real `DYLD_INSERT_LIBRARIES` run, recovery boot entry, a full ISO build with `PEAR_SIP=1`. Not done: `ls -lO` against Apple's `ls` on the Mac VM, a whole-desktop boot with the policy
+on, real hardware, arm64, ZFS root.
+
 ## Milestones
 
 1. **Done**: marks, `mac_rootless`, `mkrootless`, `rootless.conf`, `csrutil`, `csrctl` in darwinator, test, CI.
-2. Show `SF_RESTRICTED` / `SF_NOUNLINK` in `st_flags` and `com.apple.rootless` in `getxattr` to Mac programs
-   (darwinator), so `ls -lO` and `stat` say `restricted`; inherit the mark on create for entitled installers;
-   restricted processes ignore `DYLD_*`.
-3. Image integration (build the module and tools in `iso/build.sh`, run `mkrootless` at build time, list the
-   pearOS daemons that live outside `/usr/bin` and `/System`), an entitled updater, recovery.
-4. Entitlements from the code signature; verified boot.
+2. **Done (above)**: flags and attributes shown to Mac programs, `csrutil enable` marks the volume, camera rule test,
+   image build option.  Open from this milestone: automatic inheritance (needs a hook on the new vnode: ZFS and UFS
+   `MNT_MULTILABEL` differ; options are a small kernel patch to `ufs`/`zfs` or a file-system independent sweep thread),
+   (restricted processes ignore `DYLD_*`: done in round 2, kernel side).
+3. Image integration, rest: list the pearOS daemons that live outside `/usr/bin` and `/System` in `rootless.conf`,
+   run the whole desktop with the policy on, an entitled updater, a recovery boot entry (`pearos.recovery=1`).
+4. Entitlements from the code signature; verified boot.  Camera daemon and indicator (`PRIVACY-INDICATOR.md`).
