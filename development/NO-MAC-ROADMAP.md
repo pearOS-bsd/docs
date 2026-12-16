@@ -123,3 +123,10 @@ The branch is `feat/no-mac-m2` plus the unpushed round-2/3 branch `wf/libsystem`
 
 ## How a new session continues
 Start with step 1 (cfprefsd) and step 2 (dyld); record every measurement of Apple's behaviour next to the code; update this file and `pearos-skill/skills/pearos/STATE.md` at each milestone.
+
+### libSystem round 5 (2026-12-16, libsystem branch feat/no-mac-m4)
+
+- libsystem_kernel: 1365 of 1581 exports (+27). libsyscall builds `exc.defs` (client and server, `catch_` = `internal_catch_`), `host_priv.defs` and `servers/netname.defs` in its own Xcode project; our `tools/build.sh` now does the same with migcom instead of taking dyld's copies (those are generated with `KERNEL_USER`, which names the client routines `r_host_*`). New exports: `exc_server`, `exc_server_routine`, `internal_catch_exc_subsystem`, `host_get_exception_ports`, `host_set_exception_ports`, `host_swap_exception_ports`, `host_processors`, `host_processor_sets`, `kext_request`, `kmod_*`, `netname_*`, `mach_vm_wire`, `thread_wire`, `vm_wire` and others. The server halves of host_priv and netname are not built (they need the kernel's implementations).
+- Test: a crafted `exception_raise` request (id 2401) goes through `exc_server`, which finds `catch_exception_raise` by `dlsym` as Apple's exc_catcher.c does; the reply id is 2501. Under darwinator: 46 checks, 0 failed (default root). CI "libSystem as Mach-O" green.
+- Still missing in libsystem_kernel (216): exclaves (aoe), nexus/channel/packet networking (`os_channel_*`, `os_packet_*`, `os_nexus_*`), `work_interval_instance_*`, `mach_zone_*`, `mach_vm_reclaim_*`, `proc_listpidspath`, `___kernelVersion*`, `register_uexc_handler`, `log_data_as_kernel`, `voucher_mach_msg_clear`.
+- Not verified: the Mac jobs for libcopyfile, libmacho and libdnssd (mac.yml run 49891326955 stayed queued on the macOS runners for over an hour; the Mac VM was held by other agents under /tmp/macvm.lock, a run is queued behind them in ~/.pear/wf/libsystem/tmp/macrun3.log).
