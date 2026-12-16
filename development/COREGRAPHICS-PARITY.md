@@ -11,6 +11,37 @@ Goal of the owner: ours must be able to take the place of Apple's CoreGraphics a
 ## Result
 134 of 727 functions (18.4 %): CGGeometry 24 of 30, CGAffineTransform 14 of 16, CGColor 13 of 22, CGColorSpace 10 of 40 (no ICC), CGPath 26 of 46, CGBitmapContext 7 of 13, CGContext 40 of 127.  Test output 6,695 lines: 6,187 identical (92.4 %), 6,350 within 1e-12.  The FreeBSD VM (x86_64) gives the same pixels as the Mac runner.  Missing: images, PDF, gradients, shadings, layers, text, dashes, clipping to paths, displays, events, colour management.  Strokes are approximate (116 of 160 test rows equal).  CoreText: nothing implemented; waiting for the owner's font decision (Apple's fonts may not be shipped, a free font changes the metrics).
 
+## Round 2 (2026-12-16): images, resampling, dashes
+Code: `CoreGraphics` branch `feature/cg-slice-geometry-bitmap` (`src/CGImage.c`, image part of `src/CGBitmapContext.c`); tests: sections `images` and `dashes` of `test/slice_test.c` (about 2,400 more lines of output, 9,107 lines in all).
+
+New functions (about 45): `CGDataProvider` (CreateWithData, CreateWithCFData, CopyData, Retain, Release, GetTypeID), `CGImage` (Create, getters, ImageInRect, Retain/Release/GetTypeID), `CGBitmapContextCreateImage`, `CGBitmapContextGet{ColorSpace,BitmapInfo,AlphaInfo}`, `CGContextDrawImage`, `CGContextSet/GetInterpolationQuality`, `CGContextSetLineDash`.  Together with round 1 that is about 180 of 727 public functions named, of which the image drawing, resampling at quality "none/default/low" and dashes are fitted, the rest simple.  CoreText: nothing new (blocked by the font decision, see the CoreText README).
+
+### More facts measured on Apple's (for APPLE-DECISIONS.md)
+| question | what Apple does | evidence |
+|---|---|---|
+| `CGImageCreate` validity | pixel size must be exactly bpc x (components + one alpha or skip component); alpha infos above 6 (and "alpha only") give NULL; 16 bits per component only for one component (16-bit RGB gives NULL); 5 bpc with 16 bpp and NoneSkipFirst is accepted and reports the pixel-format bit 0x10000 in `CGImageGetBitmapInfo`; 1, 2, 4 bpc gray accepted; bytes per row below the row size give NULL; no NULL colour space | imgbad0-35 (36 of 36 equal) |
+| `CGImageGetDecode`, intent, interpolate | decode array returned as given, NULL otherwise; interpolation flag and intent returned as given | img.dec |
+| `CGBitmapContextCreateImage` | a copy of the pixels (later drawing in the context does not change the image); bitmap info, colour space, alpha info as the context's | ctximg* |
+| `CGContextDrawImage` rect | the rect is standardised first (negative width or height does not mirror) | dfliph |
+| resampling, every quality except "none" | two taps, the position between two source pixel centres rounded to 1/8; the nearer pixel moves towards the farther one by `|difference| >> n`, n = 4 3 2 1 for 1/8 1/4 3/8 1/2 away; sample outside the picture = edge pixel; vertical pass first, measured from the bottom of the picture; position stepped in 16.16 fixed point, truncated (a tie at 2.5x falls below the middle); reductions above 2x take the nearest pixel (floor) | kern.imp, kern.step, kern2 (4800 of 4800 values) |
+| quality "none" | nearest pixel (floor of the position) | kern.*.q1 |
+| quality medium (4) | reductions are exact box averages, high (3) is a slightly wider kernel (not implemented) | kern.imp.w10 q3/q4 |
+| default interpolation quality | `CGContextGetInterpolationQuality` answers 0 (default), set values read back, restored by `RestoreGState` | iq.* |
+| draw into an opaque-format (NoneSkip) context | skip byte becomes 0xff when the context alpha is 1, except when picture and context have the same bitmap info: then the skip byte is copied; with alpha < 1 it is the composited alpha | draw.d1to1.*.d2-d4, ctximg2 |
+| gray destination | luminance of the straight colour, premultiplied again | graydest |
+| dashes | pieces cut along the flattened path; lines 1 pixel wide or thinner show no cap whatever the cap style | dash.* |
+
+### Result of the round (macos-latest, last run)
+See `CoreGraphics/README.md`; final numbers are written there from the CI artifact.
+
+### Open
+* Colour interpolation: for pixel values that are not 0 or 255 about 2 of 32 values differ by 1 (Apple keeps more bits than 8; the 8-bit shift model is exact for impulses, a rounded model is better for colours; neither fits both).  Fitting needs a probe with two arbitrary values per tap.
+* Partial coverage at picture edges (fractional rect) differs by 1 in some channels; sheared and rotated pictures: edge rule unknown.
+* High and medium quality reductions, reductions above 2x at high quality (Apple answers nothing at 4x).
+* Closed paths with dashes: the corner pixels differ (same reason as strokes: Apple builds one outline, ours overlaps pieces); dashes with caps on lines wider than 1 pixel differ at the ends.
+* `CGDataProviderGetInfo` is not implemented: Apple's answer is a pointer that is neither the user info nor NULL.
+* CoreText: waits for the font decision.
+
 ## Facts found by measuring Apple's (for APPLE-DECISIONS.md)
 | question | what Apple does | evidence |
 |---|---|---|
