@@ -15,3 +15,6 @@ Apple's tip and user guide catalog (online, Apple artwork), Help Search over the
 
 ## Verified
 Built and run on the Mac VM; compared by screenshot and accessibility frames (pictures `~/.pear/pics/apps/tips-*`). The VM ran with software graphics: translucency not compared.
+
+## Update 2026-12-17
+Added the "See All" link and the user guide categories row (Productivity ... Utilities, buttons only: the guides are an online service). Pictures retaken with the vGPU.

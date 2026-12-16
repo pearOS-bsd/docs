@@ -18,3 +18,6 @@ Price text clipped in the rows, no sparklines or change colours, light scroll ba
 
 ## Verified
 Built and run on the Mac VM; welcome page and main window compared by screenshot; software graphics VM.
+
+## Update 2026-12-17
+Price text no longer clipped in the watchlist rows. Pictures retaken with the vGPU (translucent sidebar panel).

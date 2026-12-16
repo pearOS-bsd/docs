@@ -19,3 +19,6 @@ Light band under the title bar (system scroll edge effect), flat card gradients,
 
 ## Verified
 Built and run on the Mac VM, compared with screenshots and accessibility frames; software graphics VM (no translucency).
+
+## Update 2026-12-17
+Pictures retaken with the vGPU: the light band under the title bar of the software-graphics picture is gone (it was the missing translucency).

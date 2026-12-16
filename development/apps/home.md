@@ -13,3 +13,6 @@ HomeKit (homed, iCloud): accessories, rooms, scenes, automations, the signed-in 
 
 ## Verified
 Built and run on the Mac VM, compared with the original by screenshot and accessibility frames; the content block was moved to the original's position after the first comparison.
+
+## Update 2026-12-17
+Pictures retaken with the vGPU.

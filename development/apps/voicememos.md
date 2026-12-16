@@ -15,3 +15,6 @@ Recording and playback are written but not run (no microphone, no recordings in 
 
 ## Verified
 Built and run on the Mac VM, empty window compared with the original by screenshot and accessibility frames.
+
+## Update 2026-12-17
+The Sidebar button is now a title bar accessory next to the traffic lights, as in the original. Pictures retaken with the vGPU.
