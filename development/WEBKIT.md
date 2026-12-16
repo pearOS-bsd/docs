@@ -1,0 +1,300 @@
+# Apple's WebKit (the Mac port) on pearOS: analysis (2026-12-15)
+
+Goal (owner): Apple's own WebKit, the Mac port, running on pearOS with unmodified behaviour, from the fork
+[pearOS-bsd/WebKit](https://github.com/pearOS-bsd/WebKit).  A shim of the WebKit API over WPE was rejected.
+This is analysis only: nothing of WebKit was built.
+
+## 1. Short answer
+
+* **With the cache disk, Apple's binaries are the shortest way.**  JavaScriptCore of macOS 26.7.2 already runs on darwinator, with
+  all JIT tiers, after working around two kernel gaps.  A third gap has only been avoided with a JSC option.
+* A `WKWebView` is created and asks for `com.apple.WebKit.GPU`, `.Networking` and `.WebContent`.  No child process
+  starts: the XPC bundles are not installed.
+* **A source build is not needed for this**, and cannot be done on pearOS today (it needs Xcode and a macOS SDK).
+* **Licence: owner decision needed** before any WebKit source is used (section 7).
+
+Probes: `tests/webkit/` (branch `webkit-probes`).
+
+## 2. What was run (FreeBSD lab VM, the darwinator module loaded on the VM, cache 26.7.2, WebKit 624.5.1.11.3)
+
+| test | result |
+|---|---|
+| JSC C API on the main thread | dies (SIGTRAP) in `WTF::makePagesFreezable`: `mach_vm_map` returns 3 (`KERN_NO_SPACE`) |
+| same, with `interpose.dylib` (trap path) | dies in `JSC::sanitizeStackForVM`: the main thread's stack bounds are wrong |
+| *(2026-12-15 round 1, darwinator `feature/webkit-kernel`)* JSC C API on the main thread and on a second thread, JIT on, **no options**, 6*7, the 30 million call loop, a Wasm module, **a Wasm out of bounds access (fast memory, caught through the Mach exception)** | **works** (all four results; the OOB gives `RuntimeError`) |
+| same, second thread, `JSC_useJIT=false` | **works**: `6*7`, a 30 million call loop (1.5 s), a WebAssembly module |
+| second thread, JIT | dies in `WTF::registerThreadForMachExceptionHandling`: `thread_set_exception_ports` returns `MACH_SEND_INVALID_DEST` |
+| second thread, JIT, `JSC_usePollingTraps=true JSC_useWasmFaultSignalHandler=false JSC_useWasmFastMemory=false` | **works**, with Baseline, DFG and FTL compiles |
+| `WKWebView initWithFrame:configuration:` | **works** (object returned) |
+| `loadHTMLString:` | looks up the three XPC services, then dies in `XTCopyPropertiesForAllFontsWithOptions` (font registry; the lab VM had no daemons running) |
+
+The `jsc` command line tool was not tried: it is a file of macOS (`JavaScriptCore.framework/Versions/A/Helpers/jsc`), not in the cache.
+
+## 3. What must work, in order
+
+| # | item | state | evidence / note |
+|---|---|---|---|
+| 1 | `mach_vm_map` with `VM_FLAGS_OVERWRITE` and no memory object | **done** (darwinator `feature/webkit-kernel`) | MIG 4811 (libsyscall sends it when the maximum protection is not `ALL`) now replaces what is mapped (`vm_map_fixed`) and honours the `inherit` argument (SHARE / COPY / NONE; it was always SHARE).  `tests/webkit/kern.c`: 7 checks, they failed before (kr 3), pass now |
+| 2 | main thread stack bounds | **done** | `macho_add_apple` adds `main_stack=<top>,<size>,<base>,<size>` (what XNU gives libpthread).  `pthread_get_stackaddr_np` is `0x7ff7c0000000`, size = `RLIMIT_STACK` (512 MB here, 8 MB on a Mac: not changed), `sp` inside.  Check `stack:` of `kern.c` |
+| 3 | `thread_set_exception_ports` / `task_set_exception_ports` | **done, delivery works** (EXCEPTION_STATE only) | The "no such name" was never the cause: WTF registers every thread with **mask 0**, which the kernel refused (`KERN_INVALID_ARGUMENT`, xnu accepts it) and WTF asserts.  Handlers are stored per thread and per task (inherited by fork).  A fault (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) of a thread with a handler is sent as `mach_exception_raise_state` (2406 / 2402) with the 64 bit registers; the reply's registers are applied and the thread goes on (`darwin_exc_raise`; the signals are marked as caught with a sentinel handler that `darwin_sendsig` recognises).  Not done: `EXCEPTION_DEFAULT` and `_STATE_IDENTITY` (they carry thread and task ports), `thread_get_exception_ports` / `swap`, host handlers, flavors other than 4 and 7 |
+| 4 | JIT memory (`mmap` RWX, `mprotect`) | **works** | Baseline/DFG/FTL ran.  x86_64 has no `pthread_jit_write_protect` |
+| 5 | XPC bundles of WebKit on disk | **done** (round 2: fetched from the Mac VM, macdeps `feature/webkit-xpc`; before: script written, files not fetched) | `framework-resources.sh` now copies the three `.xpc` bundles, the Resources of WebKit and WebCore and `Helpers/jsc` from the user's Mac.  Not run: the Mac VM was in use and had under 10 GB of free host memory; a macOS CI runner has a different WebKit than the 26.7.2 cache, so it cannot stand in |
+| 6 | launchd: XPC services inside a framework, started on demand, **many instances** | **done, runs with WebKit's real bundles** (round 2; d `feature/webkit-launchd`) | a service whose `XPCService` dictionary has `_MultipleInstances` gets a new process and a new port for every look-up of type 5 (0x324), the check-in goes to the instance by pid, the slot is free when it exits (64 slots).  `darwin/launchd/test/multi-instance.sh`: 3 connections give 3 processes (the old launchd: 1), a service without the key still gets 1.  Jobs for the three WebKit services: `darwin/webkit/launchd/`.  Not done: `xpc_connection_set_oneshot_instance`, endpoints, `xpc_copy_bootstrap` per instance beyond the creator token |
+| 7 | font registry (`com.apple.fonts`) | to check on the full stack | `lsd-stub` answers the name; whether that is enough for `XTCopyPropertiesForAllFontsWithOptions` is unknown |
+| 8 | sandbox | accepts everything | `__mac_syscall("Sandbox")` succeeds.  WebKit compiles `.sb` profiles and passes sandbox **extensions** between processes; whether empty or fake tokens pass its asserts is unknown |
+| 9 | entitlements (`csops`, `SecTask*`, audit tokens) | partial | the processes check each other (`com.apple.private.webkit.*`, `com.apple.QuartzCore.webkit-limited-types`, `...jit-write-allowlist`, `com.apple.runningboard.assertions.webkit`); `Source/WebKit/Scripts/process-entitlements.sh` is the list.  Apple's binaries carry their signatures |
+| 10 | remote layers: `CAContext` in WebContent/GPU, `CALayerHost` in the UI process, fences | partial | `ca_scene.c` draws a `CALayerHost` (status items) and `carender-stub` has fences.  Not tried with WebKit |
+| 11 | `IOSurface` shared between processes | partial | `darwinator/src/iosurface.c`; 46 IOSurface symbols and constants are imported |
+| 12 | GPU process: Metal, ANGLE, WebGPU | partial | the Metal work of `Metal`/`metal2vulkan`; not tried |
+| 13 | daemons | see below | |
+
+Services looked up by the UI process up to the crash (bootstrap answers of the lab VM do not count, no daemons ran):
+`cfprefsd`, `distnoted`, `tccd`, `tccd.system`, `notification_center`, `logd`, `launchservicesd`, `coreservicesd`, `lsd.mapdb`,
+`lsd.modifydb`, `pasteboard.1`, `windowserver`, `diskarbitrationd`, `runningboard`, `PowerManagement.control`,
+`AudioComponentRegistrar` (ours exist for these), and `linkd.autoShortcut`, `pluginkit.pkd`,
+`accessibility.mediaaccessibilityd`, `WebPrivacy.Service` (we have none).  The child processes' sandbox profiles name many more
+(media, camera, network agents, `trustd`, `dnssd`, `cookied`, `MTLCompilerService` ...); which are really needed is only known
+once they run.
+
+## 4. What the four binaries import
+
+Extracted with `ipsw dyld extract`, listed with `llvm-nm -um`.  WebKit's `LC_SOURCE_VERSION` is 624.5.1.11.3.
+
+| binary | size in cache | imported symbols |
+|---|---|---|
+| JavaScriptCore | 50 MB | 817 |
+| WebCore | 88 MB | 4,591 |
+| WebKit | 42 MB | 7,898 |
+| WebKitLegacy | 3.6 MB | 2,899 |
+
+13,212 distinct imports.  4,510 are not from these four; without `libwebrtc`, `libANGLE` and `WebGPU` (built from the same tree)
+3,711 come from the system.
+
+* **JavaScriptCore alone**: libSystem 363, libicucore 175, CoreFoundation 118, libc++ 79, libobjc 55, Foundation 20,
+  CoreServices 4, Security 3.
+* Mach and kernel: `mach_vm_{allocate,deallocate,map,purgable_control,region_recurse}`, `vm_protect`, `mmap`, `mprotect`,
+  `madvise`, `mach_make_memory_entry_64`, guarded ports (`mach_port_construct/guard`), `task_info`, `task_threads`,
+  `task_create_identity_token`, `thread_get_state/suspend/resume/policy_set/set_exception_ports`, `posix_spawn` quarantine,
+  `notify_*`, `xpc_*`, `voucher_*`.
+* Private CA/CG: `CAContext`, `CALayerHost`, `CARenderServerGetServerPort`, `CABackingStoreCollectBlocking`, `CGSMainConnectionID`,
+  `CGSHWCaptureWindowList`, window warp/clip/alpha and occlusion notifications, `CGStyle*`, `CGIOSurfaceContext*`.
+* Other: 28 `sandbox_*` symbols and constants, `IOHIDManager*`/`IOHIDEventSystemClient*` (gamepad, scrolling), `IOPMAssertion*`,
+  `LS*` private classes, `nw_*` (Network.framework), `SecTrust*`, `AXTextMarker*`.
+
+### Without the cache disk
+
+Name coverage by Reef's Mach-O libraries (the only large candidate, see [NO-MAC-INVENTORY.md](NO-MAC-INVENTORY.md)): 2,862 of 3,711
+(77 %), an upper bound of behaviour, and its libSystem cannot be used.  Per library (found/needed): libSystem 448/622,
+AppKit 412/512, CoreGraphics 262/356, CoreFoundation 331/344, CoreText 120/212, CFNetwork 89/151, Network 53/111,
+QuartzCore 57/93, Security 90/104, CoreServices 17/45, CoreUI 0/33, libxslt 0/26.  Our own libraries were not measured
+against this list.  WebKit needs nearly all of the NO-MAC roadmap (M1 to M5) first; **JavaScriptCore needs only M1 to M3**
+(libSystem, libobjc, libc++, ICU, CoreFoundation, Foundation).
+
+## 5. Source build of the Mac port
+
+* The fork has a CMake build of the Cocoa port (`CMakePresets.json`: `mac`, `mac-release`, Ninja) next to the Xcode projects.  It
+  finds the SDK with `xcrun` (`macosx.internal`, else `macosx`): a Mac with Xcode, its Metal toolchain and Swift.
+* The public SDK is completed by `WebKitLibraries/SDKs/macosx26.0-additions.sdk` and the SPI headers in the tree.
+* Exact matching tag for our cache: **`WebKit-7624.5.1.11.3`** (in the fork).
+* Source sizes (files of `main`, not history): JavaScriptCore + WTF + bmalloc 105 MB (6,000 files); WebKit 59 MB; WebCore 133 MB;
+  ThirdParty 839 MB.  The repository with history is 13 GB.
+* Estimates, **not measured**: a JSC release build needs a few GB and tens of minutes on 8 cores; a full release build needs
+  tens of GB (keep 100 GB free), 16 GB RAM or more and hours.  This host has 45-50 GB free and 31 GB shared RAM: a full build
+  does not fit comfortably.  Xcode on the Mac VM was not checked (the VM was off).
+* A build of our own gives binaries outside the cache.  Using them in place of the cache images is its own problem (images of the
+  cache are pre-bound to each other, see NO-MAC-INVENTORY section 4).
+
+**JavaScriptCore first, for FreeBSD/Mach-O?**  Not needed today: the cache's JSC runs.  For the no-cache world it is the right
+first piece: port `JSCOnly` (`Source/cmake/OptionsJSCOnly.cmake`), cross-built with clang + `ld64.lld`, the header tree of
+`dyld/tools/sdk` and ICU headers.  Not tried; the private headers that the `OS(DARWIN)` paths of WTF use are the main risk.
+
+## 6. First steps
+
+1. `darwinator`: `mach_vm_map` (4811) honours `VM_FLAGS_OVERWRITE` without a memory object; `main_stack=` in the apple strings.
+   Test: `tests/webkit` `./jsc` on the main thread with no `interpose.dylib`.
+2. `darwinator`: `thread_set_exception_ports` of a secondary thread.  Test: `./jsc t` with the JIT and no options.
+3. `macdeps`: bring the three XPC bundles and the `Resources` of WebKit/WebCore/JavaScriptCore from the user's Mac (also `Helpers/jsc`).
+4. `d/launchd`: XPC services of a framework with multiple instances.
+5. Run `wkview` on the full image stack and take the next failure (fonts, sandbox extensions, `CAContext`).
+
+## 7. Licence (owner decision)
+
+Most of WebKit is BSD, but **WebCore and JavaScriptCore contain LGPL files** (the KHTML/KJS heritage; LGPL 2.0/2.1).  Rule of
+this project: no GPL/LGPL code is merged.  Running Apple's binaries from the user's cache disk is not affected.  A fork with our
+changes, or shipping binaries built from it, needs an explicit exception (like `metal2vulkan`) or must stay outside the image.
+
+## 8. Round 1 (2026-12-15): the four kernel items, measured
+
+Branches: darwinator `feature/webkit-kernel`, d `feature/webkit-launchd`, macdeps `feature/webkit-xpc`, tests `feature/webkit-tests` (on `webkit-probes`), docs `feature/webkit-docs2`.
+Test bench: an own FreeBSD 14.5 VM (qcow2 overlay on the cloud image, the cache's `/System` copied in; the build VM was not touched except an own directory), the module built on the build VM and loaded in it.
+
+| step | before (main module) | after |
+|---|---|---|
+| `tests/webkit/kern` (24 checks: vm_map, stack, inherit, exception ports, fault delivery) | 6 failures, `Trace/BPT trap` | 0 failures |
+| `./jsc` (main thread, JIT, no options) | SIGTRAP in `makePagesFreezable` | `42`, `12195`, `42`, Wasm OOB `7` (= RuntimeError) |
+| `./jsc t` (second thread) | silent death (`registerThreadForMachExceptionHandling`) | same four results |
+| `multi-instance.sh` | 1 process for 3 connections | 3 processes, each checked in, all reaped |
+| `./wkview` | dies after `WKWebView` is created (no daemons) | with `stack.sh` and all job plists: `loadHTMLString:` **returns** (a navigation), the three services are looked up by bundle id (`name com.apple.WebKit.{WebContent,Networking,GPU}`, NOT FOUND: the bundles are not there), then the process dies on a dispatch worker (see open item 1) |
+
+What is really implemented, in numbers: of the four named items, 4 of 4 for the path JavaScriptCore takes (EXCEPTION_STATE, 64 bit state); of the Mach exception interface about 3 of 9 calls
+(`thread_set`, `task_set` stored, delivery of `exception_raise_state`; missing: get, swap, host, `exception_raise`, `_state_identity`, `mach_exception_raise_*` with ports).
+Fault delivery is one thread blocking in the kernel until the handler replies (XNU does the same); a handler thread that faults itself would hang the process.
+
+Cache-independence: nothing here needs Apple files; the tests use the cache's libSystem and JSC, as before.  Without the cache disk the same kernel work stands, the user space does not (section 4).
+
+Found on the way (all on the lab VM, evidence in `tests/webkit`):
+
+* **dyld needs the directories of an alias path.**  CoreText's `libFontRegistryLibrary()` does `dlopen(".../ApplicationServices.framework/Frameworks/ATS.framework/Versions/A/Resources/libFontRegistry.dylib")`;
+  the image is in the cache, but with the `Frameworks` symlink in the path dyld only finds it when the directory `Versions/A/Frameworks/ATS.framework/Versions/A/Resources` exists on disk (`dl` shows the
+  difference).  Without it `wkview` died in `XTCopyPropertiesForAllFontsWithOptions` (this was the death of the first analysis).  Fix for the image builders: `dyld/tools/fwskel.py --dirs ROOT LIST`
+  (branch `feature/webkit-fwskel`) makes the directory part of every image path; the lab VM got that one directory by hand.
+* **`abort()` of a second thread died of SIGILL** (`__pthread_kill` with the thread's port name, the name `(tid << 8) | 3` had no entry before a first message): fixed in `darwin_thread_port_tid`; check `unwind:` of `kern`.
+* The death report of darwinator now prints the strings in `rsi` and `rdx` (the reason of `abort_with_reason`, the function name of a CoreText assertion).
+
+Still open, in order:
+1. **(SOLVED in section 9: a missing ShareKit resource, the Mac has the same unwinder data.)  The death of `wkview` after `loadHTMLString:`** (about 2 runs in 3) is on a libdispatch worker: ShareKit (`+[SHKSharingService sortedServicesForServices:withContext:]`, called by `WKWebView`) does
+   `+[NSData dataWithContentsOfURL:options:error:]` with a nil URL (a resource of a skeleton bundle is missing) and the `NSInvalidArgumentException` is not caught.  The exception itself is harmless in the same
+   frames of Foundation and libdispatch (`kern nsdata`, `kern nsasync` end with SIGABRT, as on a Mac).  What kills the process is the unwinder: `_Unwind_RaiseException` calls the personality routine of the frame
+   `_dispatch_client_callout` (8 bytes at `libdispatch + 0x178ac`) with the pointer `0x0020019008070c10` (SIGBUS, a jump to a non-canonical address).  Measured with `tests/webkit/crash.c` (ptrace, reads
+   libunwind's `unw_proc_info_t` on the stack): the frame's unwind encoding is DWARF (`0x04000000`), the FDE is in `libdispatch`'s `__eh_frame`, its CIE is `zPR` with the personality encoding `0x9b`
+   (indirect, pcrel, sdata4) and the value `4`, which points to the 8 bytes right after the field: `10 0c 07 08 90 01 20 00` = the R encoding byte and the first CFA instructions.  Those 8 bytes, read as the
+   "indirect" slot, are the garbage (the same bytes are in the cache file at `0x2d189d6` and in memory, so it is **not** a slot that the kernel failed to rebase: hypothesis dropped; no word of the cache's data has that value).
+   Why a Mac does not trip over the same CIE is not known (the other path of `kern nsasync` goes through the same function and works, so presumably the unwinder takes a different way there (not verified): compact unwind with
+   a personality index instead of the DWARF entry).  `./kern unw` walks a dispatch worker's stack with libunwind and shows the same garbage handler for `_dispatch_client_callout` (encoding `0x04000000` = DWARF) in a trivial program, so the data is the same everywhere on our system; what differs is whether phase 1 of an exception reaches that frame.  Next: find out what a Mac's libunwind gives for this frame (`unw_get_proc_info` in the Mac VM, same program), and why `kern nsasync` ends before it.
+2. After a run of the whole stack (launchd, daemons, `wkview`) killed with SIGKILL `kldunload darwinator` says `Device busy` (a Mach-O process is still counted); after `kern` and `jsc` alone it unloads.  Cause not found; a reboot of the test VM clears it.
+3. `loadHTMLString:` with the three XPC bundles: needs macdeps (`framework-resources.sh`, branch `feature/webkit-xpc`) run against the Mac VM (item 5 of section 3); then the next failure (sandbox extensions, `CAContext`).
+4. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (needs the packed MIG reply layout, take it from libsystem_kernel).
+
+
+## 9. Round 2 (2026-12-15): `loadHTMLString:` and JavaScript through Apple's three XPC services
+
+Result: **a `WKWebView` loads a string, the navigation commits and finishes, and `document.title`, `document.body.innerText`, `typeof fetch` and an arrow function run in Apple's WebContent process**
+(`tests/webkit/wk.sh`, 8 checks, 4 of 4 runs on the test VM; the same program written for the Mac, `tests/webkit/wkmac.m`, printed `didFinish`, `js 42` on the Mac VM).
+Everything that runs is Apple's: the UI process is our `wkview` with the cache's WebKit; WebContent, Networking and GPU are the Apple executables of
+`WebKit.framework/Versions/A/XPCServices` (fetched from the user's Mac, never committed), started by our `launchd` (`d` `feature/webkit-launchd`), one process per `xpc_connection_create`.
+Nothing of the fork was built or replaced: **no WebKit code of ours is in place of Apple's** (the fork is the reference for reading and the later no-cache work), and so the LGPL question is not touched.
+
+Branches: tests `feature/webkit-tests` (ef6a628 and the DOM commit), macdeps `feature/webkit-xpc` (8fe4405), iso `feature/webkit-jobs` (e6522ed), d `feature/webkit-launchd`, darwinator `feature/webkit-kernel`.
+
+### What was missing, in the order it showed (each one was one run of `wkview`; the death report of darwinator names the address, `tests/webkit/dl 0xADDR` the image and symbol, `ipsw dyld a2s` the imports)
+
+| # | symptom | cause | fix |
+|---|---|---|---|
+| 1 | the three services were not found | the bundles were not on the disk | `macdeps/framework-resources.sh` run against the Mac VM (reims, `snapshot=on` overlay, 6 GB, under `flock /tmp/macvm.lock`, powered off after): 6 `.xpc` bundles (WebContent, `.CaptivePortal`, `.Development`, `.EnhancedSecurity`, Networking, GPU), 5.8 MB of Resources, `jsc` |
+| 2 | UI process dies (SIGBUS, personality pointer `0x20019008070c10`) after `loadHTMLString:` | **not the unwinder**: `WKWebView`'s init reads ShareKit's `Resources/SHKServicesOrder.plist`; the file was missing, `+[NSData dataWithContentsOfURL:]` raised, and the exception ran through `_dispatch_client_callout`.  A real Mac has the same garbage "handler" for that frame (`tests/webkit` `unw.c` built and run on the Mac VM: `frame 1: _dispatch_client_callout ... handler 0x20019008070c10 encoding 0x4000000`, identical), it only never raises there | `framework-resources.sh` brings the plist; the item "why a Mac does not trip" of round 1 is closed: it would trip too |
+| 3 | all three services die at once, SIGSEGV in `_CFGetNonObjCTypeID` (NULL) from `XPCServiceEventHandler` | WebKit's entry point does `CFBundleCreate(file:///System/Library/Frameworks/WebKit.framework)` then `CFBundleGetFunctionPointerForName`; the bundle is not found because the cache disk has no `Resources -> Versions/Current/Resources` link | real copies of `Resources` (and `XPCServices`) at the top of WebKit, WebCore and ShareKit (the way QuickLookUI is done) |
+| 4 | Networking dies in `CFBundleGetInfoDictionary(NULL)` from `NetworkConnectionToWebProcess::checkInWebProcess` | it does `CFBundleCreate(file:///System/Library/Frameworks/WebKit.framework/XPCServices/com.apple.WebKit.WebContent.xpc)` (the string was read from the cache's data mapping) | the `XPCServices` copy of item 3 |
+| 5 | Networking dies in `WTF::URLParser::internationalDomainNameTranscoder` (`RELEASE_ASSERT` after `uidna_openUTS46`) | no ICU data: `/usr/share/icu/icudt78l.dat` was not on the test VM (`macdeps/system-resources.sh` brings it; the image has it) | file copied from the cache disk image (`mcopy`), nothing to change in the repos |
+
+Things that look like errors and are not: `Sandbox directory couldn't be created` and `Task policy set failed: 78` (both explained and fixed in section 10) (WebContent: `task_policy_set` is not
+implemented; harmless so far), `Audit token does not have required entitlement com.apple.private.webkit.use-xpc-endpoint` (Networking refuses an endpoint request of a process that has no entitlements; csops answers ENOENT for every
+signature question, so **every** entitlement check of WebKit says "no").   Whether a Mac prints the same lines was not checked (its log was not read).
+
+### What is really implemented, measured
+
+* Path "load a string, run JavaScript, read the title": works, 8 of 8 checks.  Not tried: a URL load (Networking has not fetched anything: no network on the test VM), drawing (no `CAContext`/`CALayerHost` yet: the view
+  is never put in a window, so **no pixel of the page has been drawn**), the GPU process (looked up and started, nothing asked of it), media, WebGPU, WebAssembly in a page, cookies, the sandbox (accepts everything).
+* Entitlements: not implemented, only unneeded so far; the first thing that needs one (sandbox extensions, `use-xpc-endpoint`) will show.  Item 9 stays "partial".
+* The kernel side of round 1 holds: `kern` 24 checks, `jsc` on both threads, run on the rebuilt module of HEAD.
+
+### Open
+
+1. Put the view into a window and draw it: remote layers (`CAContext` in WebContent, `CALayerHost` in the UI process) against our WindowServer (`ca_scene.c`).  This is the next real step; it needs the GPU VM (do not touch it) or a window server on the test VM.
+2. `kern` was seen hanging once on a fork child in `recv_msg` (a `mach_msg` receive that never returns: the exception-handler test's child, 1 run in about 6; not reproduced in `run.sh` afterwards, cause not found).
+3. Entitlements: decide what `csops(CS_OPS_ENTITLEMENTS_BLOB)` should answer (the signature blob of Apple's own binaries is in their Mach-O files: `LC_CODE_SIGNATURE`; darwinator could read the entitlements of the executable of a pid like XNU does).  That is what Apple does and it would make the checks of WebKit see what a Mac sees.
+4. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (round 1, unchanged).
+5. The `jobs` of WebKit need the `.CaptivePortal`, `.Development` and `.EnhancedSecurity` variants only when WebKit asks for them; only three jobs exist.
+
+## 10. Round 2, continued (2026-12-15): entitlements, `/.nofollow/`, `pid_for_task`, the first URL load
+
+Branches: darwinator `feature/webkit-kernel` (c038fa0 csops, then `/.nofollow/` + `pid_for_task`), tests `feature/webkit-tests` (kern checks, `wkview` with `WKURL`).  Test VM, module rebuilt from the branch; `wk.sh` 8 of 8 after every change, `kern` 0 failures (39 checks).
+
+| # | what | cause / fix | proof |
+|---|---|---|---|
+| 1 | entitlements (round 2, open item 3) | `csops(CS_OPS_ENTITLEMENTS_BLOB 7)` and `(CS_OPS_DER_ENTITLEMENTS_BLOB 16)` now read slot 5 / slot 7 of the SuperBlob in `LC_CODE_SIGNATURE` of the process's executable (fat files: the x86_64 slice), as XNU's `cs_entitlements_blob_get`.  Too small a buffer: 8 byte header (magic `0xfade7171`, big endian length) and `ERANGE`, as XNU.  No signature or no slot: `ENOENT` (unchanged for unsigned programs) | `kern` forks and execs WebContent's executable and asks: header, then the full blob of 10258 bytes starting with `<?xml`, its keys are WebContent's (`com.apple.QuartzCore.webkit-end-points` ...); an unsigned program still gets `ENOENT`.  Not done: the `CS_OPS_BLOB`/`IDENTITY`/`TEAMID` answers, validation of the signature (nothing is checked, as AMFI off), the `CS_OPS_STATUS` flags (still 0) |
+| 2 | `Sandbox directory couldn't be created` (round 2 item 3, all three services) | **found**: WebKit makes its per-process directories through the path `/.nofollow/var/folders/zz/.../C/com.apple.WebKit.X.Sandbox` (XNU: the prefix means "absolute path, no symbolic link in any component"); darwinator did not know the prefix, `stat`/`open` gave ENOENT (ktrace of the services: `NAMI "/.nofollow/var/folders/..."`, `RET [5] -1 ENOENT`).  Fix: in `darwin_fetch_syscall_args` the prefix is stripped for the calls whose first (the `*at` calls: second) argument is a path (open, stat/lstat in both inode sizes, access, mkdir, rmdir, unlink, chdir, chmod, chown, readlink, xattr calls, `*at` family).  **Approximation**: the lookup afterwards follows links like an ordinary one, the "no link" check is not made | `kern` 5 checks (stat, open O_DIRECTORY, mkdir, mkdir seen without the prefix, missing path still ENOENT); the log lines of the three services no longer have the line |
+| 3 | `Task policy set failed: 78` | 78 is Darwin's `ENOSYS`: a Mach trap that darwinator did not have came back from `nosys`.  It was trap 46, `pid_for_task` (4 calls in WebContent).  Added (own task port, a task port from `task_for_pid`, or one received in a message).  Now WebContent prints `Task policy set failed: 5 ((os/kern) failure)` once: another call; **not yet found** which | `kern` 2 checks; log line changed from 5 x 78 to 1 x 5 |
+| 4 | `kldunload` "Device busy" after a stack run | not a leak of the module: the Darwin processes of the stack (launchd, its daemons, stale `lsd-stub` and `svc-stub` of earlier runs, 30 of them on the test VM) hold it.  `kill -9` every process with a pid above 1000 that is not sshd, then `kldunload` works | done on the test VM 3 times |
+
+### First URL load (`WKURL=http://127.0.0.1:8080/ sh wk.sh`, a `python3 -m http.server` on the test VM): **does not work yet, cause found**
+
+`loadRequest:` returns a navigation, the Networking service starts, and the delegate gets `NSURLErrorDomain -1003` ("A server with the specified hostname could not be found").
+`ktrace` (all processes under our launchd) shows **no `socket`, `connect` or `bind` call by Networking at all**: it fails before it tries.  What it does ask, and darwinator answers `ENOSYS`:
+`necp_open` (BSD syscall 501), 11 times, `necp_client_action` (502) twice, `os_fault_with_payload` (550) once.  This is **NECP** (Network Extension Control Policy), the kernel interface that Network.framework
+uses to evaluate paths, resolve and create flows; CFNetwork's URL loading sits on Network.framework.  So `loadRequest:` needs NECP in darwinator (client ids, `NECP_CLIENT_ACTION_ADD`/`COPY_PARAMETERS`/`COPY_RESULT` with the result TLVs for a local path, flows over normal sockets) plus the helper services Network.framework asks for
+(`com.apple.networkd` / `nehelper`, `mDNSResponder`/DNS for names).  XNU's `necp_client.c` is Apple open source (APSL): read for the format, not copied.  Nothing of it exists in darwinator; **fraction done: 0**.  This is the next big item for network loads; it is independent of drawing.
+
+### Other findings
+
+* (fixed in section 11) `kern` hung on the **first run after every `kldload`** (4 of 4), later runs pass (11 of 11): the main thread is in `dlopen(Foundation)` inside `t_objc`, in `recv_msg_sz` (a `mach_msg` receive with no sender; no launchd is running).  This is the hang of round 1 (cause there: wrong test, it is not the exception child).  Open: which message Foundation's first load sends and why the second does not.
+* Cold or not, `run.sh` should run `kern` twice after a module load until this is fixed.
+
+### Open (replaces the list of section 9)
+
+1. Draw: `CAContext`/`CALayerHost` against our WindowServer; needs a window server on a VM that is free.
+2. NECP (above) and DNS for a URL load.
+3. Which call prints `Task policy set failed: 5`.
+4. Whether a Mac prints the lines of the three services at start: still not read (the Mac VM needs 10 GB of free RAM; the laptop had 8 GB available).  The two lines that are left after this round: `Task policy set failed: 5`, nothing else.
+5. `EXCEPTION_DEFAULT` / `_STATE_IDENTITY`, `thread_get_exception_ports` (round 1, unchanged).
+6. The `.CaptivePortal`, `.Development` and `.EnhancedSecurity` jobs: still only if WebKit asks.
+
+## 11. Round 3 (2026-12-15): the first-run hang, NECP, and a URL load over TCP
+
+Test VM 2230, module rebuilt on the build VM 2222.  Proof of each step: `kern` 49 of 49 (10 new checks), `wk.sh` 8 of 8 (string load), `WKURL=1 sh wk.sh` 5 of 5 (URL load, the request is in the web server's log).
+
+### The first `kern` run after `kldload` (round 1 and 2 hang): found and fixed
+
+* Cause: the **forked child's names**.  After `fork` the child has a new, empty port name space, but its memory still holds the parent's names (libxpc keeps the pipe to launchd, `bootstrap_port`).  darwinator numbered the child's first ports (`0x2303, 0x2403, ...`) from the same start as the parent, so the stale name of the parent's launchd port became a **new port of the child itself**.  The `objc_exception_throw` child of `kern` sent its look-up (`0xcf`) to that port and waited for a reply for ever.  Later runs passed only because the stale name happened to equal the child's reply port, where the send fails at once.  On a Mac a stale name is invalid in the child (names carry a generation).
+* Fix (`mach_ipc.c`, `darwin_mach_fork`): the child counts its names from `parent->next + 0x40`, above everything the parent used.  4 of 4 first runs after a `kldload` pass.  This is an approximation of the generation: it is enough because a child never holds a name above its parent's counter at fork time.
+* Found with: `ktrace -i` (last call = `mach_msg2` with send and receive), `kern.darwinator.debug=2` (the message went to a port whose receiver is the child), debug lines for `task_get/set_special_port`.
+
+### NECP and a URL load: what is done, what fraction
+
+`loadRequest:` of `http://127.0.0.1:8080/` now works: the Networking service gets the page over a real TCP connection, WebContent shows it, JavaScript reads the title and body (`served:from http`).  What it needed, in the order the logs showed it:
+
+| Piece | State |
+|---|---|
+| `necp_open` (501) | a descriptor (a handle on `/dev/null`; clients are kept per process, not per descriptor).  Real: no kqueue/poll behaviour of the descriptor. |
+| `necp_client_action` (502) | **6 of 27 actions really done**: ADD (copies the parameter TLVs, makes a v4 UUID), REMOVE, COPY_PARAMETERS, COPY_RESULT (also UPDATED_RESULT and _FINAL: the same data every time), COPY_LIST, COPY_INTERFACE (name, index, generation 1, functional type, MTU, routable flags; signatures and addresses zero).  **5 accepted without effect**: CLAIM, AGENT, UPDATE_CACHE, ADD_FLOW, REMOVE_FLOW.  The other 16 fail with `ENOTSUP` (MAP_SYSCTLS, SIGN, VALIDATE, ...). |
+| The result of a client | 6 TLVs: client id, policy result PASS, parameter, filter unit, flags (SATISFIED, FLOW_ASSIGNED, FLOW_VIABLE, QOS, IPV4 or IPV6, IS_LOCAL for the loopback), interface {generation, index}, MTU.  The interface is `lo0` for a loopback remote address, else the first interface that is up and no loopback.  No agents, no policy, no flow divert, no local/remote endpoint TLVs, no gateway, no DNS result.  Measured, not compared with a Mac. |
+| `connectx` (447), `disconnectx` (448) | done for TCP: bind of the source address, connect, the data of the vectors after a connect that finished (none after `EINPROGRESS`), connection id 1.  `srcif` and the association id are ignored. |
+| `EVFILT_SOCK` (-13) | **only NOTE_CONNECTED**: an `EVFILT_WRITE` (one shot) tagged in `ext[3]` that comes back as filter -13 with `NOTE_CONNECTED`.  Network.framework waits for exactly this note after `connectx`; a failed connect also gives it (the next read shows the error).  NOTE_CONNRESET, READCLOSED, WRITECLOSED, TIMEOUT, DISCONNECTED are not delivered. |
+| Mach trap 61 `thread_switch` | yield / pause up to 10 ms.  Networking called it 8 times; before it returned `ENOSYS`. |
+
+Guess of the whole NECP surface that Network.framework uses for a plain TCP/loopback connection: about the half is there; UDP, listeners (`NECP_CLIENT_PARAMETER_FLAG_LISTENER`), browse/resolve, Bonjour (mDNSResponder), proxies, TLS agents and path monitoring (`nw_path_monitor` needs interface updates and the `COPY_UPDATED_RESULT` push) are **not done and not tested**.  The constants and layouts are those of Apple's public `bsd/net/necp.h` (APSL, read for the numbers, no code copied; this is a new file `syscalls_necp.c`).
+
+Not tested: a host name (needs DNS: `mDNSResponder`/`getaddrinfo` over the real resolver; `localhost` may work through `/etc/hosts`), HTTPS, a second request on the same connection, `nehelper`, `networkd`.
+
+### Findings on the way
+
+* launchd starts the Networking job **twice** for one WKWebView (two pids in the logs, two `necp_open` calls); only one does the load.  That is the "multiple instances of an XPC service" item: launchd side (`d`), not looked at yet.
+* `kevent filter -17 is not implemented` is logged 144 times in 30 s by Networking (EVFILT_WORKLOOP changes through `kevent` instead of `kevent_id`); they are answered as errors and WebKit works, so it is noise until proven otherwise.
+* The kernel message buffer is too small for `kern.darwinator.debug=1` with the stack up (the `lsd` directory scans fill it in seconds): capture with a loop `dmesg -c >> file` every 0.2 s.  New `sysctl kern.darwinator.necp_trace=1|2` logs only NECP (and, at 2, the kevent changes that are not Mach ports or workloops).
+
+### Open
+
+1. Draw: `CAContext`/`CALayerHost` against our WindowServer (needs a free VM with a window server).
+2. Compare the log lines and the NECP result with a Mac (`wkmac.m`): the Mac VM could not start (7 GB available, 10 needed).  The NECP result bytes are from reading the header, not from a Mac.
+3. DNS and a host name; HTTPS; `nw_path_monitor` (updates); UDP.
+4. `launchd` runs two Networking instances.
+5. Round 1 leftovers: `EXCEPTION_DEFAULT` and `_STATE_IDENTITY`, `thread_get_exception_ports` variants; `/.nofollow/` that really refuses symlinks; `csops` `CS_OPS_BLOB`, `IDENTITY`, `TEAMID`, `STATUS`.
+6. Owner: review/merge of the branches; the LGPL question before building or shipping the fork (not touched: only the cache binaries run).
+
+## 12. Round 4 (2026-12-15)
+
+### launchd: the "two Networking instances" item
+
+Not reproducible with the multi-instance launchd: one `WKWebView` load gives one instance each of GPU, Networking and WebContent and one `necp_open` (checked with `necp_trace=1` and the launchd log).  The earlier "two pids" came from the time before `_MultipleInstances` was implemented.  What the log did show: the UI process sends request **0x32c** (`xpc_connection_kill`: name `<bundle identifier>.<instance UUID>`, `signal` 9) to kill the first GPU instance, and launchd answered "no handler"; WebKit then starts a second GPU instance.  Fixed in `d` `feature/webkit-launchd` (bb40f91): the look-up (0x324) keeps the `instance` UUID (type 0xa, the key WebKit sets with `xpc_connection_set_instance`, flags 0x20), 0x32c finds the instance with that UUID and sends the signal.  Test: `multi-instance.sh` has 2 new checks (`xpcmulti ... kill` kills one of three instances, the others live); 6 of 6.  Still unknown why WebKit kills the first GPU process (needs the Mac to compare).
+
+### SCM_RIGHTS (darwinator 83c80ac)
+
+Darwin's `cmsghdr` data starts at a multiple of 4 (12-byte header), FreeBSD's at a multiple of 8 (16): a Mac program's `sendmsg` with a descriptor arrived with data length 0.  `sendmsg`/`recvmsg` (and the nocancel forms) now convert the control data both ways (`syscalls_compat.c`).  Found with `ktrace` of mDNSResponder: "failed to get errsd via SCM_RIGHTS".  Effect: `getaddrinfo("example.com")` of the Mac's libSystem now resolves through FreeBSD's package `mDNSResponder` (`/var/run/mDNSResponder` -> `/var/run/mdnsd`); before, error 8.  `kern` has 51 checks (2 new: `scm`).  `tests/webkit/gai.c` is the probe.  `localhost` through `getaddrinfo` works (libinfo, /etc/hosts); the package daemon answers "no such record" for `localhost` over dns_sd (Apple's own daemon special-cases it): open.
+
+### Host names in WebKit: not done, protocol captured
+
+`loadRequest:` of `http://localtest.me:8080/` (or `localhost`) still fails with -1003.  Networking looks up the Mach service `com.apple.dnssd.service` (libdns_services, an XPC protocol of Apple's mDNSResponder that is not in the open source) and gets "not found".  `tests/webkit/xpcdump.c` (a listener that prints what it gets) shows the request:
+
+    {command: "getaddrinfo", id: uint64 1, params: {flags: uint64, log_privacy_level: int64 1, use_failover: bool,
+     interface_index: uint64, hostname: string, delegate_id: data(32), protocols: uint64, service_scheme: "_443._https"}}
+
+The reply format is unknown (the client is in libdns_services of the cache; decompile it with rea, or watch the Mac).  Next: a `com.apple.dnssd.service` daemon in `d` that answers `getaddrinfo` (and `queryrecord`...) from `getaddrinfo(3)` of FreeBSD, with that reply format.  Fraction: request seen 1 of N commands; reply 0.
