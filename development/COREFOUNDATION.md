@@ -38,3 +38,13 @@ Result on the macOS 15 runner (CI `parity`, run 49824594711, no crash, status 0 
 
 ## Not verified
 Mac VM (locked), arm64, macOS 26, any real program (Finder, Dock) on ours; ours was only run under Apple's Foundation in the test programs, which load Foundation through the cache.
+
+## Round 3 (2026-12-16): encodings through explicit ICU names
+
+* CF's database names for Shift JIS (0xA01), KOI8-R (0xA02), Big 5 (0xA03), GBK (0x631), EUC-JP (0x920), EUC-TW (0x931), HZ (0xA05), ISO 2022-KR (0x840) and EBCDIC Latin 1 (0xC02) are not aliases of the runner's ICU, so the open-source lookup found no converter and the list lacked them.  `src/CFPearEncodings.c` now has a small table (CF number, ICU name), used as a fallback by `__CFStringEncodingGetICUName` (hunk in `patches/CFICUConverters.c.patch`) and for the encoding list (only entries that ICU can open are listed).
+* Not done: Shift JIS X0213 (0x628), Big 5-E (0xA09), EBCDIC Latin Core (0xC01), Mac Mail Western (0xA04), Mac Japanese/Chinese/Korean/Tibetan (no ICU converter, no table).  That is 4 + 4 families of the 117 missing lines still open.
+* Result of the parity run for this change: see the CoreFoundation repo (branch feature/cf-mac-parity, workflow parity); the build job (Linux paths) passed.  The parity job was held up by the shared FreeBSD build VM step ("Build ours on FreeBSD (Mac paths)"), so the line count was not measured in this round.
+
+## Foundation: NSNotification isEqual (found with a short probe on both runners)
+
+On macOS 15.8 (macos-15-intel) Apple's `-[NSNotification isEqual:]` answers NO for two notifications with the same name, object and both userInfo nil; on macOS 26.7 (macos-latest, the reference version) it answers YES, as ours.  So it is an OS-version difference, not an architecture one.  The differential test accepts the old answer on macOS before 26 (prints "KNOWN") and still fails on every other difference.  x86_64 job: success at this change.
