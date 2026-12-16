@@ -142,3 +142,14 @@ Still open for radial: the two uncertainties are probed in `gradprobe7` (21 shap
 * Colour management between Generic RGB, sRGB, Display P3 and the device spaces (needs the profiles; the Mac VM has them).
 * `CGAffineTransformDecompose` (macOS 13): the first fit failed.
 * Run the same test on the Mac VM (x86_64, no fused multiply-add) once the lock and memory allow: the arm64 results above use fused multiply-adds that Apple's x86_64 code does not.
+
+## Round 3: first real Apple diff (macos-15-intel, run 49885357780)
+
+First time Apple's output exists: apple.txt 25110 lines vs ours 25107 (x86_64 macOS 15 runner, static link of ours).
+Result before fixes: 23933 of 25091 compared lines equal (95.4%), 24164 within 1e-12 relative.
+Fixed from the diff (commit ea324aa in CoreGraphics):
+- GetUserSpaceToDeviceSpaceTransform and all Convert*ToDeviceSpace/UserSpace use the full CTM including the row flip (Apple: d=-1, ty=height in a bitmap context).
+- CGPathIsRect: an outline without close is never a rect.
+- CGPathAddArcToPoint: radius 0 adds line plus degenerate curve; negative radius mirrors the arc; right angles are exact.
+Still different (next): pf/pfellipse/pfrot fill rows, st3/st12/st13 stroke rows, miter rows, rrect element counts (rrect8 has 11 elements, ours 10), arcs (ULP and control points), relative arcs (control points), ContainsPoint on open paths (Apple closes implicitly differently), gradient radial groups (g#.r, cone), dash rows, clip.
+macos-latest (arm64) job and the CoreText run were still queued at the end of the round.
