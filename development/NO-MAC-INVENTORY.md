@@ -118,7 +118,7 @@ Durations are judgement, not measurement.
 | step | content | visible result | rough size |
 |---|---|---|---|
 | M0 | boot without the disk in CI; keep it green | GNUstep login, menu bar, Terminal (exists, not verified today) | days |
-| **M1: first Mach-O pixels** | our `dyld` with `use_cache=0` + `libsystem` from Apple OSS + msun + compiler-rt; a C program linked only to libSystem and `libwsclient` | **a window drawn by a Mac-format program, no Apple byte** | weeks |
+| **M1: first Mach-O pixels** | our `dyld` with `use_cache=0` + `libsystem` from Apple OSS + msun + compiler-rt; a C program linked only to libSystem and `libwsclient` | **a window drawn by a Mac-format program, no Apple byte** | **done 2026-12-15, 40 min measured** ([roadmap](NO-MAC-ROADMAP.md)) |
 | M2 | libxpc (ours), libdispatch, libc++; launchd-started C daemons | the daemon stack runs without the disk | 1-3 months |
 | M3 | objc4, CoreFoundation, Foundation (Reef binary as interim), cfprefsd, lsd | `defaults`, LaunchServices | 1-3 months |
 | M4 | CoreGraphics (Onyx2D), CoreText (HarfBuzz/FreeType), fonts, UIFoundation minimum, one AppKit | first AppKit window, then TextEdit | 4-9 months |
