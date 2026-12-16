@@ -102,7 +102,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | ScriptMonitor | CoreServices | com.apple.ScriptMonitor | AppKit | 58 | 0.2 | 0 | 0 | 2 | 2 | no |  |  |
 | PeopleViewService | CoreServices | com.apple.PeopleViewService | AppKit | 66 | 2.7 | 7 | 0 | 0 | 2 | no |  |  |
 | Software Update | CoreServices | com.apple.SoftwareUpdate | AppKit | 70 | 1.2 | 3 | 0 | 2 | 2 | no |  |  |
-| Ticket Viewer | CoreServices/Applications | com.apple.Ticket-Viewer | AppKit | 70 | 3.5 | 1 | 0 | 2 | 2 | no |  |  |
+| Ticket Viewer | CoreServices/Applications | com.apple.Ticket-Viewer | AppKit | 70 | 3.5 | 1 | 0 | 2 | 2 | no |  | written (apps/ticketviewer): window and toolbar equal to the original on the Mac VM |
 | DiscHelper | CoreServices | com.apple.DiscHelper | AppKit | 77 | 0.4 | 1 | 1 | 3 | 2 | no |  |  |
 | CoreLocationAgent | CoreServices | com.apple.CoreLocationAgent | AppKit | 78 | 0.4 | 4 | 0 | 1 | 2 | no |  |  |
 | iOS App Installer | CoreServices/Applications | com.apple.IPAInstaller | AppKit | 78 | 0.6 | 5 | 2 | 1 | 2 | contains iOS | Phone App Installer |  |
@@ -139,9 +139,9 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | TextEdit | Applications | com.apple.TextEdit | AppKit | 338 | 1.9 | 1 | 0 | 8 | 2 | no |  | exists: apps/textedit (GNUstep) |
 | Dictionary | Applications | com.apple.Dictionary | AppKit | 359 | 2.4 | 3 | 2 | 7 | 2 | no |  |  |
 | Automator | Applications | com.apple.Automator | AppKit | 370 | 4.8 | 1 | 0 | 11 | 2 | no |  |  |
-| Archive Utility | CoreServices/Applications | com.apple.archiveutility | AppKit | 383 | 2.8 | 4 | 1 | 5 | 2 | no |  |  |
+| Archive Utility | CoreServices/Applications | com.apple.archiveutility | AppKit | 383 | 2.8 | 4 | 1 | 5 | 2 | no |  | written (apps/archiveutility): expands zip/tar/gz like the original (same files), Settings window |
 | Wireless Diagnostics | CoreServices/Applications | com.apple.wifi.diagnostics | AppKit | 407 | 4.8 | 3 | 0 | 24 | 2 | no |  |  |
-| Script Editor | Applications/Utilities | com.apple.ScriptEditor2 | AppKit | 435 | 2.5 | 0 | 0 | 10 | 2 | no |  |  |
+| Script Editor | Applications/Utilities | com.apple.ScriptEditor2 | AppKit | 435 | 2.5 | 0 | 0 | 10 | 2 | no |  | written (apps/scripteditor): run/compile with OSAKit, compared on the Mac VM |
 | ColorSync Utility | Applications/Utilities | com.apple.ColorSyncUtility | AppKit | 460 | 7.7 | 1 | 0 | 28 | 2 | yes | ColorPink Utility |  |
 | BluetoothUIService | CoreServices | com.apple.BluetoothUIService | none/C | 34 | 2.4 | 2 | 15 | 0 | 3 | no |  |  |
 | AirPlayUIAgent | CoreServices | com.apple.AirPlayUIAgent | AppKit | 92 | 0.4 | 7 | 8 | 3 | 3 | yes | PirPlayUIAgent |  |
@@ -163,7 +163,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | SystemUIServer | CoreServices | com.apple.systemuiserver | AppKit | 541 | 1.6 | 9 | 0 | 3 | 3 | no |  | exists: apps/topbar (GNUstep) |
 | Chess | Applications | com.apple.Chess | AppKit | 584 | 14.0 | 0 | 0 | 3 | 3 | no |  |  |
 | ControlStrip | CoreServices | com.apple.controlstrip | AppKit | 612 | 2.7 | 8 | 0 | 5 | 3 | no |  |  |
-| Activity Monitor | Applications/Utilities | com.apple.ActivityMonitor | AppKit | 680 | 5.5 | 7 | 0 | 10 | 3 | no |  |  |
+| Activity Monitor | Applications/Utilities | com.apple.ActivityMonitor | AppKit | 680 | 5.5 | 7 | 0 | 10 | 3 | no |  | written (apps/activitymonitor): CPU table and load panel, compared on the Mac VM |
 | Console | Applications/Utilities | com.apple.Console | AppKit | 699 | 3.2 | 2 | 0 | 14 | 3 | no |  |  |
 | Boot Camp Assistant | Applications/Utilities | com.apple.bootcampassistant | AppKit | 730 | 5.2 | 5 | 0 | 11 | 3 | yes | Boot Pamp Assistant |  |
 | Photo Booth | Applications | com.apple.PhotoBooth | AppKit | 797 | 5.9 | 7 | 2 | 4 | 3 | yes | Photo Pooth |  |
@@ -216,7 +216,7 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | System Settings | Applications | com.apple.systempreferences | SwiftUI+AppKit | 1631 | 9.1 | 17 | 0 | 1 | 5 | no |  |  |
 | Preview | Applications | com.apple.Preview | SwiftUI+AppKit | 3295 | 12.8 | 10 | 3 | 65 | 5 | no |  | exists: apps/preview-cocoa |
 | Setup Assistant | CoreServices | com.apple.SetupAssistant | SwiftUI+AppKit | 3544 | 36.4 | 85 | 18 | 73 | 5 | no |  |  |
-| Font Book | Applications | com.apple.FontBook | SwiftUI+AppKit | 3617 | 10.0 | 4 | 2 | 0 | 5 | no |  |  |
+| Font Book | Applications | com.apple.FontBook | SwiftUI+AppKit | 3617 | 10.0 | 4 | 2 | 0 | 5 | no |  | written (apps/fontbook, branch feature/fontbook): window, sidebar, grid/sample/list, compared with the original on the Mac VM |
 | NotificationCenter | CoreServices | com.apple.notificationcenterui | SwiftUI+AppKit | 3709 | 10.7 | 34 | 23 | 1 | 5 | no |  | exists: apps/notificationcenter-cocoa |
 | Reminders | Applications | com.apple.reminders | SwiftUI+AppKit | 6101 | 21.7 | 22 | 7 | 10 | 5 | no |  |  |
 | App Store | Applications | com.apple.AppStore | SwiftUI+AppKit | 6479 | 17.8 | 25 | 21 | 7 | 5 | yes | Pear Store |  |
