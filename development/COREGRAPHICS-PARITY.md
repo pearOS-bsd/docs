@@ -153,3 +153,17 @@ Fixed from the diff (commit ea324aa in CoreGraphics):
 - CGPathAddArcToPoint: radius 0 adds line plus degenerate curve; negative radius mirrors the arc; right angles are exact.
 Still different (next): pf/pfellipse/pfrot fill rows, st3/st12/st13 stroke rows, miter rows, rrect element counts (rrect8 has 11 elements, ours 10), arcs (ULP and control points), relative arcs (control points), ContainsPoint on open paths (Apple closes implicitly differently), gradient radial groups (g#.r, cone), dash rows, clip.
 macos-latest (arm64) job and the CoreText run were still queued at the end of the round.
+
+## Round 4 (2026-12-16, evening)
+
+State of the CI: the macOS runners were backed up all round (runs for ea324aa, 8ea3bb1, aaa4bff, 0666c5f still queued when this was written); no new Apple output arrived. Everything below was found with the Apple output of run 49885357780 (art1) and a local build of ours (no CF locally, so CF lines are not comparable).
+
+Radial gradient table size (CoreGraphics commit "table size from distance + |r1 - r0|"): gradprobe7 (concentric rings 20/24, 10/15, in both directions) fits only `L = |centre distance| + |r1 - r0|` (K 14 for ring 20/24, 4 px wide). The earlier rule `distance + max(r0, r1)` agreed on gradprobe6 only because every start radius there was 0. Result on the Apple data: `g#.r#_#` rows 228/384 -> 384/384; all `g7.*` shapes now match except 1-LSB float-noise rows in `cone_d0` (32 rows of 64, one pixel each at 0xfc/0xfd) and `off1/off2` (4 rows each). Not yet confirmed on a runner.
+
+Miter and dash rows (looked at, not changed): the miter differences do not depend on the limit (all 8 limits show the same rows); they are the tip pixels of the stroke outline (Apple's apex is slightly shorter) plus 1-LSB coverage differences along the edges (0x7f vs 0x80, 0xfe vs 0xff). Dash rows are the same kind (coverage at the cap joins). These need the stroke outline as one polygon like Apple's; deferred.
+
+New: CGEvent and CGEventSource data model (`src/CGEvent.c`, 33 functions: source create/state/keyboard type/pixels per line/user data/suppression, event create/mouse/keyboard/scroll2/copy/source/type/flags/location/timestamp/integer and double fields/unicode string). Everything that needs the window server is NOT implemented: Post, taps, CreateData/FromData, GetUnflippedLocation, HID state queries (they answer "nothing down"). Field defaults and the scroll field set are guesses; the differential section `events` dumps every integer/double field 0..199 of fresh events of every kind, so the next Apple output gives the real table. It runs as its own CI step (not in `all`) so that a crash on a headless runner cannot lose the rest of the diff. The same commit fixed a latent bug: the object class table of the CF build had room for 6 classes but 7 existed (CGGradient overflowed `fins[]`); it now covers all 9.
+
+CoreText (`feature/ct-notes`): CTRunDelegate (Create, GetRefCon, GetTypeID, dealloc callback on release) and CTRubyAnnotation (Create, CreateCopy, alignment, overhang, size factor, text per position) added with probes for invalid enums, versions and equality. Not compiled locally (needs the Apple headers): the macOS runner is the first compile. 9 + 10 = 19 CoreText functions of about 200; still 0 that need fonts.
+
+Honest numbers: CoreGraphics real implementations about 220 + 33 (events, data model only) of 727 declarations; CoreText 19 of about 200.
