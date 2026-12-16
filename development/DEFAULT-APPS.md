@@ -203,10 +203,10 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | Calendar | Applications | com.apple.iCal | AppKit | 3687 | 13.6 | 30 | 32 | 35 | 4 | no |  |  |
 | WindowManager | CoreServices | com.apple.WindowManager | AppKit | 4924 | 10.5 | 15 | 0 | 0 | 4 | no |  | exists: apps/windowmanager-cocoa |
 | Dock | CoreServices | com.apple.dock | none/C | 5289 | 18.0 | 30 | 0 | 0 | 4 | no |  | exists: apps/dock-cocoa |
-| Podcasts | Applications | com.apple.podcasts | AppKit | 6342 | 106.1 | 33 | 48 | 0 | 4 | no (Apple Podcasts is) |  |  |
+| Podcasts | Applications | com.apple.podcasts | AppKit | 6342 | 106.1 | 33 | 48 | 0 | 4 | no (Apple Podcasts is) |  | written (apps/podcasts, feature/podcasts): window, sidebar, player bar, first-run sheet, menus; directory online |
 | FindMy | Applications | com.apple.findmy | AppKit | 6389 | 47.4 | 30 | 34 | 2 | 4 | yes | FindIt |  |
 | Safari | Applications (cryptex) | com.apple.Safari | none/C | 67 | 36.3 | 1 | 88 | 28 | 5 | yes | Pafari |  |
-| News | Applications | com.apple.news | AppKit | 1020 | 9.5 | 54 | 50 | 1 | 5 | no (Apple News is) |  |  |
+| News | Applications | com.apple.news | AppKit | 1020 | 9.5 | 54 | 50 | 1 | 5 | no (Apple News is) |  | written (apps/news, feature/news): first-run page, window shell, menus; all content online |
 | FaceTime | Applications | com.apple.FaceTime | AppKit | 1254 | 6.2 | 43 | 63 | 0 | 5 | yes | FakeTime |  |
 | Contacts | Applications | com.apple.AddressBook | SwiftUI+AppKit | 1351 | 13.5 | 21 | 26 | 30 | 5 | no |  |  |
 | GameOverlayUI | CoreServices | com.apple.GameOverlayUI | SwiftUI+AppKit | 1354 | 5.0 | 17 | 28 | 0 | 5 | no |  |  |
@@ -225,13 +225,13 @@ Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 p
 | ControlCenter | CoreServices | com.apple.controlcenter | SwiftUI+AppKit | 8936 | 25.4 | 66 | 19 | 0 | 5 | no |  | exists: apps/controlcenter-cocoa |
 | Photos | Applications | com.apple.Photos | SwiftUI+AppKit | 10121 | 43.0 | 53 | 47 | 76 | 5 | no |  |  |
 | Journal | Applications | com.apple.journal | AppKit | 10825 | 47.0 | 27 | 13 | 0 | 5 | no |  |  |
-| Books | Applications | com.apple.iBooksX | AppKit | 11582 | 119.4 | 29 | 36 | 7 | 5 | no (Apple Books is) |  |  |
+| Books | Applications | com.apple.iBooksX | AppKit | 11582 | 119.4 | 29 | 36 | 7 | 5 | no (Apple Books is) |  | written (apps/books, feature/books): window, sidebar, first-run sheet, menus; local library list; Book Store online |
 | Finder | CoreServices | com.apple.finder | SwiftUI+AppKit | 12528 | 49.5 | 41 | 8 | 78 | 5 | yes | Pinder | exists: apps/finder-cocoa |
 | Weather | Applications | com.apple.weather | AppKit | 12778 | 37.4 | 25 | 13 | 1 | 5 | no |  | written (apps/weather, feature/weather): window and panels as the original, no data (WeatherKit); original is Mac Catalyst |
-| TV | Applications | com.apple.TV | AppKit | 20265 | 79.7 | 36 | 23 | 28 | 5 | no (Apple TV is) |  |  |
-| Maps | Applications | com.apple.Maps | AppKit | 24339 | 83.4 | 61 | 54 | 1 | 5 | no |  |  |
+| TV | Applications | com.apple.TV | AppKit | 20265 | 79.7 | 36 | 23 | 28 | 5 | no (Apple TV is) |  | written (apps/tv, feature/tv): window, sidebar, first-run dialog, ~/Movies list, menus; service online |
+| Maps | Applications | com.apple.Maps | AppKit | 24339 | 83.4 | 61 | 54 | 1 | 5 | no |  | written (apps/maps, feature/maps): window, sidebar, first-run page, menus; no map data (online) |
 | Freeform | Applications | com.apple.freeform | SwiftUI+AppKit | 28865 | 126.6 | 27 | 12 | 15 | 5 | yes | Peeform |  |
-| Music | Applications | com.apple.Music | SwiftUI+AppKit | 36544 | 118.7 | 47 | 11 | 37 | 5 | no (Apple Music is) |  |  |
+| Music | Applications | com.apple.Music | SwiftUI+AppKit | 36544 | 118.7 | 47 | 11 | 37 | 5 | no (Apple Music is) |  | written (apps/music, feature/music): window, sidebar, player bar, first-run dialog, ~/Music songs list; service online |
 | KeyboardAccessAgent | CoreServices | com.apple.KeyboardAccessAgent | none/C | 36 | 0.1 | 2 | 2 | 0 | 1 | no |  |  |
 | VoiceOver | CoreServices | com.apple.VoiceOver | none/C | 44 | 1.0 | 2 | 4 | 0 | 2 | check | VoicePear |  |
 | Magnifier | Applications/Utilities | com.apple.Magnifier | SwiftUI | 52 | 1.1 | 1 | 5 | 1 | 2 | no |  |  |
