@@ -211,3 +211,241 @@ Ours (`CCStatusBar.m`) does the same.
 * **Open.**  The clock item drawn at the bottom left on some boots (FINDER-E2E.md): the window server moves status item windows into place (see "Clicks on the status items" above), so an item seen there is one it never placed; why the placing is missed on some boots is not found.
 * **Tried on the GPU VM** (ISO 29, image binaries replaced by nullfs, clicks over VNC): the clock opens and closes the panel; the Wi-Fi item opens its page; the AirPlay button opens the output list and the volume stays; a click in the middle of the Sound slider sets 0.49 with `coreaudiod` started by the lookup; Escape closes the panel, the Wi-Fi page and Notification Center.  Not tried: Now Playing previous / next (MediaRemote is not loaded on pearOS, so the buttons still do nothing there; only the hit test is tested).
 * **Seen, not changed.**  The tiles of the main panel are filled very slowly (empty glass 8 to 14 s after the click, complete after 40 s), also with the image's own ControlCenter; clicks sent meanwhile are handled late.
+
+## Remaining items, round 1 (2026-12-15, apps `feature/cc-remaining`, d `feature/bezel-brightness`)
+
+What each item was, what was done, what proof exists, what is still open.  "Real" = checked against Apple's code or behaviour; "tested" = ran on the FreeBSD build VM.
+
+| item | state |
+|---|---|
+| Brightness keys and their banner | **done, tested** (below) |
+| Wi-Fi join | **done, partly tested** (below) |
+| Bluetooth device list | **done for FreeBSD, tested with fakes**; macOS path (IOBluetooth) was there before and is untouched |
+| Focus modes | already there (`focusRows`: DNDModeConfigurationService on a Mac, usernoted's Focus on pearOS); nothing added |
+| Notification list | **built, compiled, not run** (below) |
+| AirPlay / Now Playing | **not done**: MediaRemote has no implementation on pearOS (below) |
+| Privacy indicators | **not done**: needs the Mac VM for evidence (below) |
+| Hosted status items | **not touched**: the open fault is in WindowServer's painter and needs the GPU VM (`ca_scene.c`; see "Hosting the status items" above) |
+
+### Brightness keys (d `darwin/bezelservices`)
+
+* **Apple, read from the binary** (`BezelServices` 26.7, x86_64, `-[... changeBrightnessBy:type:]` at 0x1cb89 and `displayOSD` at 0x1d00d): the same arithmetic as `changeVolumeBy:type:`: the level is rounded to 1/64, then moved to the next mark of a grid of sixteenths (type 0) or 64ths (type 1, Shift-Option).  It reads and writes the brightness through DisplayServices (`DisplayServicesGetBrightness` / `...SetBrightness`, 0 = done), does nothing when the display id is 0, then calls `ShowTransparentGraphic` with graphic 1 (`continuousBrightness`; 2 when a flag of the display is set), priority 0x1f4, chiclets = the level.
+* **pearOS:** `keys.h` decodes the two keys (`NX_KEYTYPE_BRIGHTNESS_UP` 2, `..._DOWN` 3; no sound, no mute, Option alone ignored), `apply.c` steps the level with the volume's function and shows graphic 1 with the volume's times (4000 ms press, 1000 ms release) and chiclets.  Backend: the ACPI video sysctl `hw.acpi.video.lcd0.brightness` (a percent), none under darwinator without it (the key then does nothing, as on a Mac without a controllable display), Apple's DisplayServices on a Mac.  `BS_BRIGHTNESS_FILE` (a file holding a percent) stands in for the sysctl in tests.
+* **Tested (build VM, darwinator, Apple's `CGEventCreateFromData` decoding WindowServer-format records, `bsreplay`):** 50 -> 56 -> 63 -> 69 -> (down) 63; the release leaves the level; 100 stays 100; 3 goes to 0; 0 stays 0; with no backlight and no file the level is unchanged.  `test/keys_test.c` (CI) has the decisions.
+* **Not verified:** the OSD request itself (graphic 1, 4000 / 1000 ms) was not observed on the Mac VM (it was in use by another job); it follows from the decompiled call and from the same code path as the volume.  The banner (`CCBanner.m`) already draws graphic 1 as "Display" with the sun glyphs (VOLUME-HUD.md).  Option + brightness (a settings pane on the Mac) and the brightness animation steps of the 0x1ce46 branch are not done.
+
+### Wi-Fi join (apps `controlcenter-cocoa`)
+
+* **Mac / CoreWLAN present:** the page now lists scan results strongest first under "Known Network" (the SSIDs of `CWConfiguration.networkProfiles`) and "Other Networks"; a click calls `-[CWInterface associateToNetwork:password:error:]` with no password.  A remembered network joins; a secured, unknown one fails and the Wi-Fi settings open (the real page asks for the password in a sheet: not drawn here).
+* **FreeBSD (CC runs with `CC_NO_SYSTEM_SERVICES=1`, so no CoreWLAN):** `ccp_wifi_scan_ex` reads the security flag of `ifconfig wlanN list scan` (CAPS has `P`), `ccp_wifi_join` drives `wpa_cli`: a network wpa_supplicant already knows is selected, an open one is added with `key_mgmt NONE`, a secured unknown one returns -2 (the page opens the settings), a given passphrase is checked (8 to 63 characters) and set as `psk`.  The SSID is passed as hex.
+* **Tested:** `test/platform_test.c fake` with a fake `wpa_cli` (build VM): known network selected, secured unknown = -2, bad passphrase refused, passphrase and open join issue the right commands (the command log is the proof).  CI runs it on the Mac runner (`make check-platform`).  **Not tested:** a real Wi-Fi card or a real `wpa_supplicant`, and the CoreWLAN path (no Wi-Fi on the VMs).  No password sheet.
+
+### Bluetooth device list
+
+FreeBSD without IOBluetooth: the paired devices are the `device { name "..."; }` blocks of `/etc/bluetooth/hcsecd.conf` (`ccp_bluetooth_devices`), listed under "My Devices".  Connecting and the connected state need `hccontrol` / hcsecd and are not done (a click opens the settings).  Tested with a fake file.
+
+### Notification list (apps `notificationcenter-cocoa`)
+
+The panel of the menu-bar clock now asks `com.apple.usernoted` (NSXPC, `WSUserNotificationRequests allDeliveredWithReply:`, the same service CC already uses for Focus) when it opens and shows up to six cards (app, title, text) under a "Notifications" header with "Clear All"; a click on a card activates it.  The protocol is pearOS's own (`SDK/include/wsbsd/WSUserNotifications.h`), not Apple's: **this does not satisfy the rule of Apple's wire format**.  Apple's list is in `~/Library/Group Containers/group.com.apple.usernoted/db2/db` (SQLite `record` / `app`); reading it, and the real NC protocol, need a look at the real database on the Mac VM first.  Compiled on the build VM and by CI on the real AppKit (workflow `notificationcenter`, green); **never run** on a desktop.
+
+### Not done, and why
+
+* **AirPlay and Now Playing:** CC loads Apple's `MediaRemote` and asks `MRMediaRemoteGetNowPlayingInfo`; Apple's framework talks to `com.apple.mediaremoted.xpc` (CCServices.m lists it).  pearOS has no `mediaremoted` (`reef-src/frameworks/MediaRemote` is an 8-line skeleton).  The wire (protobuf messages over XPC) has to be captured on the Mac VM before a daemon can be written; until then the Now Playing tile stays empty on pearOS and the buttons do nothing.
+* **Privacy indicators** (orange / green dot, app name in the Control Center page): what the real one reads (TCC / `ControlCenter` attribution, `kAudioDevicePropertyDeviceIsRunningSomewhere`, CMIO) and where it draws (its own status window or the item) was not observed; guessing would repeat the mistake of a lookalike.  Needs the Mac VM.
+* **Hosted status items:** unchanged, see above.
+
+## Remaining items, round 2 (2026-12-15, apps `feature/cc-remaining`)
+
+Round 2 had no Mac VM (10 GB available, below the rule's margin for a safe start), so only the items that need no Apple observation were done.
+
+* **Wi-Fi password panel (done, compiled, not run on a desktop).**  `CCPassword.m`: a panel of our own (NSPanel, NSSecureTextField, Cancel / Join), not NSAlert, because `runModal` gives no answer on pearOS (same finding as Finder's FCConfirmPanel).  On CoreWLAN a failed join of a secured, unknown network opens the panel; a wrong password comes back from `associateToNetwork:password:error:` and the panel returns with the error text.  On FreeBSD `ccp_wifi_join` returning -2 opens it and the answer is passed to `wpa_cli` (wpa_supplicant accepts a configuration without checking the password, so a wrong password is not detected there; a non-WPA length is).  Compiles with `build-bsd.sh` on the build VM (`CCPassword.o`, `CCControls.o`).  Apple's real sheet (look, "Show password") was not observed.
+* **Bluetooth connect / disconnect on FreeBSD (done, tested with fakes).**  `ccp_bluetooth_devices_ex` returns the bdaddr of each hcsecd.conf device, `ccp_bluetooth_connected` reads `hccontrol -n <hci node> read_connection_list`, `ccp_bluetooth_connect` runs `create_connection` / `disconnect <handle>`.  The rows show the link state and a click toggles it.  `make check-platform` (build VM) checks the exact flow against a fake `hccontrol`.  Only the ACL link is made; profiles (bthidd for keyboards, audio) are not started, and no real controller was tried.
+* **Still open (all need the Mac VM or a real desktop):** Apple's OSD request for the brightness keys; usernoted db2 `record` format and Apple's notification protocol; privacy indicator evidence; `com.apple.mediaremoted.xpc` wire (then `mediaremoted` in d); notification panel and banner on a real pearOS desktop; hosted status item painter (GPU VM, WindowServer stream).
+
+
+## Remaining items, round 3 (2026-12-15, no Mac VM: 10 GB available, so only static work and CI)
+
+* **Banner CI failure explained and fixed.**  `controlcenter-banner` failed on the arm64 runner with one line: Apple's `OSDUIHelperProtocol` has `v48@0:8q16I24I28I32I36I40B44` for `showImage:...locked:` and the test expected `c44`.  `BOOL` is `c` on x86_64 and `B` on arm64; the selector and the argument sizes are the same, so nothing on the wire changes.  The test now builds the expected string with `@encode(BOOL)` (apps `feature/cc-remaining`).  All the other five methods of the protocol matched on the real OSD.framework, which is the first Apple-side confirmation of the banner protocol.  The run is queued on the hosted runner; not yet seen green.
+* **MediaRemote on pearOS: state.**  `reef-src/frameworks/MediaRemote` is a stub of 2 symbols (`MRMediaRemoteGetLocalOrigin`, `MRMediaRemoteSetNowPlayingTintColor`); nothing else of the framework exists, so Now Playing and AirPlay in Control Center do nothing on pearOS.  Fraction implemented: 0 of the client API, 0 of the daemon.
+* **Static evidence for the wire (dyld cache of macOS 26.7.2, `ipsw dyld extract ... MediaRemote`, REA/Ghidra; no Apple file stored).**  The client reaches `mediaremoted` over the Mach service `com.apple.mediaremoted.xpc` (also `com.apple.tvremotecore.xpc` for the TV remote core).  `MRXPCConnection` wraps an `xpc_connection_t` (`sendMessage:queue:reply:`, `sendSyncMessage:error:`, `addCustomXPCHandler:forKey:`); every message is an XPC dictionary whose keys are the 126 `MRXPC_*_KEY` names listed below (the names are the key strings in `__cstring`; `MRXPC_MESSAGE_ID_KEY` carries the message type and the `*_DATA_KEY` entries carry encoded objects).  `MRMediaRemoteGetNowPlayingInfo` is `GetNowPlayingInfoForOrigin(0, ...)`; `MRMediaRemoteSendCommand` is `SendCommandToApp(cmd, opts, 0, ...)` and always returns 1.
+* **Not known yet (needs the Mac VM or deeper REA work):** the numeric values of the message ids, the encoding of the `*_DATA_KEY` payloads (protobuf or keyed archive), and the order of the registration handshake.  Without them a `mediaremoted` cannot be wire compatible, so none was written (a daemon with a private protocol would break the owner's rule).
+* **Next, in order:** (1) run the REA pass on `_MRMediaRemoteGetNowPlayingInfoForOrigin` and `MRXPCConnection sendMessage` callers to read the message ids; (2) on the Mac VM trace `xpc` traffic of `/System/Library/CoreServices/ControlCenter.app` with `dtrace`/`fs_usage` or an `XPC_` interposer for one Now Playing round trip; (3) write `d/mediaremoted` and the real client in `reef-src/frameworks/MediaRemote`.
+
+Message keys found in `MediaRemote` (`MRXPC_*`):
+
+```
+MRXPC_AGENT_CALL_ID_KEY
+MRXPC_AGENT_ENDPOINT_AVAILABLE_KEY
+MRXPC_AGENT_NUMBER_ACTIVE_CALLS_KEY
+MRXPC_AIRPLAY_SEC_SETTINGS_DATA_KEY
+MRXPC_APPLICATION_ACTIVITY_DATA_KEY
+MRXPC_APP_INSTALLED_KEY
+MRXPC_APP_IS_PLAYING_KEY
+MRXPC_ARTWORK_DATA_KEY
+MRXPC_ARTWORK_DIMENSION_HEIGHT_KEY
+MRXPC_ARTWORK_DIMENSION_WIDTH_KEY
+MRXPC_AUDIO_AMPLITUDE_ARRAY_DATA_KEY
+MRXPC_AUDIO_AMPLITUDE_SAMPLES_COUNT_KEY
+MRXPC_AUDIO_FORMAT_CONTENT_INFO
+MRXPC_AVAILABLE_ORIGINS_DATA_KEY
+MRXPC_BOOL_RESULT_KEY
+MRXPC_BUNDLE_ID_ARRAY_DATA_KEY
+MRXPC_BUNDLE_ID_KEY
+MRXPC_CLIENT_ERROR_DATA_KEY
+MRXPC_COLOR_DATA_KEY
+MRXPC_COMMAND_INFO_ARRAY_DATA_KEY
+MRXPC_COMMAND_KEY
+MRXPC_COMMAND_OPTIONS_KEY
+MRXPC_COMMAND_RESULT_DATA_KEY
+MRXPC_COMMAND_SEND_ERROR_KEY
+MRXPC_COMMAND_STATUSES_DATA_KEY
+MRXPC_CONTENT_API_MASK_KEY
+MRXPC_CONTENT_CHILD_ITEMS_COUNT_KEY
+MRXPC_CONTENT_CHILD_ITEMS_DATA_KEY
+MRXPC_CONTENT_IDENTIFIERS
+MRXPC_CONTENT_NOW_PLAYING_IDENTIFIERS_KEY
+MRXPC_CONTENT_SUPPORTS_PLAYBACK_PROGRESS_KEY
+MRXPC_CONTEXT_MODIFICATION_DATA_KEY
+MRXPC_CRITICAL_SECTION_IDENTIFIER_KEY
+MRXPC_CRITICAL_SECTION_TRANSITION_KEY
+MRXPC_CUSTOM_DATA_KEY
+MRXPC_CUSTOM_DATA_NAME_KEY
+MRXPC_CUSTOM_XPC_ENDPOINT_KEY
+MRXPC_DESTINATION_ENDPOINT_UID_KEY
+MRXPC_DIAGNOSTIC_DATA_KEY
+MRXPC_DISCOVERY_FEATURES_KEY
+MRXPC_DISTANT_ENDPOINT_METADATA_KEY
+MRXPC_DSID_KEY
+MRXPC_ENDPOINT_UID_KEY
+MRXPC_ERROR_CODE_KEY
+MRXPC_EXTERNAL_DEVICE_LISTENER_KEY
+MRXPC_EXTERNAL_DEVICE_LOGGING_KEY
+MRXPC_GAMECONTROLLER_INPUT_MODE_KEY
+MRXPC_GROUP_SESSION_EQUIVALENT_MEDIA_ID_KEY
+MRXPC_GROUP_SESSION_EVENT_KEY
+MRXPC_GROUP_SESSION_IDENTIFIER_KEY
+MRXPC_GROUP_SESSION_INVITATION_DATA_KEY
+MRXPC_GROUP_SESSION_TOKEN_KEY
+MRXPC_GROUP_SESSION_VERSION_KEY
+MRXPC_HARDWARE_REMOTE_BEHAVIOR_KEY
+MRXPC_HOMEKIT_IDENTIFIER_KEY
+MRXPC_INDEXPATH_DATA_KEY
+MRXPC_JSON_DATA_BLOCK
+MRXPC_LYRICS_EVENT_DATA
+MRXPC_MEDIA_CONTROLS_CONFIGURATION_KEY
+MRXPC_MEDIA_CONTROLS_STYLE_KEY
+MRXPC_MEDIA_CONTROLS_XPC_ENDPOINT_KEY
+MRXPC_MESSAGE_CUSTOM_ID_KEY
+MRXPC_MESSAGE_ID_KEY
+MRXPC_MIGRATE_REQUEST_DATA_KEY
+MRXPC_MUSIC_HANDOFF_EVENT_KEY
+MRXPC_MUSIC_HANDOFF_SESSION_KEY
+MRXPC_NOTIFICATION_DELAY
+MRXPC_NOTIFICATION_NAME_KEY
+MRXPC_NOTIFICATION_USERINFO_DATA_KEY
+MRXPC_NOWPLAYING_APP_ENABLED_KEY
+MRXPC_NOWPLAYING_APP_OVERRIDE_ENABLED_KEY
+MRXPC_NOWPLAYING_CLIENT_ARRAY_DATA_KEY
+MRXPC_NOWPLAYING_CLIENT_DATA_KEY
+MRXPC_NOWPLAYING_DISPLAYID_KEY
+MRXPC_NOWPLAYING_PLAYBACK_QUEUE_CAPABILITIES_KEY
+MRXPC_NOWPLAYING_PLAYBACK_QUEUE_KEY
+MRXPC_NOWPLAYING_PLAYBACK_QUEUE_REQUEST_KEY
+MRXPC_NOWPLAYING_PLAYER_ARRAY_DATA_KEY
+MRXPC_NOWPLAYING_PLAYER_DATA_KEY
+MRXPC_NOWPLAYING_PLAYER_PATH_ARRAY_DATA_KEY
+MRXPC_NOWPLAYING_PLAYER_PATH_DATA_KEY
+MRXPC_NOWPLAYING_STATE_DATA_KEY
+MRXPC_ORIGIN_DATA_KEY
+MRXPC_OUTPUT_DEVICE_UID_ARRAY_DATA_KEY
+MRXPC_PAIRED_EXTERNAL_DEVICE
+MRXPC_PAIRED_EXTERNAL_DEVICES_DATA
+MRXPC_PICTURE_IN_PICTURE_ENABLED_KEY
+MRXPC_PLAYBACKQUEUE_PARTICIPANTS
+MRXPC_PLAYBACK_QUEUE_REQUESTS_DATA
+MRXPC_PLAYBACK_SESSION
+MRXPC_PLAYBACK_STATE_KEY
+MRXPC_PROTOBUF_DATA_KEY
+MRXPC_RANGE_BEGIN_KEY
+MRXPC_RANGE_LENGTH_KEY
+MRXPC_REQUEST_DETAILS
+MRXPC_RESTRICT_COMMANDS_ARRAY_DATA_KEY
+MRXPC_ROUTES_DATA_KEY
+MRXPC_ROUTE_CATEGORY_KEY
+MRXPC_ROUTE_DESCRIPTION_DATA_KEY
+MRXPC_ROUTE_DISCOVERY_MODE_KEY
+MRXPC_ROUTE_EXTERNAL_SCREEN_TYPE_KEY
+MRXPC_ROUTE_NAME_KEY
+MRXPC_ROUTE_OPTIONS_KEY
+MRXPC_ROUTE_PASSWORD_KEY
+MRXPC_ROUTE_UID_KEY
+MRXPC_ROUTE_VOLUME_CONTROL_CAPABILITIES_KEY
+MRXPC_ROUTING_CONTEXT_UID_KEY
+MRXPC_SOURCE_ENDPOINT_UID_KEY
+MRXPC_SOURCE_ID_KEY
+MRXPC_TELEVISION_ENDPOINT_AVAILABLE_KEY
+MRXPC_TIMESTAMP
+MRXPC_TRANSACTION_DATA
+MRXPC_TRANSACTION_DATA_REQUESTED_SIZE
+MRXPC_TRANSACTION_ENDED
+MRXPC_TRANSACTION_NAME
+MRXPC_USER_IDENTITY_KEY
+MRXPC_VIDEO_THUMBNAILS_ARRAY_DATA_KEY
+MRXPC_VIDEO_THUMBNAILS_REQ_DATA_KEY
+MRXPC_VOICE_DATA_PROTOBUF_DATA_KEY
+MRXPC_VOICE_INPUT_DESCRIPTOR_DATA_KEY
+MRXPC_VOICE_INPUT_DEVICES_DATA_KEY
+MRXPC_VOICE_INPUT_DEVICE_ID_KEY
+MRXPC_VOICE_RECORDING_ENDPOINT_AVAILABLE_KEY
+MRXPC_VOICE_RECORDING_STATE
+MRXPC_VOLUME_OPTIONS_KEY
+MRXPC_VOLUME_VALUE_KEY
+```
+
+## Remaining items, round 4 (2026-12-15, no Mac VM: GPU VM and others running, 10 GB available)
+
+* **MediaRemote message ids read from code** (new file `MEDIAREMOTE-WIRE.md`): 133 rows.  A request is an XPC dictionary created by `MRCreateXPCMessage(uint64 id)`; the id sits under `MRXPC_MESSAGE_ID_KEY` and is `(category << 56) | index` (SendCommand = 0x0400000000000001, Ping = 0x010000000000000c, GetNowPlayingClient = 0x0200000000000021, RequestNowPlayingPlaybackQueue = 0x0200000000000007, ...).  Payloads: objects as protobuf `NSData`, plain dictionaries as binary plist (format 200), the command number as a number under `MRXPC_COMMAND_KEY`.  Why the first rounds missed it: the cache image has unnamed stubs, so Ghidra cuts every function at its first stub call; raw `objdump` over `__text` does not.
+* **Implemented fraction of MediaRemote on pearOS: still 0 %.**  Known now: the transport, the id space, two payload encodings.  Missing for a daemon: protobuf field numbers, argument keys per id, handshake.  No `mediaremoted` written (no guessing on the wire).
+* **Next:** read protobuf `writeTo:` code for the player path, content item and playback queue; then one Mac VM trace of ControlCenter's Now Playing round trip to confirm; then `d/mediaremoted`.
+
+
+## Remaining items, round 5 (2026-12-16, Mac VM available: 14 GB free, reims `mac` with `snapshot=on` overlays under the lock, 6 GB)
+
+* **Now Playing / AirPlay path: `mediaremoted` written and run in place of Apple's.**  The wire was observed (not guessed) with an XPC interposer on a player and a reader: `MEDIAREMOTE-OBSERVED.md` (ids, payloads, notification names and order, the entitlement gate that makes `MRMediaRemoteGetNowPlayingInfo` return nil).  `d` `feature/mediaremoted`, `darwin/mediaremoted`: 500 lines of C, no Apple header.  On the Mac VM Apple's job was booted out and ours started under `com.apple.mediaremoted.xpc`: Apple's **unchanged** `MediaRemote.framework` published, read, and sent a command through it; the reader's traces are identical to Apple's and the player's 11 notifications are the same names in the same order (`mediaremote-traces/`).  A protocol test (`test/mrd_test.c`) is in CI (macOS runner, launchd agent) and passes against ours (21 checks); against Apple's daemon the same test passes except the queue relay (Apple answers an empty queue to a synthetic request) which is listed in the README.  **Fraction:** 10 of the 133 ids (the ones a player and a Now Playing reader use) are served; no entitlement checks; AirPlay endpoints/routes (the `Cayenne`, `RemoteDisplay`, `TVRemoteCore` ids) are not.  The Mac-side MediaRemote client is Apple's (development cache); the pearOS-owned client (`reef-src/frameworks/MediaRemote`) is still a stub.
+* **Notification list: Apple's protocol and store read.**  `USERNOTED-OBSERVED.md`: the NSXPC service `com.apple.usernotifications.listener` with its five selectors and type encodings, the `db2` SQLite schema (`app`, `record`, `delivered`, ...) and the `record.data` plist.  Nothing of `d/bsd/usernoted` or the panel was changed yet (still the wsbsd protocol, rule 8a open); the plan is in that file.
+* **Privacy indicator: where it is drawn (static).**  In Apple's ControlCenter: `SensorIndicatorCoordinator`, `SensorIndicatorsController`, `SensorIndicatorsView` (compact / expanded / popover), `MenuExtraPrivacyIndicatorView`; attributions (`SensorActivityAttributions`, `camerasInUseMatchingAttribution:`, `microphoneRecordingAttributions`, `screenCaptureAttributions`) come from CoreMediaIO / CoreMedia (cameras, microphone) and TCC (`kTCCServiceScreenCapture`); the entitlement `com.apple.private.skylight.privacy-indicator` means the dot itself is a SkyLight system window.  Not implemented; the feed (who tells ControlCenter that a camera is in use) was not traced.
+* **Brightness banner request:** not observed.  A spy listener was put on `com.apple.OSDUIHelper` (Apple's agent booted out; it logs every XPC dictionary) and brightness / volume keys were posted as `NSEventTypeSystemDefined` through `CGEventPost` and as HID keyboard events (consumer page 0x0C, usages 0x6F, 0x70, 0xE9) through `IOHIDEventSystemClientDispatchEvent`, as user and as root over ssh: BezelServices did not call the helper (no HID path from a headless ssh session into the session's event system).  Needs a real key from the VM's display (QEMU monitor `sendkey`) in a later round.
+* **Not done:** Wi-Fi/Bluetooth on a desktop, hosted status items (WindowServer stream), the pearOS-owned MediaRemote client.
+
+## Round 6 (controlcenter): observations on the Mac VM
+
+Reims Mac VM, snapshot=on overlay, under flock /tmp/macvm.lock; powered off and lock released afterwards.
+
+### Brightness / volume OSD (still not observed)
+- Spy listener on com.apple.OSDUIHelper (gui/501, Apple's job booted out) works: a kickstart shows "== listening".
+- QEMU monitor `sendkey` reaches the guest (meta_l-spc opened Spotlight), but `f14`, `f15`, `f1`, `f2`, `volumeup`, `volumedown` never produced an OSDUIHelper request and BezelServices never started.
+- Reason (hypothesis): macOS only maps brightness/volume usages for Apple keyboards, and the QEMU usb-kbd is generic. Next try: a QEMU `usb-host`/custom HID consumer-control device (usage page 0x0C, 0xE9/0xEA/0x6F/0x70) or an Apple vendor/product id on the emulated keyboard.
+
+### Privacy indicator feed (screen recording, observed)
+`screencapture -V 4` on the VM, `log stream` filtered on ControlCenter, replayd, tccd:
+- Apple's ControlCenter (pid 409, com.apple.controlcenter) does not log any sensor line. Its only ReplayKit/ScreenCaptureKit lines are `-[RPDaemonProxy purgePickersForApplicationBundleID:]` and `-[SCControlCenterManager updatePickersWithType:config:bundleID:]`.
+- replayd decides the indicator: `+[SCScreenCaptureSession windowRecordingIndicatorWithClientOutputType:fullDisplayShare:]` and `shouldDisableWindowSharingIndicatorWithClientOutputType:`.
+- The TCC check is kTCCServiceScreenCapture, requestor com.apple.replayd, accessor com.apple.screencapture.
+- Conclusion: for screen capture, ControlCenter talks to replayd (RPDaemonProxy / SCControlCenterManager). Camera and microphone feeds (CoreMediaIO, CoreAudio attributions via tccd) are not observed: the VM has no camera or mic.
+- Not implemented: a pearOS privacy indicator. The pearOS ControlCenter (com.pearos.controlcenter) runs as a hosted process under Apple's ControlCenter status-item scenes on this VM (FrontBoard scene `...-Aux[1]-NSStatusItemView`).
+
+### CI
+d `mediaremoted`: cross-build job green; the macOS protocol job (macos-15) stayed queued (no runner capacity). Protocol test remains verified on the Mac VM only.
+
+## Round 7 (controlcenter)
+
+* **mediaremoted CI:** d run 49788770952 (macos-15 protocol job) finished green (5m13s), as did the Linux cross-build.  The protocol test now passes on the Mac VM and on a runner.
+* **Notification list, store step done:** `d/bsd/usernoted` keeps the delivered list in Apple's store, `<dir>/db2/db` (SQLite: `dbinfo`, `app`, `record`, `requests`, `delivered`, `displayed`, `categories`, trigger `app_deleted`; `record.data` binary plist `styl/app/uuid/date/srce/orig/req{iden,titl,subt,body,dest}`; `delivered.list` = 16-byte uuids), module `WSUNStore`.  Default directory is now `~/Library/Group Containers/group.com.apple.usernoted`; `db.plist` (authorisations, Focus, app name/path, which Apple's schema has no place for) stays beside it.  Tests: `bsd/usernoted/test/store_test.m` (schema, plist keys, uuid list, replace, persistence, removal) passes on the FreeBSD VM (GNUstep); the real daemon + `wsnotify` wrote app/record/delivered rows (record.data 206 bytes, list = the record's uuid).  Not yet checked: that Apple's own usernoted accepts our file (needs the Mac VM: copy our db2 over the snapshot's and call `getDeliveredNotifications`), and the `build` field of dbinfo is not written.
+* **Still the wsbsd protocol:** the client side (panel to usernoted, `com.apple.usernoted` service) is unchanged; the five `com.apple.usernotifications.listener` selectors are not served yet (rule 8a open).  Fraction: store format about 70 percent (requests/displayed/categories lists not written), listener 0.
+* **Not done this round:** brightness OSD keys, privacy indicator server, MediaRemote client, hosted status item, Wi-Fi/Bluetooth on a real desktop.
+
+## Round 8 (controlcenter)
+
+* **Notification list reads Apple's store directly.**  `apps/notificationcenter-cocoa/NCStore.m` reads `db2/db` (read-only SQLite, Apple's schema) and the panel uses it instead of the wsbsd `allDeliveredWithReply:` call; so the same panel binary shows a Mac's own list and pearOS's.  `tests/store-test.sh` on the FreeBSD build VM: 6 of 6 pass (empty, order, uid, fields, missing subtitle, removal).  `build-bsd.sh` cross-builds NotificationCenter with the new file (`_NCStoredDelivered` present, `_sqlite3_open_v2` bound through a text stub).  appName is the last bundle-id part (Apple's display name is not in the store).
+* **Still open (rule 8a):** Clear All / click still use the wsbsd protocol; the five `com.apple.usernotifications.listener` selectors are not served; Apple's usernoted accepting our db2 is not checked.  Not run on a desktop.  No Mac VM used this round.
+* **Not done:** privacy indicator server, brightness OSD observation, hosted status items, mediaremoted AirPlay ids (10 of 133 served).
