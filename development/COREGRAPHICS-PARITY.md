@@ -55,7 +55,7 @@ New functions (about 17): `CGContextClip`, `CGContextEOClip`, `CGContextClipToRe
 | path queries | IsPathEmpty, current point, bounding box (control-point box) and CopyPath are in user space; no path gives CGRectNull / (0,0) / an empty path | pathq.* all equal |
 | `ClipToRects` | union of the rectangles | cliprects |
 | gradient pixels (value) | dithered with a fixed 16 x 16 threshold matrix (a permutation of 1..256, the same for all channels, indexed by device pixel x and buffer row y, both mod 16): byte = floor(value x 255 + (rank - 0.5) / 256). Read off 256 fractional steps of a constant colour; reproduced 4096 of 4096 rows of the probe, and slow ramps (one byte level over 256 pixels) 4093 of 4096 pixels with t = (x + 0.5) / length | dq.j*, gs.slow256 |
-| gradient pixels (full-range ramp) | NOT explained: black to white over 256 pixels follows floor(ideal + dither) in only 790 of 1024 pixels (a free linear fit gives 797); the error looks like a position jitter of about +-0.4 pixel that is invisible on slow ramps. Not fitted | gp.p256 |
+| gradient pixels (full-range ramp) | EXPLAINED in round 4: see the table in "Round 4" below; the "position jitter" was a lookup table of cells. |
 
 Results (macos-15-intel, x86_64, run 49821926376, static = interposed): 14,386 of 15,411 output lines identical (93.3 %), 14,550 within 1e-12.  Clip pixel rows 235 of 240 (the rest are curve edges), clip bounding boxes 22 of 24 (the rest differ by one ulp), path state queries all equal, constant-colour gradients (dither matrix) all equal, `DrawPath` 31 of 50 rows (ellipse edges and overlapping strokes), linear gradients 93 of 360 rows (full-range ramps unexplained), arm64 run queued (the macOS runner queue was 10 to 25 minutes, several jobs were never acquired; the workflow now also runs on `macos-15-intel`, which took 30 to 50 seconds when it ran).
 The probes `ditherprobe` (16 x 32 pixels, 32 fractional steps, three channels) are there to read the 16 x 16 threshold matrix off Apple's output.
@@ -64,6 +64,23 @@ The probes `ditherprobe` (16 x 32 pixels, 32 fractional steps, three channels) a
 * Gradient: full-range ramps are off by up to one level (see the table); radial gradients, shading, `CGContextDrawShading` are missing; alpha stops and gray destinations are not fitted (probes `gp.palpha`, `gp.p256g` are in the output).
 * Curves: ellipse edges differ by up to 4 % coverage (flattening is not Apple's; uniform splits of 2 to 12 per quarter do not fit better than tolerance 0.06).
 * Overlapping strokes (a rectangle and an ellipse stroked in one path): Apple's overlap is partly transparent where ours is full.
+
+## Round 4 (2026-12-16): gradient lookup table (explains the full-range ramps)
+Code: `CoreGraphics` branch `feature/cg-slice-geometry-bitmap`, `CGContextDrawLinearGradient` in `src/CGBitmapContext.c`; tests: sections `gradprobe4` (ramps of 14 widths and geometries), `gradprobe5` (25 gradient lengths 3 to 4000), `ditherprobe3` (vertical, reversed and diagonal constant colour).
+
+Method: with a horizontal ramp every column has one value for all 16 rows, and the 16 x 16 dither matrix (round 3) turns the 16 rows into an interval for that value (width 0.01 to 0.2 levels). No interval was ever empty, which confirms the matrix. The intervals were then fitted against models of the position mapping; the first model (exact position, +-0.4 pixel "jitter") was wrong.
+
+| question | what Apple does | evidence |
+|---|---|---|
+| gradient colour per pixel | not the exact colour at t: the axis is cut into K equal cells and the pixel gets the colour at the centre of its cell, `j = floor(t*K - 0.002)`, colour at `(j+0.5)/K`; K = `16*ceil((L+2)/16) - 2`, L = device-space length of start to end (CTM applied; scale 2 and length 32 gives the K of length 64) | g4.w32..w512 (cost 0 for 12 of 14), g5.L3..L4000 (22 of 25 exact), gp.p64/p256/p256o |
+| outside the axis (extend options) | the exact end colour, not the end cell | g4.w64o, w64r |
+| `p256o` (start 0.5, end 255.5) | same K rule with L = 255 gives K = 270, as measured | gp.p256o |
+| mid-colour, alpha, gray destination | `palpha`, `p256g`, `phalf`, `pq`, `m64`, `m256` all equal once the table is used | gp.*, g4.m* |
+| dither rank 256 | the matrix holds 256 once; it was stored in an `unsigned char` (0) in round 3: fixed | g4.w32.row9 |
+
+Result of the change on the x86_64 runner data (probe rows equal, ours static run locally against macos-15-intel output): `gp.*` 7 of 9 probes all rows, `gs.slow*` all rows except vertical, `g4.*` all rows except `w512` (one pixel in 6 rows; a cell boundary that Apple's float arithmetic rounds the other way) and `w64v` (vertical). Before: linear gradients matched 93 of 360 rows.
+
+Open in this round: the dither indexing of a vertical gradient (the matrix indexed [y][x] or [x][y] gives empty intervals on `g4.w64v`; `ditherprobe3` was added to read it), reversed and diagonal axes, cell rule for fractional lengths (L = 63.5 differs in a few pixels), multi-stop gradients (`g5.stops3`), the `K` rule beyond 4000.
 
 ## Facts found by measuring Apple's (for APPLE-DECISIONS.md)
 | question | what Apple does | evidence |
