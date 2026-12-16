@@ -10,6 +10,7 @@ Start here:
 | [Build the image](build-the-image.md) | from the sources to a bootable ISO |
 | [Roadmap: no Mac needed](development/NO-MAC-ROADMAP.md) | what still comes from a Mac and the steps to replace it |
 | [System Settings](development/SYSTEM-SETTINGS.md) | how Apple's works, where our SwiftUI and ExtensionKit stand, the plan |
+| [System Integrity Protection](development/SIP.md) | what macOS protects, how pearOS does it, and its limits |
 | [Development](development/) | the notes of the developers: repositories, gaps, the Dock, the UI measurements |
 
 Every repository has its own README with how to build it.  The list of repositories is in [development/REPOS.md](development/REPOS.md).
