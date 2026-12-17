@@ -25,3 +25,9 @@ See the "Verified" section at the end.
 * The current store of macOS: `NoteStore.sqlite` with gzip protobuf bodies and CloudKit (iCloud sync, sharing, collaboration, locked notes, the agent processes) is NOT written; the database of ours is the legacy layout, so Apple's current Notes does not open it.  Notes of other formats come in through Import (RTF, text, HTML).
 * Gallery view, smart folders, tags, mentions, pinned notes, folders you create, locked notes, scans, audio, handwriting (PaperKit), Apple Intelligence, Pages export, PDF / Markdown export, Settings, the welcome sheet, Help, true checklists (ours inserts a check box character), tables are AppKit text tables not Notes tables.
 * A build on FreeBSD (needs AppKit declarations for the open header tree).
+
+## Verified (Mac VM, macOS 26.7.2, 2026-12-17)
+
+* Built with clang on the Mac VM, `--selftest` passes, the app launches and draws.  Window sizes, toolbar order, tile and column sizes and menu titles were measured on the original and matched (pictures in `~/.pear/pics/apps/notes-*`: ours, and Apple's for comparison).
+* Typed data was stored in the files / database described above and read back on restart.
+* Not verified: other languages, dark mode, behaviour on FreeBSD (the Mach-O app runs on the Mac VM only), reading the files with Apple's own app.

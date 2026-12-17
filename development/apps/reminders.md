@@ -25,3 +25,9 @@ See the "Verified" section at the end.
 * The store and sync of the original (`remindd`, ReminderKit CoreData stores, iCloud, shared lists, assignments, Siri suggestions, location and message alerts): the `~/Library/Reminders/<UUID>.list` layout is our own (an Apple VTODO export would be the interchange format), not the original's SQLite.  Our files are not read by Apple's Reminders.
 * Subtasks / indent, sections, groups, smart lists, templates, tags, attachments, URLs, repeat rules, early reminders, the info popover (Add Date / Add Location buttons are not drawn), the iCloud card, the Flagged tile (reachable only through the Reminder menu flag), drag and drop, Settings, Help.
 * A build on FreeBSD (needs AppKit declarations for the open header tree).
+
+## Verified (Mac VM, macOS 26.7.2, 2026-12-17)
+
+* Built with clang on the Mac VM, `--selftest` passes, the app launches and draws.  Window sizes, toolbar order, tile and column sizes and menu titles were measured on the original and matched (pictures in `~/.pear/pics/apps/reminders-*`: ours, and Apple's for comparison).
+* Typed data was stored in the files / database described above and read back on restart.
+* Not verified: other languages, dark mode, behaviour on FreeBSD (the Mach-O app runs on the Mac VM only), reading the files with Apple's own app.

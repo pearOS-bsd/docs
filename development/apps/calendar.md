@@ -25,3 +25,9 @@ See the "Verified" section at the end (filled in from the runs on the Mac VM).
 * The store of the original (`Calendar.sqlitedb`, `calaccessd`, CalendarAgent), iCloud / CalDAV / Exchange accounts, subscriptions, holiday and birthday calendars, alerts and notifications (`usernoted`), Siri / natural language quick events, travel time, invitations and availability, Find My / Maps locations.  The `~/Library/Calendars/<UUID>.calendar/Events/*.ics` layout is ours (the Mac VM had no such directory): the real files are the `.ics` that Import / Export read and write.
 * The inspector pane (event details, mini month), the Cmd-N popover (ours opens the editor panel), drag to move or resize events, repeat rules beyond FREQ / INTERVAL / COUNT / UNTIL (BYDAY, BYMONTHDAY, EXDATE are kept in the file but not expanded), time zones (TZID dates are read as local time), Settings, print, Help book, tab bar, other languages, icon (none, no Apple artwork).
 * A build on FreeBSD (needs AppKit declarations for the open header tree).
+
+## Verified (Mac VM, macOS 26.7.2, 2026-12-17)
+
+* Built with clang on the Mac VM, `--selftest` passes, the app launches and draws.  Window sizes, toolbar order, tile and column sizes and menu titles were measured on the original and matched (pictures in `~/.pear/pics/apps/calendar-*`: ours, and Apple's for comparison).
+* Typed data was stored in the files / database described above and read back on restart.
+* Not verified: other languages, dark mode, behaviour on FreeBSD (the Mach-O app runs on the Mac VM only), reading the files with Apple's own app.
