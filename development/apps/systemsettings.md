@@ -22,7 +22,19 @@ Original: `/System/Applications/System Settings.app` (`com.apple.systempreferenc
 | Date & Time | real: 24-hour time (`AppleICUForce24HourTime`), current date, time zone name.  Disabled: automatic time (time service not wired) |
 | the other sidebar entries | in the sidebar in Apple's order; the detail side stays empty (not written) |
 
-The account row is the signed-out one (text from memory, not measured: the VM is signed in); it does nothing, the Apple Account service is not available.
+The account row is the signed-out one (text from memory, not measured: the VM is signed in).  Apple's row holds the account picture (40 pt, left) and the name; ours shows the owner's `pearid.png` there, and the row opens the **Pear Account** pane (the Apple Account pane of Apple, signed out): the same picture at 120 pt, "Sign in with your Pear Account" and one line saying the service is not available.  There is no sign-in control: the account service does not exist yet.
+
+## The owner's own pictures (2026-12-17)
+`settings-cocoa/assets/*.png` (drawn by the owner, `PROVENANCE.md`), copied into `Contents/Resources` by `build-mac.sh` and `build-bsd.sh`, loaded with `SSAsset(name)` (`SSUI.m`):
+
+| Picture | Where | As Apple |
+|---|---|---|
+| `pearid.png` | sidebar account row (40 pt) and the Pear Account pane (120 pt) | Apple Account picture in the same row; pane header |
+| `auto.png`, `light.png`, `dark.png` (134 x 88) | the three Appearance buttons, shown at 67 x 44 pt, Auto / Light / Dark in Apple's order | Apple's thumbnails are about 68 x 46 pt, same order, selection ring |
+| `accessib.png` | sidebar icon of Accessibility (24 pt) | the pane's icon |
+| `pear_intelligence.png` | sidebar icon of the entry that Apple calls "Apple Intelligence & Siri" on a Mac that supports it; ours reads "Pear Intelligence & Siri" (ident `com.apple.Siri-Settings.extension`) | the same position as Siri |
+
+The pictures win over the pane bundle's real icon (IconServices) so the sidebar looks the same on the Mac and on pearOS.  The measured VM sidebar says plain "Siri" (that VM cannot run Apple Intelligence); the Intelligence wording is from memory of a supported Mac, not measured here.  Not ours, so not drawn here: the GPL / LGPL icon themes (separate repo `pearOS-bsd/icons-gpl`, never copied into `apps`).  Open: the long entry name is cut with an ellipsis in the 215 pt sidebar; when the account row is selected the Energy tile redraws faint (seen in the picture, cause not looked into).
 
 ## Not verified
 Preference keys marked "from memory" were not traced; whether the Dock re-reads a changed key without a restart; the pearOS (FreeBSD) build of the new files (SSUI/SSPanes use the full AppKit API; the compat headers of `build-bsd.sh` do not declare it yet: the Mac VM build is the check); pictures of the panes not listed in the table.
