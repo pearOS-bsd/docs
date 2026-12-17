@@ -33,210 +33,350 @@ A/B on a throwaway ISO VM (dv11.iso, 2026-12-15): `kill -STOP` of hid-stub, star
 ## Trademarks
 The column "trademark" follows Apple's list (apple.com/legal/intellectual-property/trademark/appletmlist.html, read 2026-12-15).  "check" means the name is not on that list but may be protected.  "contains Mac/iPhone/iOS" means the hardware or system name is inside.  The proposals are proposals: only Pafari, FakeTime and pMovie were decided by the owner, and none was searched for conflicts with other companies' marks.  "Pission Control" was rejected as a reading of the pattern (Pear Control proposed).  iMovie and the other purchasable Apple applications (Pages, Numbers, Keynote, GarageBand) are not part of macOS itself and were not in the inventory.
 
-## Inventory (200 bundles)
-Read on the Mac VM (macOS 26.7.2, x86_64 slices): every `.app` of `/System/Applications`, `Utilities`, `/System/Library/CoreServices` (and its `Applications`, `Finder.app/Contents/Applications`) and the Safari cryptex.  Not counted: daemons, XPC services and extensions that are not `.app` bundles.
-Columns: KB = x86_64 executable; MB = whole bundle; priv = private frameworks linked directly; mach = names in the sandbox's mach-lookup exceptions (the daemons it talks to; 0 for programs that are not sandboxed even if they use daemons); nib = interface files.
-Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 private frameworks, 2 mach names, 1 nib, no SwiftUI; 2 = 500 KB, 8, 6; 3 = 2 MB, 16, 30; 4 = 8 MB, 40; 5 = beyond; one more for SwiftUI (we have no complete open SwiftUI).  It measures size and coupling, not the work of the window: read it as an estimate.
+## Inventory (339 bundles)
+Read on the Mac VM (macOS 26.7.2, x86_64 slices, vGPU boot, 2026-12-17): EVERY `.app` directory on every volume, nested ones included (`Contents/Applications`, `Contents/Library/LoginItems`, `Contents/Support`, `Frameworks/**/Resources`, `PrivateFrameworks/**`, `Input Methods`, `Image Capture`, `Services`, `Templates`, the App cryptex under `/System/Volumes/Preboot/Cryptexes/App`, `/Library/**`, `/usr/libexec`, `/Applications`).  One row per bundle path: the column "where" is the full parent directory (the bundle is `where/app.app`; the same name in two places is two rows).  Not counted: daemons, XPC services, `.appex` extensions and `.service` bundles that are not `.app` directories, and our own test builds under the user's home.  Raw result: `~/.pear/tmp/inventory/out/` (the scan lists, `mdfind`, `system_profiler`, one folder per bundle with Info.plist, `otool -L`, `lipo`, entitlements).
+Columns: KB = x86_64 executable (KiB); MB = whole bundle; priv = private frameworks linked directly; mach = names in the sandbox's mach-lookup exceptions (the daemons it talks to; 0 for programs that are not sandboxed even if they use daemons); nib = interface files.  The 200 rows of the first pass keep their first-pass numbers; the rows added later were measured the same way except MB (disk blocks of `du -sk`) and nib (every `.nib` and `.storyboardc` in the bundle), so their numbers can differ a little.
+Rating 1 (launcher or stub) to 5 (very large), computed: 1 = at most 140 KB, 3 private frameworks, 2 mach names, 1 nib, no SwiftUI; 2 = 500 KB, 8, 6, 8 nibs; 3 = 2 MB, 16, 30; 4 = 8 MB, 40, 100, 64 nibs; 5 = beyond; one more for SwiftUI (we have no complete open SwiftUI).  It measures size and coupling, not the work of the window: read it as an estimate.
+Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping our own test build `/Users/Shared/lsq/Calc.app` (plus the symlink `/Applications/Safari.app`, which is the same bundle as the cryptex one); `mdfind 'kMDItemKind == "Application"'` and `system_profiler SPApplicationsDataType` list the same apps except the nested helper bundles they do not index (34 of ours) and the `.service` bundles and `iTerm.app` terminfo file they wrongly list.  The only `/Applications` bundles are GarageBand, iMovie and the Keynote, Numbers and Pages "Creator Studio" stubs.
 
 | app | where | identifier | UI | KB | MB | priv | mach | nib | rating | trademark | our name (proposal) | status |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---|---|---|
-| PassViewer | CoreServices | com.apple.PassViewer | none/C | 0 | 0.3 | 0 | 0 | 0 | 1 | no |  |  |
-| Apps | Applications | com.apple.apps.launcher | none/C | 26 | 1.3 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
-| Mission Control | Applications | com.apple.exposelauncher | none/C | 26 | 0.5 | 0 | 0 | 0 | 1 | yes | Pear Control | done (apps/launchers) |
-| ShortcutDroplet | CoreServices | com.apple.shortcuts.droplet | none/C | 26 | 0.1 | 1 | 0 | 0 | 1 | no |  |  |
-| Siri | Applications | com.apple.siri.launcher | none/C | 26 | 6.2 | 0 | 0 | 0 | 1 | yes | Piri | done (apps/launchers) |
-| Time Machine | Applications | com.apple.backup.launcher | none/C | 26 | 1.9 | 0 | 0 | 0 | 1 | yes | Pime Machine | done (apps/launchers) |
-| AirDrop | Finder.app | com.apple.finder.Open-AirDrop | none/C | 30 | 0.3 | 0 | 0 | 0 | 1 | yes | PearDrop | done (apps/launchers) |
-| All My Files | Finder.app | com.apple.finder.Open-AllMyFiles | none/C | 30 | 1.4 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
-| Computer | Finder.app | com.apple.finder.Open-Computer | none/C | 30 | 0.2 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
-| Network | Finder.app | com.apple.finder.Open-Network | none/C | 30 | 2.5 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
-| Recents | Finder.app | com.apple.finder.Open-Recents | none/C | 30 | 1.4 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
-| iCloud Drive | Finder.app | com.apple.finder.Open-iCloudDrive | none/C | 30 | 0.5 | 0 | 0 | 0 | 1 | yes | Pear Cloud Drive | done (apps/launchers) |
-| Screen Time | CoreServices | com.apple.ScreenTimeWidgetApplication | none/C | 31 | 1.5 | 0 | 0 | 0 | 1 | no |  |  |
-| Game Center | CoreServices | com.apple.gamecenter | AppKit | 34 | 3.0 | 1 | 0 | 1 | 1 | check | Pame Center |  |
-| AddressBookUrlForwarder | CoreServices | com.apple.AddressBook.UrlForwarder | AppKit | 35 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
-| About This Mac | CoreServices/Applications | com.apple.AboutThisMacLauncher | AppKit | 36 | 0.8 | 0 | 1 | 1 | 1 | contains Mac | About This Pear | done (apps/launchers) |
-| Paired Devices | CoreServices | com.apple.PairedDevices | AppKit | 36 | 0.6 | 3 | 0 | 0 | 1 | no |  |  |
-| Batteries | CoreServices | com.apple.Batteries | none/C | 39 | 0.6 | 0 | 0 | 0 | 1 | no |  |  |
-| AOSUIPrefPaneLauncher | CoreServices | com.apple.AOSUIPrefPaneLauncher | AppKit | 43 | 0.1 | 2 | 2 | 1 | 1 | no |  |  |
-| Shortcuts Events | CoreServices | com.apple.shortcuts.events | AppKit | 43 | 0.1 | 3 | 2 | 0 | 1 | no |  |  |
-| CalendarFileHandler | CoreServices | com.apple.CalendarFileHandler | AppKit | 44 | 1.4 | 2 | 0 | 1 | 1 | no |  |  |
-| Memory Slot Utility | CoreServices | com.apple.MemorySlotUtility | AppKit | 44 | 0.3 | 1 | 0 | 1 | 1 | no |  |  |
-| Automator Installer | CoreServices | com.apple.AutomatorInstaller | AppKit | 46 | 2.0 | 0 | 0 | 1 | 1 | no |  |  |
-| Pass Viewer | CoreServices | com.apple.Pass-Viewer | AppKit | 48 | 3.2 | 2 | 0 | 1 | 1 | no |  |  |
-| RegisterPluginIMApp | CoreServices | com.apple.pluginIM.pluginIMRegistrator | AppKit | 48 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
-| UIKitSystem | CoreServices | com.apple.UIKitSystemApp | none/C | 48 | 0.2 | 2 | 0 | 0 | 1 | no |  |  |
-| RapportUIAgent | CoreServices | com.apple.RapportUIAgent | AppKit | 49 | 0.3 | 3 | 0 | 0 | 1 | no |  |  |
-| Coverage Details | CoreServices | com.apple.NewDeviceOutreachApp | AppKit | 50 | 0.3 | 1 | 1 | 0 | 1 | no |  |  |
-| AppleScript Utility | CoreServices | com.apple.AppleScriptUtility | AppKit | 52 | 2.0 | 1 | 0 | 1 | 1 | yes | PearScript Utility |  |
-| Automator Application Stub | CoreServices | com.apple.Automator.Automator-Application-Stub | AppKit | 52 | 2.9 | 1 | 0 | 0 | 1 | no |  |  |
-| Install in Progress | CoreServices | com.apple.PackageUIKit.Install-in-Progress | AppKit | 54 | 0.6 | 2 | 0 | 1 | 1 | no |  |  |
-| JavaLauncher | CoreServices | com.apple.JavaLauncher | AppKit | 54 | 1.2 | 1 | 0 | 1 | 1 | no |  |  |
-| TextInputSwitcher | CoreServices | com.apple.TextInputSwitcher | AppKit | 54 | 0.2 | 1 | 1 | 1 | 1 | no |  |  |
-| Database Events | CoreServices | com.apple.databaseevents | AppKit | 63 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
-| DiskImageMounter | CoreServices | com.apple.DiskImageMounter | AppKit | 63 | 0.4 | 2 | 0 | 1 | 1 | no |  |  |
-| Screenshot | Applications/Utilities | com.apple.screenshot.launcher | none/C | 63 | 1.6 | 0 | 0 | 0 | 1 | no |  |  |
-| WatchFaceAlert | CoreServices | com.apple.WatchFaceAlert | AppKit | 65 | 0.4 | 1 | 1 | 1 | 1 | no |  |  |
-| Image Capture | Applications | com.apple.Image_Capture | AppKit | 67 | 5.8 | 0 | 0 | 0 | 1 | no |  |  |
-| Rosetta 2 Updater | CoreServices | com.apple.OAHSoftwareUpdateApp | none/C | 68 | 2.4 | 0 | 0 | 1 | 1 | yes | Translator Updater |  |
-| Script Menu | CoreServices | com.apple.ScriptMenuApp | AppKit | 68 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
-| Folder Actions Setup | CoreServices/Applications | com.apple.FolderActionsSetup | AppKit | 79 | 1.9 | 1 | 0 | 1 | 1 | no |  |  |
-| StageManagerOnboarding | CoreServices | com.apple.windowmanager.StageManagerOnboarding | AppKit | 81 | 2.4 | 3 | 0 | 0 | 1 | yes | Stage Planner introduction |  |
-| FileProvider-Feedback | CoreServices | com.apple.FileProvider-Feedback | AppKit | 93 | 1.6 | 1 | 0 | 0 | 1 | no |  |  |
-| FolderActionsDispatcher | CoreServices | com.apple.FolderActionsDispatcher | AppKit | 107 | 1.7 | 1 | 0 | 1 | 1 | no |  |  |
-| OSDUIHelper | CoreServices | com.apple.OSDUIHelper | AppKit | 115 | 0.7 | 0 | 0 | 0 | 1 | no |  |  |
-| Image Events | CoreServices | com.apple.imageevents | AppKit | 121 | 0.5 | 0 | 0 | 1 | 1 | no |  |  |
-| AirPort Base Station Agent | CoreServices | com.apple.AirPortBaseStationAgent | none/C | 122 | 0.3 | 1 | 0 | 0 | 1 | yes | PirPort Base Station Agent |  |
-| Digital Color Meter | Applications/Utilities | com.apple.DigitalColorMeter | AppKit | 128 | 2.4 | 1 | 0 | 1 | 1 | no |  | done: apps/digitalcolormeter |
-| MTLReplayer | CoreServices | com.apple.MTLReplayer | AppKit | 135 | 0.9 | 3 | 1 | 0 | 1 | no |  |  |
-| ScreenSaverEngine | CoreServices | com.apple.ScreenSaver.Engine | AppKit | 34 | 1.4 | 0 | 3 | 1 | 2 | no |  |  |
-| ShortcutsActions | CoreServices | com.apple.ShortcutsActions | SwiftUI | 38 | 0.1 | 0 | 0 | 0 | 2 | no |  |  |
-| SystemIntents | CoreServices | com.apple.SystemIntents | SwiftUI | 39 | 0.1 | 1 | 0 | 0 | 2 | no |  |  |
-| MusicRecognitionMac | CoreServices | com.apple.musicrecognition.mac | SwiftUI | 40 | 2.2 | 0 | 0 | 0 | 2 | no |  |  |
-| WorkoutAlert-Mac | CoreServices | com.apple.WorkoutAlert-Mac | SwiftUI+AppKit | 49 | 0.2 | 0 | 0 | 0 | 2 | no |  |  |
-| rcd | CoreServices | com.apple.rcd | none/C | 49 | 0.2 | 6 | 1 | 0 | 2 | no |  |  |
-| TipsSpotlightHandler | CoreServices | com.apple.tips | SwiftUI+AppKit | 53 | 1.6 | 1 | 0 | 0 | 2 | no |  |  |
-| GameTrampoline | CoreServices | com.apple.GameTrampoline | SwiftUI+AppKit | 54 | 1.6 | 1 | 0 | 0 | 2 | no |  |  |
-| iCloud+ | CoreServices | com.apple.icq | AppKit | 54 | 9.6 | 3 | 4 | 1 | 2 | yes | Pear Cloud+ |  |
-| Install Command Line Developer Tools | CoreServices | com.apple.dt.CommandLineTools.installondemand | AppKit | 55 | 3.3 | 2 | 0 | 2 | 2 | no |  |  |
-| ScriptMonitor | CoreServices | com.apple.ScriptMonitor | AppKit | 58 | 0.2 | 0 | 0 | 2 | 2 | no |  |  |
-| PeopleViewService | CoreServices | com.apple.PeopleViewService | AppKit | 66 | 2.7 | 7 | 0 | 0 | 2 | no |  |  |
-| Software Update | CoreServices | com.apple.SoftwareUpdate | AppKit | 70 | 1.2 | 3 | 0 | 2 | 2 | no |  |  |
-| Ticket Viewer | CoreServices/Applications | com.apple.Ticket-Viewer | AppKit | 70 | 3.5 | 1 | 0 | 2 | 2 | no |  | written (apps/ticketviewer): window and toolbar equal to the original on the Mac VM |
-| DiscHelper | CoreServices | com.apple.DiscHelper | AppKit | 77 | 0.4 | 1 | 1 | 3 | 2 | no |  |  |
-| CoreLocationAgent | CoreServices | com.apple.CoreLocationAgent | AppKit | 78 | 0.4 | 4 | 0 | 1 | 2 | no |  |  |
-| iOS App Installer | CoreServices/Applications | com.apple.IPAInstaller | AppKit | 78 | 0.6 | 5 | 2 | 1 | 2 | contains iOS | Phone App Installer |  |
-| Keychain Circle Notification | CoreServices | com.apple.security.Keychain-Circle-Notification | AppKit | 96 | 0.3 | 7 | 0 | 1 | 2 | yes | Keyring Circle Notification |  |
-| ThermalTrap | CoreServices | com.apple.ThermalTrap | AppKit | 100 | 0.3 | 0 | 0 | 3 | 2 | no |  |  |
-| ProfileHelper | CoreServices | com.apple.mcx.ProfileHelper | AppKit | 105 | 1.3 | 2 | 4 | 0 | 2 | no |  |  |
-| Captive Network Assistant | CoreServices | com.apple.CaptiveNetworkAssistant | AppKit | 107 | 0.4 | 3 | 2 | 2 | 2 | no |  |  |
-| Expansion Slot Utility | CoreServices/Applications | com.apple.ExpansionSlotUtility | AppKit | 108 | 1.1 | 1 | 0 | 4 | 2 | no |  |  |
-| KeyboardSetupAssistant | CoreServices | com.apple.KeyboardSetupAssistant | AppKit | 112 | 2.9 | 3 | 0 | 3 | 2 | no |  | exists: apps/ksa (GNUstep) |
-| Migration Assistant | Applications/Utilities | com.apple.MigrateAssistant | AppKit | 114 | 1.3 | 8 | 0 | 4 | 2 | no |  |  |
-| UnmountAssistantAgent | CoreServices | com.apple.UnmountAssistantAgent | AppKit | 126 | 0.9 | 4 | 0 | 1 | 2 | no |  |  |
-| Bluetooth File Exchange | Applications/Utilities | com.apple.BluetoothFileExchange | AppKit | 128 | 2.4 | 1 | 1 | 3 | 2 | no |  |  |
-| Problem Reporter | CoreServices | com.apple.ProblemReporter | AppKit | 131 | 1.5 | 7 | 0 | 3 | 2 | no |  |  |
-| TextInputMenuAgent | CoreServices | com.apple.TextInputMenuAgent | AppKit | 133 | 0.5 | 7 | 0 | 1 | 2 | no |  |  |
-| BluetoothUIServer | CoreServices | com.apple.BluetoothUIServer | AppKit | 138 | 3.2 | 3 | 0 | 8 | 2 | no |  |  |
-| UserNotificationCenter | CoreServices | com.apple.UserNotificationCenter | AppKit | 140 | 0.4 | 4 | 0 | 2 | 2 | no |  |  |
-| AddPrinter | CoreServices | com.apple.print.add | AppKit | 141 | 4.1 | 3 | 0 | 3 | 2 | no |  |  |
-| OBEXAgent | CoreServices | com.apple.OBEXAgent | AppKit | 142 | 1.4 | 1 | 0 | 2 | 2 | no |  |  |
-| PowerChime | CoreServices | com.apple.PowerChime | AppKit | 147 | 0.6 | 6 | 0 | 3 | 2 | no |  |  |
-| BluetoothSetupAssistant | CoreServices | com.apple.BluetoothSetupAssistant | AppKit | 155 | 1.9 | 1 | 0 | 3 | 2 | no |  |  |
-| Directory Utility | CoreServices/Applications | com.apple.DirectoryUtility | AppKit | 168 | 3.8 | 1 | 0 | 5 | 2 | no |  |  |
-| NetAuthAgent | CoreServices | com.apple.NetAuthAgent | AppKit | 177 | 1.4 | 5 | 0 | 5 | 2 | no |  |  |
-| DVD Player | CoreServices/Applications | com.apple.DVDPlayer | AppKit | 187 | 3.5 | 1 | 0 | 1 | 2 | no |  |  |
-| Stickies | Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no |  | done: apps/stickies |
-| System Events | CoreServices | com.apple.systemevents | AppKit | 201 | 0.8 | 2 | 0 | 1 | 2 | no |  |  |
-| Installer Progress | CoreServices | com.apple.Installer-Progress | AppKit | 205 | 0.5 | 4 | 0 | 1 | 2 | no |  |  |
-| SpacesTouchBarAgent | CoreServices | com.apple.SpacesTouchBarAgent | AppKit | 222 | 0.5 | 2 | 0 | 0 | 2 | no |  |  |
-| iCloud | CoreServices | com.apple.CloudKit.ShareBear | AppKit | 222 | 3.1 | 3 | 2 | 1 | 2 | yes | Pear Cloud |  |
-| IOUIAgent | CoreServices | com.apple.IOUIAgent | AppKit | 224 | 0.6 | 2 | 1 | 0 | 2 | no |  |  |
-| Desk View | CoreServices/Applications | com.apple.DeskCam | AppKit | 229 | 2.9 | 2 | 0 | 0 | 2 | no |  |  |
-| NowPlayingTouchUI | CoreServices | com.apple.NowPlayingTouchUI | AppKit | 240 | 0.6 | 4 | 0 | 1 | 2 | no |  |  |
-| Certificate Assistant | CoreServices | com.apple.CertificateAssistant | AppKit | 254 | 9.3 | 0 | 0 | 5 | 2 | no |  |  |
-| Installer | CoreServices | com.apple.installer | AppKit | 274 | 5.3 | 8 | 0 | 2 | 2 | no |  |  |
-| TextEdit | Applications | com.apple.TextEdit | AppKit | 338 | 1.9 | 1 | 0 | 8 | 2 | no |  | exists: apps/textedit (GNUstep) |
-| Dictionary | Applications | com.apple.Dictionary | AppKit | 359 | 2.4 | 3 | 2 | 7 | 2 | no |  |  |
-| Automator | Applications | com.apple.Automator | AppKit | 370 | 4.8 | 1 | 0 | 11 | 2 | no |  |  |
-| Archive Utility | CoreServices/Applications | com.apple.archiveutility | AppKit | 383 | 2.8 | 4 | 1 | 5 | 2 | no |  | written (apps/archiveutility): expands zip/tar/gz like the original (same files), Settings window |
-| Wireless Diagnostics | CoreServices/Applications | com.apple.wifi.diagnostics | AppKit | 407 | 4.8 | 3 | 0 | 24 | 2 | no |  |  |
-| Script Editor | Applications/Utilities | com.apple.ScriptEditor2 | AppKit | 435 | 2.5 | 0 | 0 | 10 | 2 | no |  | written (apps/scripteditor): run/compile with OSAKit, compared on the Mac VM |
-| ColorSync Utility | Applications/Utilities | com.apple.ColorSyncUtility | AppKit | 460 | 7.7 | 1 | 0 | 28 | 2 | yes | ColorPink Utility |  |
-| BluetoothUIService | CoreServices | com.apple.BluetoothUIService | none/C | 34 | 2.4 | 2 | 15 | 0 | 3 | no |  |  |
-| AirPlayUIAgent | CoreServices | com.apple.AirPlayUIAgent | AppKit | 92 | 0.4 | 7 | 8 | 3 | 3 | yes | PirPlayUIAgent |  |
-| Family | CoreServices | com.apple.Family | AppKit | 97 | 0.3 | 3 | 10 | 1 | 3 | no |  |  |
-| EscrowSecurityAlert | CoreServices | com.apple.EscrowSecurityAlert | none/C | 102 | 0.3 | 9 | 0 | 0 | 3 | no |  |  |
-| FamilyExtensionHost | CoreServices | com.apple.FamilyExtensionHost | SwiftUI+AppKit | 106 | 0.8 | 2 | 4 | 0 | 3 | no |  |  |
-| PreviewShellMac | CoreServices | com.apple.PreviewShellMac | SwiftUI+AppKit | 139 | 0.4 | 6 | 1 | 0 | 3 | no |  |  |
-| WindowManagerShowDesktopEducation | CoreServices | com.apple.windowmanager.ShowDesktopEducation | SwiftUI+AppKit | 155 | 0.4 | 2 | 0 | 0 | 3 | no |  |  |
-| PeopleMessageService | CoreServices | com.apple.PeopleMessageService | none/C | 159 | 3.0 | 9 | 8 | 0 | 3 | no |  |  |
-| Image Playground | Applications | com.apple.GenerativePlaygroundApp | none/C | 192 | 8.4 | 0 | 25 | 0 | 3 | yes | Image Sandbox |  |
-| Diagnostics Reporter | CoreServices | com.apple.DiagnosticsReporter | SwiftUI+AppKit | 209 | 1.8 | 4 | 0 | 1 | 3 | no |  |  |
-| Language Chooser | CoreServices | com.apple.Language-Chooser | AppKit | 274 | 3.1 | 16 | 0 | 1 | 3 | no |  |  |
-| WiFiAgent | CoreServices | com.apple.wifi.WiFiAgent | AppKit | 300 | 1.1 | 9 | 6 | 1 | 3 | no |  |  |
-| Enhanced Logging | CoreServices | com.apple.EnhancedLogging | SwiftUI+AppKit | 367 | 2.9 | 4 | 1 | 1 | 3 | no |  |  |
-| MDMMigrationTrampoline | CoreServices | com.apple.MDMMigrationTrampoline | SwiftUI+AppKit | 387 | 0.9 | 4 | 4 | 0 | 3 | no |  |  |
-| CoreServicesUIAgent | CoreServices | com.apple.coreservices.uiagent | AppKit | 406 | 4.4 | 9 | 0 | 3 | 3 | no |  |  |
-| Apple Diagnostics | CoreServices | com.apple.DiagnosticsModeAssistant | SwiftUI+AppKit | 418 | 3.0 | 5 | 1 | 1 | 3 | no |  |  |
-| PreviewShell | CoreServices | com.apple.PreviewShell | none/C | 472 | 1.1 | 11 | 0 | 0 | 3 | no |  |  |
-| SystemUIServer | CoreServices | com.apple.systemuiserver | AppKit | 541 | 1.6 | 9 | 0 | 3 | 3 | no |  | exists: apps/topbar (GNUstep) |
-| Chess | Applications | com.apple.Chess | AppKit | 584 | 14.0 | 0 | 0 | 3 | 3 | no |  |  |
-| ControlStrip | CoreServices | com.apple.controlstrip | AppKit | 612 | 2.7 | 8 | 0 | 5 | 3 | no |  |  |
-| Activity Monitor | Applications/Utilities | com.apple.ActivityMonitor | AppKit | 680 | 5.5 | 7 | 0 | 10 | 3 | no |  | written (apps/activitymonitor): CPU table and load panel, compared on the Mac VM |
-| Console | Applications/Utilities | com.apple.Console | AppKit | 699 | 3.2 | 2 | 0 | 14 | 3 | no |  |  |
-| Boot Camp Assistant | Applications/Utilities | com.apple.bootcampassistant | AppKit | 730 | 5.2 | 5 | 0 | 11 | 3 | yes | Boot Pamp Assistant |  |
-| Photo Booth | Applications | com.apple.PhotoBooth | AppKit | 797 | 5.9 | 7 | 2 | 4 | 3 | yes | Photo Pooth |  |
-| Medical Imaging Calibrator | CoreServices | com.apple.MedicalImagingCalibrator | none/C | 814 | 4.4 | 0 | 2 | 0 | 3 | no |  |  |
-| Clock | Applications | com.apple.clock | AppKit | 897 | 8.3 | 15 | 7 | 0 | 3 | no |  |  |
-| Audio MIDI Setup | Applications/Utilities | com.apple.audio.AudioMIDISetup | AppKit | 1182 | 13.2 | 2 | 0 | 14 | 3 | no |  |  |
-| Terminal | Applications/Utilities | com.apple.Terminal | AppKit | 1194 | 7.7 | 2 | 0 | 12 | 3 | no |  | exists: apps/terminal (GNUstep) |
-| Disk Utility | Applications/Utilities | com.apple.DiskUtility | AppKit | 1253 | 7.3 | 12 | 0 | 30 | 3 | no |  |  |
-| Pro Display Calibrator | CoreServices | com.apple.displaycalibrator | AppKit | 1331 | 7.5 | 9 | 2 | 1 | 3 | yes | Pear Display Calibrator |  |
-| ManagedClient | CoreServices | com.apple.ManagedClient | AppKit | 1635 | 16.9 | 16 | 0 | 0 | 3 | no |  |  |
-| Grapher | Applications/Utilities | com.apple.grapher | AppKit | 1846 | 18.6 | 1 | 0 | 22 | 3 | no |  |  |
-| Passwords | Applications | com.apple.Passwords | SwiftUI+AppKit | 111 | 4.4 | 2 | 19 | 0 | 4 | no |  |  |
-| Erase Assistant | CoreServices | com.apple.EraseAssistant | AppKit | 156 | 2.2 | 18 | 1 | 7 | 4 | no |  |  |
-| iPhone Mirroring | Applications | com.apple.ScreenContinuity | SwiftUI+AppKit | 170 | 51.2 | 2 | 12 | 0 | 4 | contains iPhone | Phone Mirroring |  |
-| System Information | Applications/Utilities | com.apple.SystemProfiler | SwiftUI+AppKit | 290 | 2.2 | 15 | 6 | 2 | 4 | no |  |  |
-| Phone | Applications | com.apple.mobilephone | none/C | 318 | 3.5 | 19 | 57 | 0 | 4 | no |  |  |
-| Games | Applications | com.apple.games | SwiftUI+AppKit | 330 | 10.8 | 9 | 19 | 0 | 4 | yes | Pames |  |
-| Messages | Applications | com.apple.MobileSMS | none/C | 356 | 7.6 | 9 | 92 | 0 | 4 | no |  |  |
-| Siri | CoreServices | com.apple.Siri | AppKit | 406 | 8.6 | 15 | 50 | 0 | 4 | yes | Piri |  |
-| Stocks | Applications | com.apple.stocks | none/C | 459 | 4.8 | 24 | 33 | 0 | 4 | no |  | written (apps/stocks, feature/stocks): welcome page, watchlist panel, news column, no data; original is Mac Catalyst |
-| PIPAgent | CoreServices | com.apple.PIPAgent | SwiftUI+AppKit | 561 | 1.3 | 2 | 0 | 0 | 4 | no |  |  |
-| Keychain Access | CoreServices/Applications | com.apple.keychainaccess | SwiftUI+AppKit | 648 | 3.8 | 1 | 0 | 17 | 4 | yes | Keyring Access |  |
-| Print Center | Applications/Utilities | com.apple.printcenter | SwiftUI+AppKit | 691 | 4.3 | 5 | 1 | 0 | 4 | no |  |  |
-| WidgetKit Simulator | CoreServices | com.apple.widgetkit.simulator | SwiftUI+AppKit | 726 | 4.1 | 5 | 4 | 2 | 4 | yes | Widget Simulator |  |
-| screencaptureui | CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  |  |
-| Home | Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  | written (apps/home, feature/home): signed-out window and menus; HomeKit not available; original is Mac Catalyst |
-| Screen Sharing | Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  |  |
-| Feedback Assistant | CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  |  |
-| Tips | Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  | written (apps/tips, feature/tips): window, home page and menus as the original (own texts); original is SwiftUI, id com.apple.helpviewer |
-| Calculator | Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  | Basic mode done: apps/calculator |
-| QuickTime Player | Applications | com.apple.QuickTimePlayerX | SwiftUI+AppKit | 1627 | 7.2 | 8 | 6 | 20 | 4 | yes | PickTime Player |  |
-| AVB Configuration | CoreServices | com.apple.AVB-Audio-Configuration | AppKit | 2009 | 8.9 | 3 | 0 | 49 | 4 | no |  |  |
-| WallpaperAgent | CoreServices | com.apple.wallpaper.agent | AppKit | 2098 | 5.2 | 13 | 3 | 0 | 4 | no |  |  |
-| AirPort Utility | Applications/Utilities | com.apple.airport.airportutility | AppKit | 2355 | 42.5 | 3 | 0 | 36 | 4 | yes | PirPort Utility |  |
-| VoiceMemos | Applications | com.apple.VoiceMemos | AppKit | 3104 | 9.3 | 21 | 12 | 0 | 4 | no |  | written (apps/voicememos, feature/voicememos): window and menus as the original; recording untested; original is Mac Catalyst |
-| UniversalControl | CoreServices | com.apple.universalcontrol | none/C | 3203 | 7.8 | 15 | 4 | 0 | 4 | no |  |  |
-| Calendar | Applications | com.apple.iCal | AppKit | 3687 | 13.6 | 30 | 32 | 35 | 4 | no |  |  |
-| WindowManager | CoreServices | com.apple.WindowManager | AppKit | 4924 | 10.5 | 15 | 0 | 0 | 4 | no |  | exists: apps/windowmanager-cocoa |
-| Dock | CoreServices | com.apple.dock | none/C | 5289 | 18.0 | 30 | 0 | 0 | 4 | no |  | exists: apps/dock-cocoa |
-| Podcasts | Applications | com.apple.podcasts | AppKit | 6342 | 106.1 | 33 | 48 | 0 | 4 | no (Apple Podcasts is) |  | written (apps/podcasts, feature/podcasts): window, sidebar, player bar, first-run sheet, menus; directory online |
-| FindMy | Applications | com.apple.findmy | AppKit | 6389 | 47.4 | 30 | 34 | 2 | 4 | yes | FindIt |  |
-| Safari | Applications (cryptex) | com.apple.Safari | none/C | 67 | 36.3 | 1 | 88 | 28 | 5 | yes | Pafari |  |
-| News | Applications | com.apple.news | AppKit | 1020 | 9.5 | 54 | 50 | 1 | 5 | no (Apple News is) |  | written (apps/news, feature/news): first-run page, window shell, menus; all content online |
-| FaceTime | Applications | com.apple.FaceTime | AppKit | 1254 | 6.2 | 43 | 63 | 0 | 5 | yes | FakeTime |  |
-| Contacts | Applications | com.apple.AddressBook | SwiftUI+AppKit | 1351 | 13.5 | 21 | 26 | 30 | 5 | no |  |  |
-| GameOverlayUI | CoreServices | com.apple.GameOverlayUI | SwiftUI+AppKit | 1354 | 5.0 | 17 | 28 | 0 | 5 | no |  |  |
-| Spotlight | CoreServices | com.apple.Spotlight | SwiftUI+AppKit | 1379 | 7.8 | 24 | 26 | 7 | 5 | yes | Potlight | exists: apps/spotlight-cocoa |
-| Shortcuts | Applications | com.apple.shortcuts | SwiftUI+AppKit | 1416 | 10.6 | 17 | 51 | 0 | 5 | no |  |  |
-| loginwindow | CoreServices | com.apple.loginwindow | AppKit | 1554 | 4.8 | 41 | 4 | 8 | 5 | no |  | exists: apps/loginwindow |
-| System Settings | Applications | com.apple.systempreferences | SwiftUI+AppKit | 1631 | 9.1 | 17 | 0 | 1 | 5 | no |  |  |
-| Preview | Applications | com.apple.Preview | SwiftUI+AppKit | 3295 | 12.8 | 10 | 3 | 65 | 5 | no |  | exists: apps/preview-cocoa |
-| Setup Assistant | CoreServices | com.apple.SetupAssistant | SwiftUI+AppKit | 3544 | 36.4 | 85 | 18 | 73 | 5 | no |  |  |
-| Font Book | Applications | com.apple.FontBook | SwiftUI+AppKit | 3617 | 10.0 | 4 | 2 | 0 | 5 | no |  | written (apps/fontbook, branch feature/fontbook): window, sidebar, grid/sample/list, compared with the original on the Mac VM |
-| NotificationCenter | CoreServices | com.apple.notificationcenterui | SwiftUI+AppKit | 3709 | 10.7 | 34 | 23 | 1 | 5 | no |  | exists: apps/notificationcenter-cocoa |
-| Reminders | Applications | com.apple.reminders | SwiftUI+AppKit | 6101 | 21.7 | 22 | 7 | 10 | 5 | no |  |  |
-| App Store | Applications | com.apple.AppStore | SwiftUI+AppKit | 6479 | 17.8 | 25 | 21 | 7 | 5 | yes | Pear Store |  |
-| Mail | Applications | com.apple.mail | SwiftUI+AppKit | 6505 | 29.9 | 50 | 43 | 62 | 5 | no |  |  |
-| Notes | Applications | com.apple.Notes | SwiftUI+AppKit | 7119 | 30.8 | 31 | 29 | 88 | 5 | no |  |  |
-| ControlCenter | CoreServices | com.apple.controlcenter | SwiftUI+AppKit | 8936 | 25.4 | 66 | 19 | 0 | 5 | no |  | exists: apps/controlcenter-cocoa |
-| Photos | Applications | com.apple.Photos | SwiftUI+AppKit | 10121 | 43.0 | 53 | 47 | 76 | 5 | no |  |  |
-| Journal | Applications | com.apple.journal | AppKit | 10825 | 47.0 | 27 | 13 | 0 | 5 | no |  |  |
-| Books | Applications | com.apple.iBooksX | AppKit | 11582 | 119.4 | 29 | 36 | 7 | 5 | no (Apple Books is) |  | written (apps/books, feature/books): window, sidebar, first-run sheet, menus; local library list; Book Store online |
-| Finder | CoreServices | com.apple.finder | SwiftUI+AppKit | 12528 | 49.5 | 41 | 8 | 78 | 5 | yes | Pinder | exists: apps/finder-cocoa |
-| Weather | Applications | com.apple.weather | AppKit | 12778 | 37.4 | 25 | 13 | 1 | 5 | no |  | written (apps/weather, feature/weather): window and panels as the original, no data (WeatherKit); original is Mac Catalyst |
-| TV | Applications | com.apple.TV | AppKit | 20265 | 79.7 | 36 | 23 | 28 | 5 | no (Apple TV is) |  | written (apps/tv, feature/tv): window, sidebar, first-run dialog, ~/Movies list, menus; service online |
-| Maps | Applications | com.apple.Maps | AppKit | 24339 | 83.4 | 61 | 54 | 1 | 5 | no |  | written (apps/maps, feature/maps): window, sidebar, first-run page, menus; no map data (online) |
-| Freeform | Applications | com.apple.freeform | SwiftUI+AppKit | 28865 | 126.6 | 27 | 12 | 15 | 5 | yes | Peeform |  |
-| Music | Applications | com.apple.Music | SwiftUI+AppKit | 36544 | 118.7 | 47 | 11 | 37 | 5 | no (Apple Music is) |  | written (apps/music, feature/music): window, sidebar, player bar, first-run dialog, ~/Music songs list; service online |
-| KeyboardAccessAgent | CoreServices | com.apple.KeyboardAccessAgent | none/C | 36 | 0.1 | 2 | 2 | 0 | 1 | no |  |  |
-| VoiceOver | CoreServices | com.apple.VoiceOver | none/C | 44 | 1.0 | 2 | 4 | 0 | 2 | check | VoicePear |  |
-| Magnifier | Applications/Utilities | com.apple.Magnifier | SwiftUI | 52 | 1.1 | 1 | 5 | 1 | 2 | no |  |  |
-| UniversalAccessControl | CoreServices | com.apple.UniversalAccessControl | AppKit | 103 | 0.6 | 5 | 1 | 6 | 2 | no |  |  |
-| Dwell Control | CoreServices | com.apple.DwellControl | AppKit | 112 | 0.3 | 4 | 0 | 0 | 2 | no |  |  |
-| Accessibility Reader | CoreServices | com.apple.accessibility.AccessibilityReader | SwiftUI+AppKit | 264 | 1.0 | 6 | 1 | 0 | 3 | no |  |  |
-| AccessibilityUIServer | CoreServices | com.apple.AccessibilityUIServer | SwiftUI+AppKit | 122 | 1.6 | 7 | 109 | 0 | 5 | no |  |  |
-| VoiceOver Utility | Applications/Utilities | com.apple.VoiceOverUtility | SwiftUI+AppKit | 1532 | 12.8 | 22 | 1 | 37 | 5 | check | VoicePear Utility |  |
+| PassViewer | /System/Library/CoreServices | com.apple.PassViewer | none/C | 0 | 0.3 | 0 | 0 | 0 | 1 | no |  |  |
+| Apps | /System/Applications | com.apple.apps.launcher | none/C | 26 | 1.3 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
+| Mission Control | /System/Applications | com.apple.exposelauncher | none/C | 26 | 0.5 | 0 | 0 | 0 | 1 | yes | Pear Control | done (apps/launchers) |
+| ShortcutDroplet | /System/Library/CoreServices | com.apple.shortcuts.droplet | none/C | 26 | 0.1 | 1 | 0 | 0 | 1 | no |  |  |
+| Siri | /System/Applications | com.apple.siri.launcher | none/C | 26 | 6.2 | 0 | 0 | 0 | 1 | yes | Piri | done (apps/launchers) |
+| Time Machine | /System/Applications | com.apple.backup.launcher | none/C | 26 | 1.9 | 0 | 0 | 0 | 1 | yes | Pime Machine | done (apps/launchers) |
+| AirDrop | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-AirDrop | none/C | 30 | 0.3 | 0 | 0 | 0 | 1 | yes | PearDrop | done (apps/launchers) |
+| All My Files | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-AllMyFiles | none/C | 30 | 1.4 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
+| Computer | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-Computer | none/C | 30 | 0.2 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
+| Network | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-Network | none/C | 30 | 2.5 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
+| Recents | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-Recents | none/C | 30 | 1.4 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
+| iCloud Drive | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-iCloudDrive | none/C | 30 | 0.5 | 0 | 0 | 0 | 1 | yes | Pear Cloud Drive | done (apps/launchers) |
+| Screen Time | /System/Library/CoreServices | com.apple.ScreenTimeWidgetApplication | none/C | 31 | 1.5 | 0 | 0 | 0 | 1 | no |  |  |
+| Game Center | /System/Library/CoreServices | com.apple.gamecenter | AppKit | 34 | 3.0 | 1 | 0 | 1 | 1 | check | Pame Center |  |
+| AddressBookUrlForwarder | /System/Library/CoreServices | com.apple.AddressBook.UrlForwarder | AppKit | 35 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
+| About This Mac | /System/Library/CoreServices/Applications | com.apple.AboutThisMacLauncher | AppKit | 36 | 0.8 | 0 | 1 | 1 | 1 | contains Mac | About This Pear | done (apps/launchers) |
+| Paired Devices | /System/Library/CoreServices | com.apple.PairedDevices | AppKit | 36 | 0.6 | 3 | 0 | 0 | 1 | no |  |  |
+| Batteries | /System/Library/CoreServices | com.apple.Batteries | none/C | 39 | 0.6 | 0 | 0 | 0 | 1 | no |  |  |
+| AOSUIPrefPaneLauncher | /System/Library/CoreServices | com.apple.AOSUIPrefPaneLauncher | AppKit | 43 | 0.1 | 2 | 2 | 1 | 1 | no |  |  |
+| Shortcuts Events | /System/Library/CoreServices | com.apple.shortcuts.events | AppKit | 43 | 0.1 | 3 | 2 | 0 | 1 | no |  |  |
+| CalendarFileHandler | /System/Library/CoreServices | com.apple.CalendarFileHandler | AppKit | 44 | 1.4 | 2 | 0 | 1 | 1 | no |  |  |
+| Memory Slot Utility | /System/Library/CoreServices | com.apple.MemorySlotUtility | AppKit | 44 | 0.3 | 1 | 0 | 1 | 1 | no |  | written (apps/memoryslotutility, branch feature/memoryslotutility, not merged to main) |
+| Automator Installer | /System/Library/CoreServices | com.apple.AutomatorInstaller | AppKit | 46 | 2.0 | 0 | 0 | 1 | 1 | no |  |  |
+| Pass Viewer | /System/Library/CoreServices | com.apple.Pass-Viewer | AppKit | 48 | 3.2 | 2 | 0 | 1 | 1 | no |  |  |
+| RegisterPluginIMApp | /System/Library/CoreServices | com.apple.pluginIM.pluginIMRegistrator | AppKit | 48 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
+| UIKitSystem | /System/Library/CoreServices | com.apple.UIKitSystemApp | none/C | 48 | 0.2 | 2 | 0 | 0 | 1 | no |  |  |
+| RapportUIAgent | /System/Library/CoreServices | com.apple.RapportUIAgent | AppKit | 49 | 0.3 | 3 | 0 | 0 | 1 | no |  |  |
+| Coverage Details | /System/Library/CoreServices | com.apple.NewDeviceOutreachApp | AppKit | 50 | 0.3 | 1 | 1 | 0 | 1 | no |  |  |
+| AppleScript Utility | /System/Library/CoreServices | com.apple.AppleScriptUtility | AppKit | 52 | 2.0 | 1 | 0 | 1 | 1 | yes | PearScript Utility |  |
+| Automator Application Stub | /System/Library/CoreServices | com.apple.Automator.Automator-Application-Stub | AppKit | 52 | 2.9 | 1 | 0 | 0 | 1 | no |  |  |
+| Install in Progress | /System/Library/CoreServices | com.apple.PackageUIKit.Install-in-Progress | AppKit | 54 | 0.6 | 2 | 0 | 1 | 1 | no |  |  |
+| JavaLauncher | /System/Library/CoreServices | com.apple.JavaLauncher | AppKit | 54 | 1.2 | 1 | 0 | 1 | 1 | no |  |  |
+| TextInputSwitcher | /System/Library/CoreServices | com.apple.TextInputSwitcher | AppKit | 54 | 0.2 | 1 | 1 | 1 | 1 | no |  |  |
+| Database Events | /System/Library/CoreServices | com.apple.databaseevents | AppKit | 63 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
+| DiskImageMounter | /System/Library/CoreServices | com.apple.DiskImageMounter | AppKit | 63 | 0.4 | 2 | 0 | 1 | 1 | no |  | written (apps/diskimagemounter, branch feature/diskimagemounter, not merged to main) |
+| Screenshot | /System/Applications/Utilities | com.apple.screenshot.launcher | none/C | 63 | 1.6 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
+| WatchFaceAlert | /System/Library/CoreServices | com.apple.WatchFaceAlert | AppKit | 65 | 0.4 | 1 | 1 | 1 | 1 | no |  |  |
+| Image Capture | /System/Applications | com.apple.Image_Capture | AppKit | 67 | 5.8 | 0 | 0 | 0 | 1 | no |  |  |
+| Rosetta 2 Updater | /System/Library/CoreServices | com.apple.OAHSoftwareUpdateApp | none/C | 68 | 2.4 | 0 | 0 | 1 | 1 | yes | Translator Updater |  |
+| Script Menu | /System/Library/CoreServices | com.apple.ScriptMenuApp | AppKit | 68 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
+| Folder Actions Setup | /System/Library/CoreServices/Applications | com.apple.FolderActionsSetup | AppKit | 79 | 1.9 | 1 | 0 | 1 | 1 | no |  |  |
+| StageManagerOnboarding | /System/Library/CoreServices | com.apple.windowmanager.StageManagerOnboarding | AppKit | 81 | 2.4 | 3 | 0 | 0 | 1 | yes | Stage Planner introduction |  |
+| FileProvider-Feedback | /System/Library/CoreServices | com.apple.FileProvider-Feedback | AppKit | 93 | 1.6 | 1 | 0 | 0 | 1 | no |  |  |
+| FolderActionsDispatcher | /System/Library/CoreServices | com.apple.FolderActionsDispatcher | AppKit | 107 | 1.7 | 1 | 0 | 1 | 1 | no |  |  |
+| OSDUIHelper | /System/Library/CoreServices | com.apple.OSDUIHelper | AppKit | 115 | 0.7 | 0 | 0 | 0 | 1 | no |  |  |
+| Image Events | /System/Library/CoreServices | com.apple.imageevents | AppKit | 121 | 0.5 | 0 | 0 | 1 | 1 | no |  |  |
+| AirPort Base Station Agent | /System/Library/CoreServices | com.apple.AirPortBaseStationAgent | none/C | 122 | 0.3 | 1 | 0 | 0 | 1 | yes | PirPort Base Station Agent |  |
+| Digital Color Meter | /System/Applications/Utilities | com.apple.DigitalColorMeter | AppKit | 128 | 2.4 | 1 | 0 | 1 | 1 | no |  | done: apps/digitalcolormeter |
+| MTLReplayer | /System/Library/CoreServices | com.apple.MTLReplayer | AppKit | 135 | 0.9 | 3 | 1 | 0 | 1 | no |  |  |
+| ScreenSaverEngine | /System/Library/CoreServices | com.apple.ScreenSaver.Engine | AppKit | 34 | 1.4 | 0 | 3 | 1 | 2 | no |  |  |
+| ShortcutsActions | /System/Library/CoreServices | com.apple.ShortcutsActions | SwiftUI | 38 | 0.1 | 0 | 0 | 0 | 2 | no |  |  |
+| SystemIntents | /System/Library/CoreServices | com.apple.SystemIntents | SwiftUI | 39 | 0.1 | 1 | 0 | 0 | 2 | no |  |  |
+| MusicRecognitionMac | /System/Library/CoreServices | com.apple.musicrecognition.mac | SwiftUI | 40 | 2.2 | 0 | 0 | 0 | 2 | no |  |  |
+| WorkoutAlert-Mac | /System/Library/CoreServices | com.apple.WorkoutAlert-Mac | SwiftUI+AppKit | 49 | 0.2 | 0 | 0 | 0 | 2 | no |  |  |
+| rcd | /System/Library/CoreServices | com.apple.rcd | none/C | 49 | 0.2 | 6 | 1 | 0 | 2 | no |  |  |
+| TipsSpotlightHandler | /System/Library/CoreServices | com.apple.tips | SwiftUI+AppKit | 53 | 1.6 | 1 | 0 | 0 | 2 | no |  |  |
+| GameTrampoline | /System/Library/CoreServices | com.apple.GameTrampoline | SwiftUI+AppKit | 54 | 1.6 | 1 | 0 | 0 | 2 | no |  |  |
+| iCloud+ | /System/Library/CoreServices | com.apple.icq | AppKit | 54 | 9.6 | 3 | 4 | 1 | 2 | yes | Pear Cloud+ |  |
+| Install Command Line Developer Tools | /System/Library/CoreServices | com.apple.dt.CommandLineTools.installondemand | AppKit | 55 | 3.3 | 2 | 0 | 2 | 2 | no |  |  |
+| ScriptMonitor | /System/Library/CoreServices | com.apple.ScriptMonitor | AppKit | 58 | 0.2 | 0 | 0 | 2 | 2 | no |  |  |
+| PeopleViewService | /System/Library/CoreServices | com.apple.PeopleViewService | AppKit | 66 | 2.7 | 7 | 0 | 0 | 2 | no |  |  |
+| Software Update | /System/Library/CoreServices | com.apple.SoftwareUpdate | AppKit | 70 | 1.2 | 3 | 0 | 2 | 2 | no |  |  |
+| Ticket Viewer | /System/Library/CoreServices/Applications | com.apple.Ticket-Viewer | AppKit | 70 | 3.5 | 1 | 0 | 2 | 2 | no |  | written (apps/ticketviewer): window and toolbar equal to the original on the Mac VM |
+| DiscHelper | /System/Library/CoreServices | com.apple.DiscHelper | AppKit | 77 | 0.4 | 1 | 1 | 3 | 2 | no |  |  |
+| CoreLocationAgent | /System/Library/CoreServices | com.apple.CoreLocationAgent | AppKit | 78 | 0.4 | 4 | 0 | 1 | 2 | no |  |  |
+| iOS App Installer | /System/Library/CoreServices/Applications | com.apple.IPAInstaller | AppKit | 78 | 0.6 | 5 | 2 | 1 | 2 | contains iOS | Phone App Installer |  |
+| Keychain Circle Notification | /System/Library/CoreServices | com.apple.security.Keychain-Circle-Notification | AppKit | 96 | 0.3 | 7 | 0 | 1 | 2 | yes | Keyring Circle Notification |  |
+| ThermalTrap | /System/Library/CoreServices | com.apple.ThermalTrap | AppKit | 100 | 0.3 | 0 | 0 | 3 | 2 | no |  |  |
+| ProfileHelper | /System/Library/CoreServices | com.apple.mcx.ProfileHelper | AppKit | 105 | 1.3 | 2 | 4 | 0 | 2 | no |  |  |
+| Captive Network Assistant | /System/Library/CoreServices | com.apple.CaptiveNetworkAssistant | AppKit | 107 | 0.4 | 3 | 2 | 2 | 2 | no |  |  |
+| Expansion Slot Utility | /System/Library/CoreServices/Applications | com.apple.ExpansionSlotUtility | AppKit | 108 | 1.1 | 1 | 0 | 4 | 2 | no |  |  |
+| KeyboardSetupAssistant | /System/Library/CoreServices | com.apple.KeyboardSetupAssistant | AppKit | 112 | 2.9 | 3 | 0 | 3 | 2 | no |  | exists: apps/ksa (GNUstep) |
+| Migration Assistant | /System/Applications/Utilities | com.apple.MigrateAssistant | AppKit | 114 | 1.3 | 8 | 0 | 4 | 2 | no |  |  |
+| UnmountAssistantAgent | /System/Library/CoreServices | com.apple.UnmountAssistantAgent | AppKit | 126 | 0.9 | 4 | 0 | 1 | 2 | no |  |  |
+| Bluetooth File Exchange | /System/Applications/Utilities | com.apple.BluetoothFileExchange | AppKit | 128 | 2.4 | 1 | 1 | 3 | 2 | no |  |  |
+| Problem Reporter | /System/Library/CoreServices | com.apple.ProblemReporter | AppKit | 131 | 1.5 | 7 | 0 | 3 | 2 | no |  |  |
+| TextInputMenuAgent | /System/Library/CoreServices | com.apple.TextInputMenuAgent | AppKit | 133 | 0.5 | 7 | 0 | 1 | 2 | no |  |  |
+| BluetoothUIServer | /System/Library/CoreServices | com.apple.BluetoothUIServer | AppKit | 138 | 3.2 | 3 | 0 | 8 | 2 | no |  |  |
+| UserNotificationCenter | /System/Library/CoreServices | com.apple.UserNotificationCenter | AppKit | 140 | 0.4 | 4 | 0 | 2 | 2 | no |  |  |
+| AddPrinter | /System/Library/CoreServices | com.apple.print.add | AppKit | 141 | 4.1 | 3 | 0 | 3 | 2 | no |  |  |
+| OBEXAgent | /System/Library/CoreServices | com.apple.OBEXAgent | AppKit | 142 | 1.4 | 1 | 0 | 2 | 2 | no |  |  |
+| PowerChime | /System/Library/CoreServices | com.apple.PowerChime | AppKit | 147 | 0.6 | 6 | 0 | 3 | 2 | no |  |  |
+| BluetoothSetupAssistant | /System/Library/CoreServices | com.apple.BluetoothSetupAssistant | AppKit | 155 | 1.9 | 1 | 0 | 3 | 2 | no |  |  |
+| Directory Utility | /System/Library/CoreServices/Applications | com.apple.DirectoryUtility | AppKit | 168 | 3.8 | 1 | 0 | 5 | 2 | no |  |  |
+| NetAuthAgent | /System/Library/CoreServices | com.apple.NetAuthAgent | AppKit | 177 | 1.4 | 5 | 0 | 5 | 2 | no |  |  |
+| DVD Player | /System/Library/CoreServices/Applications | com.apple.DVDPlayer | AppKit | 187 | 3.5 | 1 | 0 | 1 | 2 | no |  |  |
+| Stickies | /System/Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no |  | done: apps/stickies |
+| System Events | /System/Library/CoreServices | com.apple.systemevents | AppKit | 201 | 0.8 | 2 | 0 | 1 | 2 | no |  |  |
+| Installer Progress | /System/Library/CoreServices | com.apple.Installer-Progress | AppKit | 205 | 0.5 | 4 | 0 | 1 | 2 | no |  |  |
+| SpacesTouchBarAgent | /System/Library/CoreServices | com.apple.SpacesTouchBarAgent | AppKit | 222 | 0.5 | 2 | 0 | 0 | 2 | no |  |  |
+| iCloud | /System/Library/CoreServices | com.apple.CloudKit.ShareBear | AppKit | 222 | 3.1 | 3 | 2 | 1 | 2 | yes | Pear Cloud |  |
+| IOUIAgent | /System/Library/CoreServices | com.apple.IOUIAgent | AppKit | 224 | 0.6 | 2 | 1 | 0 | 2 | no |  |  |
+| Desk View | /System/Library/CoreServices/Applications | com.apple.DeskCam | AppKit | 229 | 2.9 | 2 | 0 | 0 | 2 | no |  |  |
+| NowPlayingTouchUI | /System/Library/CoreServices | com.apple.NowPlayingTouchUI | AppKit | 240 | 0.6 | 4 | 0 | 1 | 2 | no |  |  |
+| Certificate Assistant | /System/Library/CoreServices | com.apple.CertificateAssistant | AppKit | 254 | 9.3 | 0 | 0 | 5 | 2 | no |  |  |
+| Installer | /System/Library/CoreServices | com.apple.installer | AppKit | 274 | 5.3 | 8 | 0 | 2 | 2 | no |  |  |
+| TextEdit | /System/Applications | com.apple.TextEdit | AppKit | 338 | 1.9 | 1 | 0 | 8 | 2 | no |  | exists: apps/textedit (GNUstep) |
+| Dictionary | /System/Applications | com.apple.Dictionary | AppKit | 359 | 2.4 | 3 | 2 | 7 | 2 | no |  | written (apps/dictionary, branch feature/dictionary, not merged to main) |
+| Automator | /System/Applications | com.apple.Automator | AppKit | 370 | 4.8 | 1 | 0 | 11 | 2 | no |  |  |
+| Archive Utility | /System/Library/CoreServices/Applications | com.apple.archiveutility | AppKit | 383 | 2.8 | 4 | 1 | 5 | 2 | no |  | written (apps/archiveutility): expands zip/tar/gz like the original (same files), Settings window |
+| Wireless Diagnostics | /System/Library/CoreServices/Applications | com.apple.wifi.diagnostics | AppKit | 407 | 4.8 | 3 | 0 | 24 | 2 | no |  |  |
+| Script Editor | /System/Applications/Utilities | com.apple.ScriptEditor2 | AppKit | 435 | 2.5 | 0 | 0 | 10 | 2 | no |  | written (apps/scripteditor): run/compile with OSAKit, compared on the Mac VM |
+| ColorSync Utility | /System/Applications/Utilities | com.apple.ColorSyncUtility | AppKit | 460 | 7.7 | 1 | 0 | 28 | 2 | yes | ColorPink Utility |  |
+| BluetoothUIService | /System/Library/CoreServices | com.apple.BluetoothUIService | none/C | 34 | 2.4 | 2 | 15 | 0 | 3 | no |  |  |
+| AirPlayUIAgent | /System/Library/CoreServices | com.apple.AirPlayUIAgent | AppKit | 92 | 0.4 | 7 | 8 | 3 | 3 | yes | PirPlayUIAgent |  |
+| Family | /System/Library/CoreServices | com.apple.Family | AppKit | 97 | 0.3 | 3 | 10 | 1 | 3 | no |  |  |
+| EscrowSecurityAlert | /System/Library/CoreServices | com.apple.EscrowSecurityAlert | none/C | 102 | 0.3 | 9 | 0 | 0 | 3 | no |  |  |
+| FamilyExtensionHost | /System/Library/CoreServices | com.apple.FamilyExtensionHost | SwiftUI+AppKit | 106 | 0.8 | 2 | 4 | 0 | 3 | no |  |  |
+| PreviewShellMac | /System/Library/CoreServices | com.apple.PreviewShellMac | SwiftUI+AppKit | 139 | 0.4 | 6 | 1 | 0 | 3 | no |  |  |
+| WindowManagerShowDesktopEducation | /System/Library/CoreServices | com.apple.windowmanager.ShowDesktopEducation | SwiftUI+AppKit | 155 | 0.4 | 2 | 0 | 0 | 3 | no |  |  |
+| PeopleMessageService | /System/Library/CoreServices | com.apple.PeopleMessageService | none/C | 159 | 3.0 | 9 | 8 | 0 | 3 | no |  |  |
+| Image Playground | /System/Applications | com.apple.GenerativePlaygroundApp | none/C | 192 | 8.4 | 0 | 25 | 0 | 3 | yes | Image Sandbox |  |
+| Diagnostics Reporter | /System/Library/CoreServices | com.apple.DiagnosticsReporter | SwiftUI+AppKit | 209 | 1.8 | 4 | 0 | 1 | 3 | no |  |  |
+| Language Chooser | /System/Library/CoreServices | com.apple.Language-Chooser | AppKit | 274 | 3.1 | 16 | 0 | 1 | 3 | no |  |  |
+| WiFiAgent | /System/Library/CoreServices | com.apple.wifi.WiFiAgent | AppKit | 300 | 1.1 | 9 | 6 | 1 | 3 | no |  |  |
+| Enhanced Logging | /System/Library/CoreServices | com.apple.EnhancedLogging | SwiftUI+AppKit | 367 | 2.9 | 4 | 1 | 1 | 3 | no |  |  |
+| MDMMigrationTrampoline | /System/Library/CoreServices | com.apple.MDMMigrationTrampoline | SwiftUI+AppKit | 387 | 0.9 | 4 | 4 | 0 | 3 | no |  |  |
+| CoreServicesUIAgent | /System/Library/CoreServices | com.apple.coreservices.uiagent | AppKit | 406 | 4.4 | 9 | 0 | 3 | 3 | no |  |  |
+| Apple Diagnostics | /System/Library/CoreServices | com.apple.DiagnosticsModeAssistant | SwiftUI+AppKit | 418 | 3.0 | 5 | 1 | 1 | 3 | no |  |  |
+| PreviewShell | /System/Library/CoreServices | com.apple.PreviewShell | none/C | 472 | 1.1 | 11 | 0 | 0 | 3 | no |  |  |
+| SystemUIServer | /System/Library/CoreServices | com.apple.systemuiserver | AppKit | 541 | 1.6 | 9 | 0 | 3 | 3 | no |  | exists: apps/topbar (GNUstep) |
+| Chess | /System/Applications | com.apple.Chess | AppKit | 584 | 14.0 | 0 | 0 | 3 | 3 | no |  | written (apps/chess, branch feature/chess, not merged to main) |
+| ControlStrip | /System/Library/CoreServices | com.apple.controlstrip | AppKit | 612 | 2.7 | 8 | 0 | 5 | 3 | no |  |  |
+| Activity Monitor | /System/Applications/Utilities | com.apple.ActivityMonitor | AppKit | 680 | 5.5 | 7 | 0 | 10 | 3 | no |  | written (apps/activitymonitor): CPU table and load panel, compared on the Mac VM |
+| Console | /System/Applications/Utilities | com.apple.Console | AppKit | 699 | 3.2 | 2 | 0 | 14 | 3 | no |  | done (apps/console, merged to main) |
+| Boot Camp Assistant | /System/Applications/Utilities | com.apple.bootcampassistant | AppKit | 730 | 5.2 | 5 | 0 | 11 | 3 | yes | Boot Pamp Assistant |  |
+| Photo Booth | /System/Applications | com.apple.PhotoBooth | AppKit | 797 | 5.9 | 7 | 2 | 4 | 3 | yes | Photo Pooth | written (apps/photobooth, branch feature/photobooth, not merged to main) |
+| Medical Imaging Calibrator | /System/Library/CoreServices | com.apple.MedicalImagingCalibrator | none/C | 814 | 4.4 | 0 | 2 | 0 | 3 | no |  |  |
+| Clock | /System/Applications | com.apple.clock | AppKit | 897 | 8.3 | 15 | 7 | 0 | 3 | no |  | written (apps/clock, branch feature/clock, not merged to main) |
+| Audio MIDI Setup | /System/Applications/Utilities | com.apple.audio.AudioMIDISetup | AppKit | 1182 | 13.2 | 2 | 0 | 14 | 3 | no |  | written (apps/audiomidisetup, branch feature/audiomidisetup, not merged to main) |
+| Terminal | /System/Applications/Utilities | com.apple.Terminal | AppKit | 1194 | 7.7 | 2 | 0 | 12 | 3 | no |  | exists: apps/terminal (GNUstep) |
+| Disk Utility | /System/Applications/Utilities | com.apple.DiskUtility | AppKit | 1253 | 7.3 | 12 | 0 | 30 | 3 | no |  | written (apps/diskutility, branch feature/diskutility, not merged to main) |
+| Pro Display Calibrator | /System/Library/CoreServices | com.apple.displaycalibrator | AppKit | 1331 | 7.5 | 9 | 2 | 1 | 3 | yes | Pear Display Calibrator |  |
+| ManagedClient | /System/Library/CoreServices | com.apple.ManagedClient | AppKit | 1635 | 16.9 | 16 | 0 | 0 | 3 | no |  |  |
+| Grapher | /System/Applications/Utilities | com.apple.grapher | AppKit | 1846 | 18.6 | 1 | 0 | 22 | 3 | no |  | written (apps/grapher, branch feature/grapher, not merged to main) |
+| Passwords | /System/Applications | com.apple.Passwords | SwiftUI+AppKit | 111 | 4.4 | 2 | 19 | 0 | 4 | no |  |  |
+| Erase Assistant | /System/Library/CoreServices | com.apple.EraseAssistant | AppKit | 156 | 2.2 | 18 | 1 | 7 | 4 | no |  |  |
+| iPhone Mirroring | /System/Applications | com.apple.ScreenContinuity | SwiftUI+AppKit | 170 | 51.2 | 2 | 12 | 0 | 4 | contains iPhone | Phone Mirroring |  |
+| System Information | /System/Applications/Utilities | com.apple.SystemProfiler | SwiftUI+AppKit | 290 | 2.2 | 15 | 6 | 2 | 4 | no |  | written (apps/systeminformation, branch feature/systeminformation, not merged to main) |
+| Phone | /System/Applications | com.apple.mobilephone | none/C | 318 | 3.5 | 19 | 57 | 0 | 4 | no |  |  |
+| Games | /System/Applications | com.apple.games | SwiftUI+AppKit | 330 | 10.8 | 9 | 19 | 0 | 4 | yes | Pames |  |
+| Messages | /System/Applications | com.apple.MobileSMS | none/C | 356 | 7.6 | 9 | 92 | 0 | 4 | no |  |  |
+| Siri | /System/Library/CoreServices | com.apple.Siri | AppKit | 406 | 8.6 | 15 | 50 | 0 | 4 | yes | Piri |  |
+| Stocks | /System/Applications | com.apple.stocks | none/C | 459 | 4.8 | 24 | 33 | 0 | 4 | no |  | written (apps/stocks, feature/stocks): welcome page, watchlist panel, news column, no data; original is Mac Catalyst |
+| PIPAgent | /System/Library/CoreServices | com.apple.PIPAgent | SwiftUI+AppKit | 561 | 1.3 | 2 | 0 | 0 | 4 | no |  |  |
+| Keychain Access | /System/Library/CoreServices/Applications | com.apple.keychainaccess | SwiftUI+AppKit | 648 | 3.8 | 1 | 0 | 17 | 4 | yes | Keyring Access | written (apps/keychainaccess, branch feature/keychainaccess, not merged to main) |
+| Print Center | /System/Applications/Utilities | com.apple.printcenter | SwiftUI+AppKit | 691 | 4.3 | 5 | 1 | 0 | 4 | no |  |  |
+| WidgetKit Simulator | /System/Library/CoreServices | com.apple.widgetkit.simulator | SwiftUI+AppKit | 726 | 4.1 | 5 | 4 | 2 | 4 | yes | Widget Simulator |  |
+| screencaptureui | /System/Library/CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  |  |
+| Home | /System/Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  | written (apps/home, feature/home): signed-out window and menus; HomeKit not available; original is Mac Catalyst |
+| Screen Sharing | /System/Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  |  |
+| Feedback Assistant | /System/Library/CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  |  |
+| Tips | /System/Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  | written (apps/tips, feature/tips): window, home page and menus as the original (own texts); original is SwiftUI, id com.apple.helpviewer |
+| Calculator | /System/Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  | Basic mode done: apps/calculator |
+| QuickTime Player | /System/Applications | com.apple.QuickTimePlayerX | SwiftUI+AppKit | 1627 | 7.2 | 8 | 6 | 20 | 4 | yes | PickTime Player | written (apps/quicktimeplayer, branch feature/quicktimeplayer, not merged to main) |
+| AVB Configuration | /System/Library/CoreServices | com.apple.AVB-Audio-Configuration | AppKit | 2009 | 8.9 | 3 | 0 | 49 | 4 | no |  |  |
+| WallpaperAgent | /System/Library/CoreServices | com.apple.wallpaper.agent | AppKit | 2098 | 5.2 | 13 | 3 | 0 | 4 | no |  |  |
+| AirPort Utility | /System/Applications/Utilities | com.apple.airport.airportutility | AppKit | 2355 | 42.5 | 3 | 0 | 36 | 4 | yes | PirPort Utility |  |
+| VoiceMemos | /System/Applications | com.apple.VoiceMemos | AppKit | 3104 | 9.3 | 21 | 12 | 0 | 4 | no |  | written (apps/voicememos, feature/voicememos): window and menus as the original; recording untested; original is Mac Catalyst |
+| UniversalControl | /System/Library/CoreServices | com.apple.universalcontrol | none/C | 3203 | 7.8 | 15 | 4 | 0 | 4 | no |  |  |
+| Calendar | /System/Applications | com.apple.iCal | AppKit | 3687 | 13.6 | 30 | 32 | 35 | 4 | no |  | written (apps/calendar, branch feature/calendar, not merged to main) |
+| WindowManager | /System/Library/CoreServices | com.apple.WindowManager | AppKit | 4924 | 10.5 | 15 | 0 | 0 | 4 | no |  | exists: apps/windowmanager-cocoa |
+| Dock | /System/Library/CoreServices | com.apple.dock | none/C | 5289 | 18.0 | 30 | 0 | 0 | 4 | no |  | exists: apps/dock-cocoa |
+| Podcasts | /System/Applications | com.apple.podcasts | AppKit | 6342 | 106.1 | 33 | 48 | 0 | 4 | no (Apple Podcasts is) |  | written (apps/podcasts, feature/podcasts): window, sidebar, player bar, first-run sheet, menus; directory online |
+| FindMy | /System/Applications | com.apple.findmy | AppKit | 6389 | 47.4 | 30 | 34 | 2 | 4 | yes | FindIt |  |
+| Safari | /System/Volumes/Preboot/Cryptexes/App/System/Applications | com.apple.Safari | none/C | 67 | 36.3 | 1 | 88 | 28 | 5 | yes | Pafari |  |
+| News | /System/Applications | com.apple.news | AppKit | 1020 | 9.5 | 54 | 50 | 1 | 5 | no (Apple News is) |  | written (apps/news, feature/news): first-run page, window shell, menus; all content online |
+| FaceTime | /System/Applications | com.apple.FaceTime | AppKit | 1254 | 6.2 | 43 | 63 | 0 | 5 | yes | FakeTime |  |
+| Contacts | /System/Applications | com.apple.AddressBook | SwiftUI+AppKit | 1351 | 13.5 | 21 | 26 | 30 | 5 | no |  |  |
+| GameOverlayUI | /System/Library/CoreServices | com.apple.GameOverlayUI | SwiftUI+AppKit | 1354 | 5.0 | 17 | 28 | 0 | 5 | no |  |  |
+| Spotlight | /System/Library/CoreServices | com.apple.Spotlight | SwiftUI+AppKit | 1379 | 7.8 | 24 | 26 | 7 | 5 | yes | Potlight | exists: apps/spotlight-cocoa |
+| Shortcuts | /System/Applications | com.apple.shortcuts | SwiftUI+AppKit | 1416 | 10.6 | 17 | 51 | 0 | 5 | no |  |  |
+| loginwindow | /System/Library/CoreServices | com.apple.loginwindow | AppKit | 1554 | 4.8 | 41 | 4 | 8 | 5 | no |  | exists: apps/loginwindow |
+| System Settings | /System/Applications | com.apple.systempreferences | SwiftUI+AppKit | 1631 | 9.1 | 17 | 0 | 1 | 5 | no |  |  |
+| Preview | /System/Applications | com.apple.Preview | SwiftUI+AppKit | 3295 | 12.8 | 10 | 3 | 65 | 5 | no |  | exists: apps/preview-cocoa |
+| Setup Assistant | /System/Library/CoreServices | com.apple.SetupAssistant | SwiftUI+AppKit | 3544 | 36.4 | 85 | 18 | 73 | 5 | no |  |  |
+| Font Book | /System/Applications | com.apple.FontBook | SwiftUI+AppKit | 3617 | 10.0 | 4 | 2 | 0 | 5 | no |  | written (apps/fontbook, branch feature/fontbook): window, sidebar, grid/sample/list, compared with the original on the Mac VM |
+| NotificationCenter | /System/Library/CoreServices | com.apple.notificationcenterui | SwiftUI+AppKit | 3709 | 10.7 | 34 | 23 | 1 | 5 | no |  | exists: apps/notificationcenter-cocoa |
+| Reminders | /System/Applications | com.apple.reminders | SwiftUI+AppKit | 6101 | 21.7 | 22 | 7 | 10 | 5 | no |  | written (apps/reminders, branch feature/reminders, not merged to main) |
+| App Store | /System/Applications | com.apple.AppStore | SwiftUI+AppKit | 6479 | 17.8 | 25 | 21 | 7 | 5 | yes | Pear Store |  |
+| Mail | /System/Applications | com.apple.mail | SwiftUI+AppKit | 6505 | 29.9 | 50 | 43 | 62 | 5 | no |  |  |
+| Notes | /System/Applications | com.apple.Notes | SwiftUI+AppKit | 7119 | 30.8 | 31 | 29 | 88 | 5 | no |  | written (apps/notes, branch feature/notes, not merged to main) |
+| ControlCenter | /System/Library/CoreServices | com.apple.controlcenter | SwiftUI+AppKit | 8936 | 25.4 | 66 | 19 | 0 | 5 | no |  | exists: apps/controlcenter-cocoa |
+| Photos | /System/Applications | com.apple.Photos | SwiftUI+AppKit | 10121 | 43.0 | 53 | 47 | 76 | 5 | no |  | written (apps/photos, branch feature/photos, not merged to main) |
+| Journal | /System/Applications | com.apple.journal | AppKit | 10825 | 47.0 | 27 | 13 | 0 | 5 | no |  |  |
+| Books | /System/Applications | com.apple.iBooksX | AppKit | 11582 | 119.4 | 29 | 36 | 7 | 5 | no (Apple Books is) |  | written (apps/books, feature/books): window, sidebar, first-run sheet, menus; local library list; Book Store online |
+| Finder | /System/Library/CoreServices | com.apple.finder | SwiftUI+AppKit | 12528 | 49.5 | 41 | 8 | 78 | 5 | yes | Pinder | exists: apps/finder-cocoa |
+| Weather | /System/Applications | com.apple.weather | AppKit | 12778 | 37.4 | 25 | 13 | 1 | 5 | no |  | written (apps/weather, feature/weather): window and panels as the original, no data (WeatherKit); original is Mac Catalyst |
+| TV | /System/Applications | com.apple.TV | AppKit | 20265 | 79.7 | 36 | 23 | 28 | 5 | no (Apple TV is) |  | written (apps/tv, feature/tv): window, sidebar, first-run dialog, ~/Movies list, menus; service online |
+| Maps | /System/Applications | com.apple.Maps | AppKit | 24339 | 83.4 | 61 | 54 | 1 | 5 | no |  | written (apps/maps, feature/maps): window, sidebar, first-run page, menus; no map data (online) |
+| Freeform | /System/Applications | com.apple.freeform | SwiftUI+AppKit | 28865 | 126.6 | 27 | 12 | 15 | 5 | yes | Peeform |  |
+| Music | /System/Applications | com.apple.Music | SwiftUI+AppKit | 36544 | 118.7 | 47 | 11 | 37 | 5 | no (Apple Music is) |  | written (apps/music, feature/music): window, sidebar, player bar, first-run dialog, ~/Music songs list; service online |
+| KeyboardAccessAgent | /System/Library/CoreServices | com.apple.KeyboardAccessAgent | none/C | 36 | 0.1 | 2 | 2 | 0 | 1 | no |  |  |
+| VoiceOver | /System/Library/CoreServices | com.apple.VoiceOver | none/C | 44 | 1.0 | 2 | 4 | 0 | 2 | check | VoicePear |  |
+| Magnifier | /System/Applications/Utilities | com.apple.Magnifier | SwiftUI | 52 | 1.1 | 1 | 5 | 1 | 2 | no |  |  |
+| UniversalAccessControl | /System/Library/CoreServices | com.apple.UniversalAccessControl | AppKit | 103 | 0.6 | 5 | 1 | 6 | 2 | no |  |  |
+| Dwell Control | /System/Library/CoreServices | com.apple.DwellControl | AppKit | 112 | 0.3 | 4 | 0 | 0 | 2 | no |  |  |
+| Accessibility Reader | /System/Library/CoreServices | com.apple.accessibility.AccessibilityReader | SwiftUI+AppKit | 264 | 1.0 | 6 | 1 | 0 | 3 | no |  |  |
+| AccessibilityUIServer | /System/Library/CoreServices | com.apple.AccessibilityUIServer | SwiftUI+AppKit | 122 | 1.6 | 7 | 109 | 0 | 5 | no |  |  |
+| VoiceOver Utility | /System/Applications/Utilities | com.apple.VoiceOverUtility | SwiftUI+AppKit | 1532 | 12.8 | 22 | 1 | 37 | 5 | check | VoicePear Utility |  |
+| Pages Creator Studio | /Applications |  | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | yes | Pearpages | path found by the scan; the probe row was damaged by parallel output, numbers not measured (0) |
+| AppleMobileDeviceHelper | /Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileDeviceHelper | none/C | 124 | 0.3 | 2 | 0 | 0 | 1 | contains Apple | PearMobileDeviceHelper |  |
+| Cocoa-AppleScript Applet | /Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
+| Droplet with Settable Properties | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.droplet-with-settable-properties-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| Recursive File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| Recursive Image File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.image-file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| Python | /Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/Resources | com.apple.python3 | none/C | 30 | 0.1 | 0 | 0 | 0 | 1 | no (Python Software Foundation) |  |  |
+| AirScanLegacyDiscovery | /Library/Image Capture/Support/LegacyDeviceDiscoveryHelpers | com.apple.print.AirScanLegacyDiscovery | none/C | 26 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| ClassroomStudentMenuExtra | /System/Library/Classroom | com.apple.ClassroomStudentMenuExtra | AppKit | 50 | 0.1 | 1 | 0 | 0 | 1 | no |  |  |
+| liquiddetectiond | /System/Library/CoreServices |  | none/C | 0 | 0.1 | 0 | 0 | 0 | 1 | no |  | path found, no Info.plist read (stub or bundle not readable): numbers are 0 |
+| FileSystemUIAgent | /System/Library/CoreServices/KernelEventAgent.bundle/Contents/Resources | com.apple.FileSystemUIAgent | none/C | 43 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| MCXDiskAuthorization | /System/Library/CoreServices/ManagedClient.app/Contents/Resources | com.apple.mcx.MCXDiskAuthorization | AppKit | 30 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| Remote Desktop Message | /System/Library/CoreServices/RemoteManagement | com.apple.RemoteDesktopMessageAgent | AppKit | 59 | 1.8 | 1 | 0 | 1 | 1 | no |  |  |
+| LockScreen | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.LockScreen | AppKit | 73 | 1.8 | 1 | 1 | 1 | 1 | no |  |  |
+| SSDragHelper | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.VNCDragHelper | AppKit | 101 | 1.7 | 1 | 0 | 0 | 1 | no |  |  |
+| Share Screen Request | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.VNCGuestRequest | AppKit | 36 | 1.7 | 1 | 0 | 1 | 1 | no |  |  |
+| SSAssistanceCursor | /System/Library/CoreServices/RemoteManagement/ScreensharingAgent.bundle/Contents/Support |  | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  | path found by the scan; the probe row was damaged by parallel output, numbers not measured (0) |
+| mbproximityhelper | /System/Library/CoreServices/Setup Assistant.app/Contents/Resources | com.apple.mbproximityhelper | AppKit | 98 | 0.6 | 2 | 0 | 0 | 1 | no |  |  |
+| SoftwareUpdateLauncher | /System/Library/CoreServices/Software Update.app/Contents/Resources | com.apple.SoftwareUpdateLauncher | AppKit | 35 | 0.0 | 0 | 0 | 1 | 1 | no |  |  |
+| TMHelperAgent | /System/Library/CoreServices/TimeMachine | com.apple.timemachine.HelperAgent | AppKit | 69 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
+| check_afp | /System/Library/Filesystems/AppleShare | com.apple.check-afp | none/C | 0 | 0.1 | 0 | 0 | 0 | 1 | no |  |  |
+| webdav_cert_ui | /System/Library/Filesystems/webdav.fs/Contents/Resources | com.apple.WebDAVFS.webdav-cert-ui | AppKit | 37 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
+| AddressBookSync | /System/Library/Frameworks/AddressBook.framework/Helpers | com.apple.AddressBook.sync | AppKit | 135 | 0.1 | 2 | 0 | 0 | 1 | no |  |  |
+| ABAssistantService | /System/Library/Frameworks/AddressBook.framework/Versions/A/Helpers | com.apple.ABAssistantService | none/C | 48 | 0.1 | 0 | 0 | 0 | 1 | no |  |  |
+| AddressBookManager | /System/Library/Frameworks/AddressBook.framework/Versions/A/Helpers | com.apple.AddressBook.abd | AppKit | 47 | 0.0 | 2 | 0 | 0 | 1 | no |  |  |
+| AddressBookSourceSync | /System/Library/Frameworks/AddressBook.framework/Versions/A/Helpers | com.apple.AddressBookSourceSync | AppKit | 79 | 0.1 | 2 | 0 | 0 | 1 | no |  |  |
+| ContinuityCaptureOnboardingUI | /System/Library/Frameworks/CoreMediaIO.framework/Versions/A/Resources | com.apple.ContinuityCaptureOnboardingUI | none/C | 54 | 0.1 | 2 | 0 | 0 | 1 | no |  |  |
+| LinkedNotesUIService | /System/Library/Frameworks/PaperKit.framework/Contents | com.apple.LinkedNotesUIService | AppKit | 117 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
+| SyncServer | /System/Library/Frameworks/SyncServices.framework/Versions/A/Resources | com.apple.syncserver | AppKit | 52 | 0.3 | 0 | 0 | 0 | 1 | no |  |  |
+| Wish | /System/Library/Frameworks/Tk.framework/Versions/8.5/Resources | com.tcltk.wish | none/C | 35 | 0.2 | 0 | 0 | 0 | 1 | no (Tcl/Tk) |  |  |
+| Build Web Page | /System/Library/Image Capture/Automatic Tasks | com.apple.BuildWebPage | AppKit | 46 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
+| MakePDF | /System/Library/Image Capture/Automatic Tasks | com.apple.MakePDF | AppKit | 62 | 0.2 | 0 | 0 | 1 | 1 | no |  |  |
+| 50onPaletteServer | /System/Library/Input Methods | com.apple.50onPaletteIM | AppKit | 54 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
+| EmojiFunctionRowIM | /System/Library/Input Methods | com.apple.EmojiFunctionRowItem-Container | AppKit | 50 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
+| JapaneseIM-KanaTyping | /System/Library/Input Methods | com.apple.JapaneseIM.KanaTyping | AppKit | 34 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
+| JapaneseIM-RomajiTyping | /System/Library/Input Methods | com.apple.JapaneseIM.RomajiTyping | AppKit | 34 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
+| PressAndHold | /System/Library/Input Methods | com.apple.PAH-Container | AppKit | 34 | 0.2 | 0 | 0 | 1 | 1 | no |  |  |
+| TamilIM | /System/Library/Input Methods | com.apple.inputmethod.Tamil | AppKit | 41 | 0.1 | 0 | 0 | 0 | 1 | no |  |  |
+| TransliterationIM | /System/Library/Input Methods | com.apple.TransliterationIM-Container | AppKit | 34 | 0.2 | 0 | 0 | 1 | 1 | no |  |  |
+| HanjaTool | /System/Library/Input Methods/KoreanIM.app/Contents/PlugIns/KIM_Extension.appex/Contents/Resources | com.apple.inputmethod.Korean.HanjaTool | AppKit | 41 | 1.2 | 0 | 0 | 1 | 1 | no |  |  |
+| MirrorDisplays | /System/Library/PreferencePanes/Displays.prefPane/Contents/Resources | com.apple.preference.displays.MirrorDisplays | AppKit | 49 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
+| iCloudUserNotificationsd | /System/Library/PrivateFrameworks/AOSAccounts.framework/Versions/A/Resources | com.apple.iCloudUserNotificationsd | none/C | 59 | 0.5 | 1 | 0 | 1 | 1 | yes | Pear Cloud User Notificationsd |  |
+| AOSAlertManager | /System/Library/PrivateFrameworks/AOSKit.framework/Versions/A/Helpers | com.apple.AOSAlertManager | AppKit | 59 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
+| AOSHeartbeat | /System/Library/PrivateFrameworks/AOSKit.framework/Versions/A/Helpers | com.apple.AOSHeartbeat | AppKit | 41 | 0.1 | 1 | 0 | 1 | 1 | no |  |  |
+| AOSPushRelay | /System/Library/PrivateFrameworks/AOSKit.framework/Versions/A/Helpers | com.apple.AOSPushRelay | AppKit | 51 | 0.1 | 3 | 0 | 1 | 1 | no |  |  |
+| Calibration Assistant | /System/Library/PrivateFrameworks/AmbientDisplay.framework/Versions/A/Resources | com.apple.Calibration-Assistant | AppKit | 74 | 0.5 | 1 | 0 | 1 | 1 | no |  |  |
+| KerberosMenuExtra | /System/Library/PrivateFrameworks/AppSSOKerberos.framework/Support | com.apple.KerberosMenuExtra | AppKit | 61 | 0.1 | 2 | 2 | 1 | 1 | no |  |  |
+| AutomationModeUI | /System/Library/PrivateFrameworks/AutomationMode.framework | com.apple.dt.AutomationModeUI | AppKit | 114 | 0.1 | 2 | 0 | 0 | 1 | no |  |  |
+| eaptlstrust | /System/Library/PrivateFrameworks/EAP8021X.framework/Support | com.apple.eap8021x.eaptlstrust | AppKit | 38 | 0.1 | 1 | 0 | 1 | 1 | no |  |  |
+| nbagent | /System/Library/PrivateFrameworks/Noticeboard.framework/Versions/A/Resources | com.apple.nbagent | AppKit | 67 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
+| AquaAppearanceHelper | /System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/Resources | com.apple.AquaAppearanceHelper | AppKit | 49 | 0.0 | 1 | 0 | 0 | 1 | no |  |  |
+| sociallayerd | /System/Library/PrivateFrameworks/SocialLayer.framework | com.apple.sociallayerd | none/C | 44 | 0.1 | 2 | 0 | 0 | 1 | no |  |  |
+| SpeechRecognitionServer | /System/Library/PrivateFrameworks/SpeechObjects.framework/Versions/A | com.apple.speech.SpeechRecognitionServer | AppKit | 51 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
+| STMUIHelper | /System/Library/PrivateFrameworks/StorageManagement.framework/Versions/A/Resources | com.apple.STMFramework.UIHelper | AppKit | 37 | 0.0 | 1 | 1 | 0 | 1 | no |  |  |
+| DFRHUD | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.accessibility.DFRHUD | AppKit | 136 | 0.1 | 3 | 0 | 1 | 1 | no |  |  |
+| UASharedPasteboardProgressUI | /System/Library/PrivateFrameworks/UserActivity.framework/Agents | com.apple.coreservices.UASharedPasteboardProgressUI | AppKit | 58 | 0.1 | 1 | 0 | 1 | 1 | no |  |  |
+| iCloud Drive | /System/Library/PrivateFrameworks/iCloudDriveCore.framework/Versions/A/Resources | com.apple.bird | none/C | 22 | 0.5 | 1 | 0 | 0 | 1 | yes | Pear Cloud Drive |  |
+| ChineseTextConverterService | /System/Library/Services | com.apple.ChineseTextConverterService | AppKit | 36 | 0.7 | 0 | 0 | 0 | 1 | no |  |  |
+| Summary Service | /System/Library/Services | com.apple.SummaryService | AppKit | 44 | 1.4 | 0 | 0 | 1 | 1 | no |  |  |
+| AppleMobileDeviceHelper | /System/Library/Templates/Data/Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileDeviceHelper | none/C | 124 | 0.3 | 2 | 0 | 0 | 1 | contains Apple | PearMobileDeviceHelper |  |
+| Cocoa-AppleScript Applet | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
+| Droplet with Settable Properties | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.droplet-with-settable-properties-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| Recursive File Processing Droplet | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| Recursive Image File Processing Droplet | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.image-file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| AirScanLegacyDiscovery | /System/Library/Templates/Data/Library/Image Capture/Support/LegacyDeviceDiscoveryHelpers | com.apple.print.AirScanLegacyDiscovery | none/C | 26 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
+| MiniTerm | /usr/libexec | com.apple.pppminiterm | none/C | 0 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
+| XProtect | /Library/Apple/System/Library/CoreServices | com.apple.XProtectFramework.XProtect | none/C | 192 | 24.8 | 0 | 0 | 0 | 2 | no |  |  |
+| AppleMobileSync | /Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileSync | AppKit | 198 | 0.2 | 2 | 0 | 0 | 2 | contains Apple | PearMobileSync |  |
+| MobileDeviceUpdater | /Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A/Resources | com.apple.MobileDeviceUpdater | AppKit | 80 | 1.2 | 3 | 0 | 2 | 2 | no |  |  |
+| FontRegistryUIAgent | /System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/ATS.framework/Versions/A/Support | com.apple.FontRegistryUIAgent | AppKit | 96 | 0.2 | 0 | 0 | 2 | 2 | no |  |  |
+| System Speech | /System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/SpeechSynthesis.framework/Versions/A | com.apple.speech.synthesis.SpeechSynthesisServer | AppKit | 82 | 0.1 | 4 | 0 | 0 | 2 | no |  |  |
+| CinematicFramingOnboardingUI | /System/Library/Frameworks/CoreMediaIO.framework/Versions/A/Resources | com.apple.CMViewSrvc | none/C | 55 | 0.1 | 3 | 1 | 3 | 2 | no |  |  |
+| ctkbind | /System/Library/Frameworks/CryptoTokenKit.framework | com.apple.ctkbind | AppKit | 147 | 0.6 | 3 | 0 | 2 | 2 | no |  |  |
+| qlmanage | /System/Library/Frameworks/QuickLook.framework/Versions/A/Resources | com.apple.quicklook.qlmanage | AppKit | 203 | 0.5 | 1 | 0 | 2 | 2 | no |  |  |
+| quicklookd | /System/Library/Frameworks/QuickLook.framework/Versions/A/Resources | com.apple.QuickLookDaemon | AppKit | 121 | 0.4 | 4 | 0 | 1 | 2 | no |  |  |
+| Quick Look Simulator | /System/Library/Frameworks/QuickLookUI.framework/Versions/A/Resources | com.apple.quicklook.QuickLookSimulator | AppKit | 50 | 0.1 | 0 | 0 | 4 | 2 | no |  |  |
+| QuickLookUIHelper | /System/Library/Frameworks/QuickLookUI.framework/Versions/A/Resources | com.apple.quicklook.ui.helper | AppKit | 187 | 0.2 | 1 | 6 | 1 | 2 | no |  |  |
+| AirScanScanner | /System/Library/Image Capture/Devices | com.apple.AirScanScanner | AppKit | 233 | 1.4 | 1 | 0 | 0 | 2 | no |  |  |
+| AinuIM | /System/Library/Input Methods | com.apple.inputmethod.Ainu | AppKit | 156 | 0.2 | 0 | 0 | 0 | 2 | no |  |  |
+| KoreanIM | /System/Library/Input Methods | com.apple.KIM-Container | AppKit | 34 | 1.5 | 0 | 0 | 3 | 2 | no |  |  |
+| PluginIM | /System/Library/Input Methods | com.apple.inputmethod.PluginIM | AppKit | 58 | 0.1 | 0 | 0 | 2 | 2 | no |  |  |
+| SCIM | /System/Library/Input Methods | com.apple.SCIM-Container | AppKit | 35 | 0.7 | 0 | 0 | 2 | 2 | no |  |  |
+| TCIM | /System/Library/Input Methods | com.apple.TCIM-Container | AppKit | 35 | 0.7 | 0 | 0 | 2 | 2 | no |  |  |
+| TYIM | /System/Library/Input Methods | com.apple.TYIM-Container | AppKit | 35 | 0.7 | 0 | 0 | 2 | 2 | no |  |  |
+| TrackpadIM | /System/Library/Input Methods | com.apple.TrackpadIM-Container | AppKit | 34 | 0.4 | 0 | 0 | 2 | 2 | no |  |  |
+| VietnameseIM | /System/Library/Input Methods | com.apple.VIM-Container | AppKit | 34 | 0.5 | 0 | 0 | 3 | 2 | no |  |  |
+| Panel Editor | /System/Library/Input Methods/Assistive Control.app/Contents/Resources | com.apple.AssistiveControl.editor | AppKit | 400 | 2.1 | 3 | 0 | 6 | 2 | no |  |  |
+| AccessibilityVisualsAgent | /System/Library/PrivateFrameworks/AccessibilitySupport.framework/Versions/A/Resources | com.apple.AccessibilityVisualsAgent | AppKit | 136 | 0.2 | 1 | 0 | 2 | 2 | no |  |  |
+| AppSSOAgent | /System/Library/PrivateFrameworks/AppSSO.framework/Support | com.apple.AppSSOAgent | AppKit | 51 | 1.1 | 5 | 0 | 1 | 2 | no |  |  |
+| AMSEngagementViewService | /System/Library/PrivateFrameworks/AppleMediaServicesUI.framework/Versions/A/Resources | com.apple.AMSEngagementViewService | AppKit | 139 | 0.2 | 4 | 0 | 1 | 2 | no |  |  |
+| AskPermissionUI | /System/Library/PrivateFrameworks/AskPermission.framework/Versions/A/Resources | com.apple.AskPermissionUI | AppKit | 176 | 0.2 | 6 | 0 | 1 | 2 | no |  |  |
+| BackgroundTaskManagementAgent | /System/Library/PrivateFrameworks/BackgroundTaskManagement.framework/Support | com.apple.backgroundtaskmanagement.agent | AppKit | 219 | 0.2 | 3 | 0 | 0 | 2 | no |  |  |
+| storeuid | /System/Library/PrivateFrameworks/CommerceKit.framework/Versions/A/Resources | com.apple.storeuid | AppKit | 153 | 0.2 | 5 | 0 | 2 | 2 | no |  |  |
+| CIMFindInputCodeTool | /System/Library/PrivateFrameworks/CoreChineseEngine.framework/Versions/A/SharedSupport | com.apple.CCE.CIMFindInputCode | AppKit | 80 | 0.2 | 1 | 0 | 3 | 2 | no |  |  |
+| FollowUpUI | /System/Library/PrivateFrameworks/CoreFollowUp.framework/Versions/A/Resources | com.apple.FollowUpUI | AppKit | 59 | 0.5 | 2 | 0 | 4 | 2 | no |  |  |
+| DiskImages UI Agent | /System/Library/PrivateFrameworks/DiskImages.framework/Versions/A/Resources | com.apple.frameworks.diskimages.diuiagent | AppKit | 94 | 0.1 | 1 | 0 | 4 | 2 | no |  |  |
+| ParentalControls | /System/Library/PrivateFrameworks/FamilyControls.framework/Versions/A/Resources | com.apple.familycontrols.useragent | AppKit | 107 | 1.3 | 5 | 0 | 4 | 2 | no |  |  |
+| FeedbackRemoteView | /System/Library/PrivateFrameworks/FeedbackService.framework/Versions/A/Support | com.apple.FeedbackRemoteView | AppKit | 83 | 0.1 | 2 | 1 | 4 | 2 | no |  |  |
+| FindMyMacMessenger | /System/Library/PrivateFrameworks/FindMyMac.framework/Versions/A/Resources | com.apple.FindMyMacMessenger | AppKit | 60 | 0.2 | 2 | 0 | 2 | 2 | yes | FindIt Messenger |  |
+| IDSRemoteURLConnectionAgent | /System/Library/PrivateFrameworks/IDSFoundation.framework | com.apple.idsfoundation.IDSRemoteURLConnectionAgent | none/C | 72 | 0.1 | 5 | 0 | 0 | 2 | no |  |  |
+| privatecloudcomputed | /System/Library/PrivateFrameworks/PrivateCloudCompute.framework | com.apple.privatecloudcomputed | none/C | 55 | 0.0 | 7 | 0 | 0 | 2 | no |  |  |
+| ScreenReaderUIServer | /System/Library/PrivateFrameworks/ScreenReader.framework/Versions/A/Resources | com.apple.ScreenReaderUIServer | AppKit | 69 | 0.8 | 7 | 0 | 7 | 2 | no |  |  |
+| SpeechDataInstallerd | /System/Library/PrivateFrameworks/SpeechObjects.framework/Versions/A | com.apple.speech.SpeechDataInstallerd | AppKit | 115 | 1.5 | 5 | 0 | 1 | 2 | no |  |  |
+| universalAccessAuthWarn | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.accessibility.universalAccessAuthWarn | AppKit | 66 | 1.5 | 4 | 0 | 2 | 2 | no |  |  |
+| XProtect | /System/Library/Templates/Data/Library/Apple/System/Library/CoreServices | com.apple.XProtectFramework.XProtect | none/C | 176 | 23.0 | 0 | 0 | 0 | 2 | no |  |  |
+| AppleMobileSync | /System/Library/Templates/Data/Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileSync | AppKit | 198 | 0.2 | 2 | 0 | 0 | 2 | contains Apple | PearMobileSync |  |
+| MobileDeviceUpdater | /System/Library/Templates/Data/Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A/Resources | com.apple.MobileDeviceUpdater | AppKit | 80 | 1.2 | 3 | 0 | 2 | 2 | no |  |  |
+| XProtect | /private/var/db/SystemPolicyConfiguration | com.apple.XProtectFramework.XProtect | none/C | 192 | 24.8 | 0 | 0 | 0 | 2 | no |  |  |
+| MRT | /Library/Apple/System/Library/CoreServices | com.apple.MRT | AppKit | 1673 | 5.4 | 2 | 0 | 0 | 3 | no |  |  |
+| Display Calibrator | /System/Library/ColorSync/Calibrators | com.apple.ColorSyncCalibrator | AppKit | 100 | 1.3 | 0 | 0 | 12 | 3 | no |  |  |
+| ARDAgent | /System/Library/CoreServices/RemoteManagement | com.apple.RemoteDesktopAgent | AppKit | 1035 | 6.5 | 6 | 0 | 3 | 3 | no |  |  |
+| SSMenuAgent | /System/Library/CoreServices/RemoteManagement | com.apple.SSMenuAgent | AppKit | 247 | 2.4 | 2 | 8 | 1 | 3 | no |  |  |
+| Assistive Control | /System/Library/Input Methods | com.apple.inputmethod.AssistiveControl | AppKit | 847 | 3.1 | 10 | 0 | 8 | 3 | no |  |  |
+| CharacterPalette | /System/Library/Input Methods | com.apple.CharacterPaletteIM | AppKit | 360 | 5.4 | 4 | 14 | 15 | 3 | no |  |  |
+| Live Captions | /System/Library/PrivateFrameworks/AccessibilitySharedSupport.framework/Versions/A/Resources | com.apple.accessibility.LiveTranscriptionAgent | SwiftUI+AppKit | 440 | 0.5 | 5 | 0 | 1 | 3 | no |  |  |
+| LiveSpeech | /System/Library/PrivateFrameworks/AccessibilitySharedSupport.framework/Versions/A/Resources | com.apple.accessibility.LiveSpeech | SwiftUI+AppKit | 299 | 0.3 | 4 | 0 | 1 | 3 | no |  |  |
+| AutoFillPanelService | /System/Library/PrivateFrameworks/AutoFillUI.framework/Contents | com.apple.AutoFillPanelService | AppKit | 61 | 1.4 | 4 | 8 | 1 | 3 | no |  |  |
+| imagent | /System/Library/PrivateFrameworks/IMCore.framework | com.apple.imagent | none/C | 704 | 0.6 | 14 | 0 | 0 | 3 | no |  |  |
+| IMAutomaticHistoryDeletionAgent | /System/Library/PrivateFrameworks/IMDPersistence.framework | com.apple.IMAutomaticHistoryDeletionAgent | none/C | 48 | 0.0 | 9 | 0 | 0 | 3 | no |  |  |
+| IMTransferAgent | /System/Library/PrivateFrameworks/IMTransferServices.framework | com.apple.imtransferservices.IMTransferAgent | none/C | 66 | 0.1 | 14 | 0 | 0 | 3 | no |  |  |
+| VoiceOver Quickstart | /System/Library/PrivateFrameworks/ScreenReader.framework/Versions/A/Resources | com.apple.VoiceOverQuickstart | AppKit | 36 | 24.5 | 1 | 0 | 27 | 3 | check | VoicePear Quickstart |  |
+| SoftwareUpdateNotificationManager | /System/Library/PrivateFrameworks/SoftwareUpdate.framework/Versions/A/Resources | com.apple.SoftwareUpdateNotificationManager | AppKit | 329 | 2.2 | 10 | 0 | 1 | 3 | no |  |  |
+| Accessibility Tutorial | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.AccessibilityOnboarding | SwiftUI+AppKit | 93 | 1.8 | 4 | 0 | 0 | 3 | no |  |  |
+| PasswordManagerBrowserExtensionHelper | /System/Volumes/Preboot/Cryptexes/App/System/Library/CoreServices | com.apple.PasswordManagerBrowserExtensionHelper | AppKit | 201 | 0.9 | 3 | 14 | 2 | 3 | no |  |  |
+| PasswordsMenuBarExtra | /System/Applications/Passwords.app/Contents/Library/LoginItems | com.apple.Passwords.MenuBarExtra | SwiftUI | 72 | 1.9 | 2 | 16 | 0 | 4 | no |  |  |
+| WeatherMenu | /System/Applications/Weather.app/Contents/Library/LoginItems | com.apple.weather.menu | SwiftUI | 730 | 1.0 | 9 | 5 | 0 | 4 | no |  |  |
+| Shared Screen Viewer | /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Support | com.apple.ARDForcedViewer | AppKit | 2164 | 3.4 | 17 | 0 | 3 | 4 | no |  |  |
+| SSInvitationAgent | /System/Library/CoreServices/RemoteManagement/ScreensharingAgent.bundle/Contents/Support | com.apple.ssinvitationagent | AppKit | 655 | 2.6 | 19 | 15 | 9 | 4 | no |  |  |
+| AXVisualSupportAgent | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.accessibility.AXVisualSupportAgent | SwiftUI+AppKit | 993 | 2.9 | 14 | 0 | 2 | 4 | no |  |  |
+| Web App | /System/Volumes/Preboot/Cryptexes/App/System/Library/CoreServices | com.apple.Safari.WebApp | AppKit | 68 | 0.6 | 1 | 89 | 2 | 4 | no |  |  |
+| GarageBand | /Applications | com.apple.garageband10 | SwiftUI+AppKit | 29693 | 1038.9 | 3 | 0 | 1521 | 5 | yes | PearBand |  |
+| Keynote Creator Studio | /Applications | com.apple.Keynote | AppKit | 261 | 666.0 | 0 | 4 | 458 | 5 | yes | Peynote |  |
+| Numbers Creator Studio | /Applications | com.apple.Numbers | AppKit | 232 | 511.6 | 0 | 4 | 380 | 5 | yes | Pumbers |  |
+| iMovie | /Applications | com.apple.iMovieApp | AppKit | 2619 | 3790.1 | 1 | 0 | 629 | 5 | yes | pMovie |  |
+| VoiceOverUtilityCacheBuilder | /System/Applications/Utilities/VoiceOver Utility.app/Contents/OtherBinaries | com.apple.VoiceOverUtilityCacheBuilder | SwiftUI+AppKit | 1527 | 1.3 | 20 | 0 | 0 | 5 | check | VoicePear Utility Cache Builder |  |
+| DictationIM | /System/Library/Input Methods | com.apple.inputmethod.ironwood | SwiftUI+AppKit | 1428 | 5.5 | 19 | 0 | 6 | 5 | no |  |  |
+| identityservicesd | /System/Library/PrivateFrameworks/IDS.framework | com.apple.identityservicesd | none/C | 12634 | 15.1 | 30 | 0 | 0 | 5 | no |  |  |
+| Conflict Resolver | /System/Library/PrivateFrameworks/SyncServicesUI.framework/Versions/A/Resources | com.apple.syncservices.ConflictResolver | AppKit | 137 | 1.2 | 1 | 0 | 80 | 5 | no |  |  |
+| syncuid | /System/Library/PrivateFrameworks/SyncServicesUI.framework/Versions/A/Resources | com.apple.syncservices.syncuid | AppKit | 224 | 5.3 | 1 | 0 | 360 | 5 | no |  |  |
