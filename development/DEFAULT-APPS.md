@@ -374,3 +374,17 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | identityservicesd | /System/Library/PrivateFrameworks/IDS.framework | com.apple.identityservicesd | none/C | 12634 | 15.1 | 30 | 0 | 0 | 5 | no |  |  |
 | Conflict Resolver | /System/Library/PrivateFrameworks/SyncServicesUI.framework/Versions/A/Resources | com.apple.syncservices.ConflictResolver | AppKit | 137 | 1.2 | 1 | 0 | 80 | 5 | no |  |  |
 | syncuid | /System/Library/PrivateFrameworks/SyncServicesUI.framework/Versions/A/Resources | com.apple.syncservices.syncuid | AppKit | 224 | 5.3 | 1 | 0 | 360 | 5 | no |  |  |
+
+## Status of the rows added 2026-12-17 (probe on the Mac VM, vGPU, 2026-12-17; 10 s after `open`, menus and windows through System Events)
+Scope: only what ships with macOS (App Store apps, Xcode and Command Line Tools are out).
+
+| app | state |
+|---|---|
+| Display Calibrator | done: `apps/displaycalibrator` (Introduction pane; Continue disabled, later panes not written) |
+| Calibration Assistant | done: `apps/calibrationassistant` (controls move, nothing applied to the display) |
+| Summary Service | done: `apps/summaryservice` (real extractive summary, Summarize service) |
+| KoreanIM, SCIM, TCIM, TYIM, VietnameseIM, PressAndHold, TrackpadIM, TransliterationIM, EmojiFunctionRowIM | done: `apps/inputmethods` (containers: empty 480 x 392 window, menus) |
+| Wish | not written: Tcl/Tk's own program (Tk, not ours); opens windows "Wish" 200 x 232 and "Console" 501 x 372 |
+| Quick Look Simulator, Accessibility Tutorial, Panel Editor, Build Web Page, MakePDF, Share Screen Request, JapaneseIM-KanaTyping, JapaneseIM-RomajiTyping, SoftwareUpdateLauncher, Cocoa-AppleScript Applet | not written: the process stays with a menu bar (Cocoa-AppleScript Applet and SoftwareUpdateLauncher: none) and no window 10 s after launch; a trigger (a file, a document, a service call) is not known |
+| DictationIM, FileSystemUIAgent, MCXDiskAuthorization, Remote Desktop Message, Shared Screen Viewer, Web App | no UI: nothing to write; no process after `open` (agents or helpers started by their daemon); a launcher stub only if a pearOS component needs the bundle to exist (not checked in `launchservicesd`) |
+Per-app documents for the four finished items are not written yet (the documents tool refused the files); the READMEs in each `apps/<name>` directory hold what was measured and what is missing.
