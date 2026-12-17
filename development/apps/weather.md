@@ -22,3 +22,6 @@ Built and run on the Mac VM, compared with screenshots and accessibility frames;
 
 ## Update 2026-12-17
 Pictures retaken with the vGPU: the light band under the title bar of the software-graphics picture is gone (it was the missing translucency).
+
+## Update 2026-12-17 (no fakes)
+The `--` placeholder panels, the invented hourly strip, 10-day list and panels are removed. The window keeps the real sidebar and the location cards (name and local time only) and says "Not implemented" (WeatherKit needs credentials). Adding a location by typing a name is kept as a local list only: it does not look the place up. Apple's offline state was not measured.

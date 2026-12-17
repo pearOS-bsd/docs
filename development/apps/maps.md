@@ -11,3 +11,6 @@
 
 ## Verified / not verified
 Built, started and drawn on the Mac VM; compared by eye with the original's screenshot and frame, not pixel by pixel. Not compared: behaviour after sign-in, anything online, the original's preference keys, icons.
+
+## Update 2026-12-17 (no fakes)
+Sidebar rows (Places: Pinned, Saved Places, Guides, Routes) are the original's. The map area, search and the controls column are NOT implemented (Apple's map service): the controls are drawn disabled and the area says so.

@@ -11,3 +11,6 @@
 
 ## Verified / not verified
 Built, started and drawn on the Mac VM; compared by eye with the original's screenshot and frame, not pixel by pixel. Not compared: behaviour after sign-in, anything online, the original's preference keys, icons. The original's sidebar was hidden behind its welcome page, so our News sidebar entries are placeholders.
+
+## Update 2026-12-17 (no fakes)
+Sidebar rows are the original's, read after its first-run page: Search, Today, News+, Library: Saved Recipes, Saved Stories, History. The original's main area ("News December 16", stories) is an online service: not implemented.

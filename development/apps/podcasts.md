@@ -11,3 +11,6 @@
 
 ## Verified / not verified
 Built, started and drawn on the Mac VM; compared by eye with the original's screenshot and frame, not pixel by pixel. Not compared: behaviour after sign-in, anything online, the original's preference keys, icons.
+
+## Update 2026-12-17 (no fakes)
+Sidebar rows are the original's. The main area (New, Top Shows, ...), the player and the directory: not implemented; the player bar is drawn disabled.

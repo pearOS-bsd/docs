@@ -18,3 +18,6 @@ Built and run on the Mac VM, empty window compared with the original by screensh
 
 ## Update 2026-12-17
 The Sidebar button is now a title bar accessory next to the traffic lights, as in the original. Pictures retaken with the vGPU.
+
+## Update 2026-12-17 (no fakes)
+The sidebar now has only the row the original shows with no recordings ("All Recordings", read on the Mac VM); the invented Favorites and Recently Deleted rows are removed. The toolbar has a disabled New Folder button next to Sidebar, as the original (folders: not implemented). Recording and playback are written but have not been run (no microphone in the VM).

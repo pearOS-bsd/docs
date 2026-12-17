@@ -11,3 +11,6 @@
 
 ## Verified / not verified
 Built, started and drawn on the Mac VM; compared by eye with the original's screenshot and frame, not pixel by pixel. Not compared: behaviour after sign-in, anything online, the original's preference keys, icons. The original's accessibility tree for the Music window was empty at 12 s, so its menu items are those of the TV program with Music names.
+
+## Update 2026-12-17 (no fakes)
+Window frame (150,60 980x600), sidebar rows (Search, Home, Radio; Library; Store: iTunes Store; Playlists: All Playlists) and the full menu tree are now the original's (read with the accessibility API after its first-run dialog). Songs lists real files of ~/Music and opens them with the default application; there is no in-app player and no library database: not implemented. The first-run dialog is followed in the original by a notifications prompt (not reproduced).

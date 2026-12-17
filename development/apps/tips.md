@@ -18,3 +18,6 @@ Built and run on the Mac VM; compared by screenshot and accessibility frames (pi
 
 ## Update 2026-12-17
 Added the "See All" link and the user guide categories row (Productivity ... Utilities, buttons only: the guides are an online service). Pictures retaken with the vGPU.
+
+## Update 2026-12-17 (no fakes)
+The invented collections, guide card, featured rows and tip pages are removed. What is shown is the original's real frame, toolbar, heading, and a search field plus category buttons that are DISABLED (not implemented): Apple's tips and user guides are an online service. Apple's own offline state was not measured (no root in the VM to cut the network: `sudo` needs a password), so the "Not implemented" line is our wording.

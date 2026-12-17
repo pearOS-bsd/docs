@@ -11,3 +11,6 @@
 
 ## Verified / not verified
 Built, started and drawn on the Mac VM; compared by eye with the original's screenshot and frame, not pixel by pixel. Not compared: behaviour after sign-in, anything online, the original's preference keys, icons.
+
+## Update 2026-12-17 (no fakes)
+Sidebar rows are the original's (read from its screenshot; its tree was empty behind the sheet). Book Store, Reading Goals, iCloud library: not implemented. The original shows a second sheet ("Discover New Books", Continue / Not Now) after the first: not implemented. Books and PDFs list real files of the original's library folder and open them with the default application.
