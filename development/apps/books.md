@@ -14,3 +14,7 @@ Built, started and drawn on the Mac VM; compared by eye with the original's scre
 
 ## Update 2026-12-17 (no fakes)
 Sidebar rows are the original's (read from its screenshot; its tree was empty behind the sheet). Book Store, Reading Goals, iCloud library: not implemented. The original shows a second sheet ("Discover New Books", Continue / Not Now) after the first: not implemented. Books and PDFs list real files of the original's library folder and open them with the default application.
+
+## Measured past both sheets (2026-12-17 night, Mac VM, vGPU)
+First sheet: Get Started; second: Not Now ("Discover New Books"). Then: window 1024 x 699 at (128,30), title Home; sidebar rows of 32 / headers of 19 as listed above plus an account row (round avatar and the signed-in user's name) at the bottom; Home with shelves "New & Trending", "All-Time Bestsellers" and "Reading Goals" (all Book Store content, online) and a reading-goal ring at the top right. Menus: View has View As, Grid, List, a flat group Sort By / Recent / Title / Author / Manually, Enter Full Screen; Window lists Home. Pictures `books-apple-home`, ours `books-home`.
+Ours now: Sort By group added to View, rows of 32; the dump of the menu tree differs only by AppKit-added Window items. Our window came out 1024 x 705 instead of 699 on the VM (the sidebar's content makes it taller; not fixed), the second sheet and the shelves are not done (service), account row shows "Account / Sign in" (the VM's original was signed in).

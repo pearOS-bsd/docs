@@ -14,3 +14,7 @@ Built, started and drawn on the Mac VM; compared by eye with the original's scre
 
 ## Update 2026-12-17 (no fakes)
 Sidebar rows are the original's. The main area (New, Top Shows, ...), the player and the directory: not implemented; the player bar is drawn disabled.
+
+## Measured past the first-run page (2026-12-17 night, Mac VM, vGPU)
+Continue is the only button. Window 1024 x 699 at (128,30), title New; sidebar Search, Home, New (purple pill), Library (Recently Updated, Shows, Saved, Downloaded, Latest Episodes), Stations; content "New" (30 point heading) with featured cards (NEW SHOW / FEATURED, artwork) and "Top Shows" shelves (online), mini player capsule over the bottom of the window (1x speed, 15 s back, play, 30 s forward, sleep, now playing, lyrics, queue, AirPlay, volume). Pictures `podcasts-apple-new`, ours `podcasts-new`.
+Ours now: opens on New with the title New (it opened on Home before), rows of 32. Menus: same tree; the dump differs by AppKit-added Window items, the "Apple" prefix in two Help titles (kept without) and the window entry "New". Not done: content, the player capsule's controls.
