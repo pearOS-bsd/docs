@@ -15,3 +15,6 @@ Pictures: `photobooth-photo.png` (site), `photobooth-window.png`, plus `-full` o
 * Camera: AVCaptureSession code exists for a device but was never run (no camera on the VM); movie recording, the video button and the trimmer are stubs (beep). Our shutter is red, Apple's is white without a camera.
 * The library layout is Photo Booth's folder idea (`Pictures`, `Originals`) but not verified against Apple's real `Photo Booth Library` (it has `Pictures`, `Originals`, `Thumbnails`, `Backdrops`...: not inspected). Effects are generic CoreImage filters, not Apple's effect set (Thermal Camera, Kaleidoscope, backdrops...). No Print, Export, slideshow, no screen flash setting.
 * CI: build-only, waits for a hosted macOS runner.
+
+## Update 2026-12-17 (owner order: no fakes)
+The generated "No Camera Connected" gradient is removed. With no camera the preview is black, the shutter, Effects and Take Photo are disabled and the Camera menu says "No Camera Available", exactly as the original measured on the Mac VM. A camera is looked up with AVCaptureDeviceDiscoverySession (built-in, external, Continuity) and shown live; this path is not verified (no camera on the VM). The earlier pictures that showed the gradient were deleted; new pictures are still to be taken.

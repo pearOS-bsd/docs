@@ -1,19 +1,10 @@
-# Chess (apps/chess, branch feature/chess, merged to main)
+# Chess (apps/chess, branch feature/chess)
 
-Bundle id `com.apple.Chess`, version 3.18 (the original's, so LaunchServices accepts the id). Objective-C on the Mac's AppKit; the rules and the search are our own C code (`src/engine.c`, not derived from gnuchess or any GPL program).
+STATE 2026-12-17: being replaced (owner order) by Apple's own published front end. The earlier flat 2D board of ours is removed from the repository, its pictures deleted.
 
-## Measured on the original (Mac VM, macOS 26.7.2, 2026-12-16/17)
-* Window 971 x 699, saved as `NSWindow Frame MBCMainWindowFrame`; settings window 705 x 307 (`MBCPrefWindowFrame`); title `Game 1 | <user> - Computer   (White to Move)`; 3D board with a grey room, wooden pieces.
-* Menus: Chess (About, Settings… Cmd-,, Services, Hide…, Quit), Game (New…, Open…, Open Recent, Close, Close All, Save…, Save As…, Duplicate, Rename…, Move To…, Share, Record Game), Edit (standard), Moves (Take Back Move, Show Hint Cmd-], Show Last Move Cmd-[, Game Log Cmd-L), Window (standard), Help. Document-based (`NSDocument`), file type `com.apple.chess.game`, extension `game`, OS type `cfen`.
-* Preferences/defaults seen: `White`, `Black`, `Event`, `Result`, `StartDate`, `StartTime`, `City`, `Country`, window frames; links ScreenCaptureKit, MetalKit, GameKit (Game Center), OpenGL.
-* Pictures: `chess-apple-full.png` (Apple's, reference only).
-
-## What ours does (verified on the Mac VM)
-Builds and runs. Same window size (971 x 699, as AX reports), same menu titles and key equivalents for the items we have, same title format. Human plays White by dragging or clicking; legal moves only (castling, en passant, promotion to queen automatically), check/checkmate/stalemate/fifty-move/insufficient-material messages; the engine answers (test hook `CHESS_TEST_MOVES=e2e4` showed 1...Nc6 with the last-move highlight); Take Back, Show Hint, Show Last Move, Move Now, five skill levels (search depth 1 to 5) in a Settings window, New as Black, two-player mode. The rules engine passes the published perft counts (start position depth 4, Kiwipete, positions 3 to 5; `test/perft.c`, run on Linux) and finds mate in one.
-Pictures: `chess-game.png` (site), `chess-game-full.png`.
-
-## Differences / not done
-* Our board is flat 2D with drawn silhouettes; the original is a 3D scene (OpenGL/Metal) with textured wooden pieces and a grey room. Pieces are ours, not Apple's artwork.
-* Not document-based: one game per window; the `.game` file is a plist (`Moves`, `HumanSide`, `Level`) of our own, NOT Apple's `.game` format (not decoded; `cfen` = probably a FEN-based format: open item). Open Recent, Duplicate, Rename, Share, Record Game are not functional; Game Log copies the move list; no spoken moves, no Game Center, no voice commands, no Edit-menu actions.
-* Engine strength is unmeasured (material + piece-square tables, alpha-beta with a small quiescence search).
-* CI: build-only workflow, waits for a hosted macOS runner (the workflow also runs the perft test there).
+* `apps/chess/upstream/Chess-570.1/`: Apple's Chess front end, unchanged (tag Chess-570.1, 2025-12-01, github.com/apple-oss-distributions/Chess), with `PROVENANCE.md`. Licence: **Apple Sample Code License** (not APSL 2.0 as assumed in the order; see PROVENANCE). Apple's engine Sjeng (GPL) is NOT copied; the directory `sjeng/` is left out.
+* The front end is a Metal 3D board (`MBCBoardMTLView`, shaders, USD meshes), document based (`MBCDocument`, file type `com.apple.chess.game`, so the `.game` format is Apple's own once it runs).
+* `apps/chess/engine/`: our own engine from scratch (`engine.c`, perft-checked, and `pearengine.c`, the line protocol Apple's `MBCEngine` speaks with its engine: xboard, confirm_moves, new, force, go, setboard, sd, remove, undo, "Legal move:", "move e7e5", "1-0 {...}"). It replaces Sjeng behind the same interface via `port/0001-own-engine.patch` (one line: the engine file name). Crazyhouse, Suicide and Losers variants are not supported by our engine.
+* `apps/chess/build.sh` compiles the published sources (Objective-C++ per the project's ARC flags, Swift SharePlay files, lex for the engine reply scanner with -R, parallel), compiles Metal shaders with `xcrun metal` if Xcode is present (the Mac VM has only the Command Line Tools: then the system Chess's `default.metallib` and compiled nibs are used as a DEVELOPMENT fallback; ibtool would compile the published xibs), and builds our engine.
+* Verified so far (Mac VM, 2026-12-17): all Objective-C++/Swift sources compile against the macOS 26.5 SDK after four fixes in build.sh (objective-c++ mode, Swift module name `Chess`, C++11 narrowing, reentrant lex). Not yet verified: link, run, the look, the Game menu items, `.game` files, comparison with Apple's Chess. Apple's real Chess for comparison (measured): window 971x699, menus Chess/Game/Edit/Moves/Window/Help, title "Game 1 | <user> - Computer   (White to Move)"; see `~/.pear/research/apps-media/`.
+* CI: build-only workflow waits for a hosted macOS runner (which has Xcode, so ibtool and metal are used there).
