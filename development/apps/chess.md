@@ -1,10 +1,22 @@
-# Chess (apps/chess, branch feature/chess)
+# Chess (apps/chess, merged to apps main)
 
-STATE 2026-12-17: being replaced (owner order) by Apple's own published front end. The earlier flat 2D board of ours is removed from the repository, its pictures deleted.
+Apple's own Chess front end, built from Apple's published source, with our own engine. The earlier flat 2D board of ours is gone.
 
-* `apps/chess/upstream/Chess-570.1/`: Apple's Chess front end, unchanged (tag Chess-570.1, 2025-12-01, github.com/apple-oss-distributions/Chess), with `PROVENANCE.md`. Licence: **Apple Sample Code License** (not APSL 2.0 as assumed in the order; see PROVENANCE). Apple's engine Sjeng (GPL) is NOT copied; the directory `sjeng/` is left out.
-* The front end is a Metal 3D board (`MBCBoardMTLView`, shaders, USD meshes), document based (`MBCDocument`, file type `com.apple.chess.game`, so the `.game` format is Apple's own once it runs).
-* `apps/chess/engine/`: our own engine from scratch (`engine.c`, perft-checked, and `pearengine.c`, the line protocol Apple's `MBCEngine` speaks with its engine: xboard, confirm_moves, new, force, go, setboard, sd, remove, undo, "Legal move:", "move e7e5", "1-0 {...}"). It replaces Sjeng behind the same interface via `port/0001-own-engine.patch` (one line: the engine file name). Crazyhouse, Suicide and Losers variants are not supported by our engine.
-* `apps/chess/build.sh` compiles the published sources (Objective-C++ per the project's ARC flags, Swift SharePlay files, lex for the engine reply scanner with -R, parallel), compiles Metal shaders with `xcrun metal` if Xcode is present (the Mac VM has only the Command Line Tools: then the system Chess's `default.metallib` and compiled nibs are used as a DEVELOPMENT fallback; ibtool would compile the published xibs), and builds our engine.
-* Verified so far (Mac VM, 2026-12-17): all Objective-C++/Swift sources compile against the macOS 26.5 SDK after four fixes in build.sh (objective-c++ mode, Swift module name `Chess`, C++11 narrowing, reentrant lex). Not yet verified: link, run, the look, the Game menu items, `.game` files, comparison with Apple's Chess. Apple's real Chess for comparison (measured): window 971x699, menus Chess/Game/Edit/Moves/Window/Help, title "Game 1 | <user> - Computer   (White to Move)"; see `~/.pear/research/apps-media/`.
-* CI: build-only workflow waits for a hosted macOS runner (which has Xcode, so ibtool and metal are used there).
+## Source and licence
+* `apps/chess/upstream/Chess-570.1/`: tag Chess-570.1 (2025-12-01) of github.com/apple-oss-distributions/Chess, unchanged, with `PROVENANCE.md`. Licence is the **Apple Sample Code License** (permissive, notice kept), not APSL 2.0 as assumed in the order; files from glChess are covered by it too.
+* Apple's engine is **Sjeng, GPL**: its directory `sjeng/` is NOT in the repository, not built, not copied. `Resources/Chess.txt` (the GPL text Apple ships) is in upstream/ but is not put into our bundle.
+* `apps/chess/engine/`: our engine written from scratch (`engine.c` rules and search, `pearengine.c` the text protocol Apple's `MBCEngine` speaks: xboard, confirm_moves, new, force, go, setboard, sd, remove, undo, "Legal move:", "move e7e5", "1-0 {...}"). `port/0001-own-engine.patch` (one line) makes `MBCEngine` start `pearengine` instead of `sjeng`. Rules checked with perft (`test/perft.c`). Crazyhouse, Suicide and Losers variants are not supported by our engine.
+* `build.sh`: copies upstream, applies `port/`, lex (-R), Swift (SharePlay), Objective-C++ with the project's own ARC flags (parallel), our engine, resources flattened like Xcode's copy phase. With Xcode: ibtool compiles the published xibs and `metal` the shaders. On the Mac VM (Command Line Tools only) the build falls back to Apple's compiled nibs and `default.metallib` from the system Chess.app: a DEVELOPMENT shortcut, not shippable; ibtool/metal on a hosted macOS runner remove it.
+
+## Verified on the Mac VM (macOS 26.7.2, 2026-12-17)
+* Builds and runs. The window is Apple's own: 971 x 699, title "Game 1 | <user> - Computer   (White to Move)", same 3D wooden board, pieces, camera, shadows; screenshots of ours and Apple's at the start look the same (`chess-3d-start-full.png`, `chess-apple-full.png`).
+* Moves: clicking e2 and e4 played 1.e4, our engine answered 1...Nf6 with the move animation (`chess-3d-e4.png`, `-full`); title shows "Edited". The engine process `pearengine.ChessEngine` is a child of Chess.
+* Menus are Apple's nib: Chess, Game, Edit, Moves, Window, Help; Game = New…, Open…, Open Recent, Close, Close All, Save…, Save As…, Duplicate, Rename…, Move To…, Share (same as the real Chess).
+* Save: Cmd-S wrote `pearsave.game`, an XML property list with Apple's keys (Position FEN, Moves, White, Black, WhiteType human, BlackType program, Variant normal, MBCPieceStyle Wood, MBCSearchTime, MBCSpeakMoves ...): it is Apple's own `.game` writer (MBCDocument), so the format is Apple's.
+
+## Not verified / differences
+* Reopening a saved game and the rest of the Game menu (Duplicate, Rename, Move To, Share) were not exercised; Settings (board/piece styles, speech) were not opened. Opening on the VM showed the Open dialog (`open-dialog-full.png`, not committed).
+* The Game Center sign-in sheet that Apple's front end raises appeared in our build at first start (it asks for an Apple Account); dismissing it with Cancel allowed play. The real Chess did not show it in the retake.
+* Speech, SharePlay (disabled in the log), Game Center and the help book are Apple's code paths not tested here; no Chess help book. Engine strength is unmeasured (depth up to the Settings time slider, 4 s cap); it is far weaker than Sjeng.
+* Not run on pearOS: the front end needs Metal, GameKit, ScreenCaptureKit and Swift concurrency.
+* CI: build-only workflow, waits for a hosted macOS runner.
