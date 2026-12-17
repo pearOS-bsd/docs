@@ -180,6 +180,17 @@ agent), at most 3 times per boot (`/tmp/dock-icon-restarts`).  Checked on the VM
 Open: why the agent got a signal during that boot (darwinator workloop emulation, `syscalls_event.c` `darwin_wl_sync`); the Finder has the same weakness (its desktop and sidebar icons) and no restart rule yet; a request that
 died with the agent can still hit an app other than the Dock the same way.
 
+Again on ISO 36 (2026-12-17, one boot of the e2e VM, `~/.pear/glass/tabfix/pics/full-p-now.png`): Messages, Maps, FaceTime and Phone flat squares (one or two colours; Maps a blue shape) and a "?" tile, kept for good, although the agent had NOT died
+(same pid since the boot).  The tiles were real images served from `store.index` (`IFCacheImage`, `placeholder 0`), so the Dock's placeholder rule did not see them: the recipe (`generateImageReturningRecordIdentifiers:`) had drawn only the asset catalog's
+background, the glyph layers did not load that once, and the agent stored the picture.  Evidence: moving `store.index` away and restarting the agent and the Dock gave the right icons at once (same ISO, same fonts and glyph catalogue), so no file of the
+image is wrong; the poisoned index had 17 Dock entries all with the Launch Services sequence 913, the same as a good one.  Not caused by the ISO 34 -> 36 content: the tree diff of the two ISOs (7z listing) has no changed IconServices, CoreUI, Dock or
+app-resource file (changed: darwinator.ko, launchd, wsbridge, WindowServer, lsd, usernoted, powerd, SystemUIServer, glyphs catalogue, wsbsd_macdeps (Fonts -R), the assistant apps), and 8 fresh boots of the ISO 36 (the e2e harness's own `vmboot.sh`, key
+after 200 s, also with 16 busy loops, page cache dropped with two direct writers, lsd stopped / killed with the requests in flight) all had a right Dock: the failure is a rare race.  Not reproduced; `lsd` of ISO 36 dies at the session start in about half
+of the boots (SIGABRT or SIGBUS, restarted by launchd, ControlCenter / WindowManager die at the same second with SIGILL at the same address) with a right Dock, so that is a separate defect, not the cause here.
+Fix (IconServices `agent/main.m`, main 6be0902): an `ISBundleIcon` whose recipe image has fewer than 40 distinct colours at 64 x 64 (the Dock's real icons have 74 to 838) is asked for twice more (0.4 s apart), then replaced by the bundle's own icns (a whole
+icon: Maps' `AppIcon.icns` is the full compass icon); the flat square is kept only when there is nothing else.  `/tmp/iconservicesagent.flat-test` makes the first three checks of the agent answer "flat" (test aid; with it the Finder tile came from its icns).
+Checked on a private ISO 36 VM: all 17 Dock bundle icons pass (74 to 838 colours), the forced path logs `asking again (1)`, `(2)`, `still flat: the bundle's icns`.
+
 e2e on the fixed Dock (fresh ISO 25 boot, Dock over the ISO's by nullfs, `one.sh`): s01 15/15, s02 6/7 (Cmd-A), s03-s09 all pass (s08 7/7), s10 1/3, s11 5/5, s12 4/6, s13 3/4, s36 18/23.  The
 Finder died in s10 on that boot (a first Finder had also died at start: `HIServices RegisterApplication` abort in `/tmp/finder-crash.txt`), and s10 gives the same 1/3 with the ISO's own Dock on the same boot (two runs
 each), so these failures are not from the Dock change; the later ones (s12, s13, s36) follow the dead Finder.  Not compared with a second fresh boot of the stock ISO.

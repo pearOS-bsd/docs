@@ -246,3 +246,18 @@ called).  In one opening a level 0 window of another program took the keyboard b
 went away the keyboard was nobody's.  WindowServer `fix/key-window-borrowed` gives a borrowed keyboard back to its lender (unit test), but **the panel still ignored
 Down with it on the GPU VM**.  Next: find why the panel's own request to become key is not applied (suspect: `ws_set_key_window` refuses a window that is not on the
 screen yet, and AppKit orders it in later in a transaction) and compare with the Mac.
+
+## ISO 36: the picture preview aborts in libsecinit (2026-12-17, e2e s20 22/23)
+
+Symptom: on ISO 36 (`dv16.iso`) the scenario s20 fails "the panel draws the picture itself" (and once also "the panel shows Beta.txt again"); the panel shows a small blurred page where the picture should be.  ISO 34 passes.
+It is **not a flake**: 3 of 3 runs of s20 alone on a fresh ISO 36 boot (a private VM, the harness's own boot) fail the same check, and `/var/log/messages` has `QuickLookUIService ... died of signal 6 at 0x7ff81c261112` once per opening of the picture.
+
+Cause (DTrace on `fbt:darwinator:darwin_abort_with_payload:entry`, the reason string read from the arguments, the stack symbolized with `darwinator/tools/a2s.py`): the abort is
+`__libsecinit_initializer` -> `__libsecinit_appsandbox.cold` -> `abort_with_reason` with the text **"Failed to look up com.apple.secinitd. Session shutting down?"**.  QuickLookUIService is an
+App Sandbox program; libsecinit reads its entitlements with `csops(CS_OPS_ENTITLEMENTS_BLOB)` and, when `com.apple.security.app-sandbox` is there, asks the Mach service `com.apple.secinitd`
+for the sandbox.  pearOS has no secinitd.  Until 2026-12-15 the call answered ENOENT (the program looked unsandboxed, `__mac_syscall("Sandbox", ...)` accepts everything); darwinator
+`c038fa0` (merge `feature/webkit-kernel`, in ISO 36, not in ISO 34: `git merge-base --is-ancestor c038fa0 a8a2f15` is false) made it answer with the real entitlements of the executable, as XNU.
+
+Fix (darwinator main `b19e10a`): `kern.darwinator.entitlements` (default 0, loader tunable): 0 = ENOENT as before, 1 = the entitlements as XNU (for the WebKit work, which reads them).  Apple's behaviour
+is the entitlement blob plus a running secinitd; the proper end state is a secinitd of our own in `d` (the wire of `com.apple.secinitd`, to be measured on the Mac VM), then the sysctl can default to 1.
+Other App Sandbox programs of the Mac would have died the same way on ISO 36 (any Mach-O program whose signature carries the app-sandbox entitlement).

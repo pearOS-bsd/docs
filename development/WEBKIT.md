@@ -226,6 +226,8 @@ uses to evaluate paths, resolve and create flows; CFNetwork's URL loading sits o
 
 ### Other findings
 
+* (2026-12-17) The entitlement blobs of row 1 are **off by default now**: `sysctl kern.darwinator.entitlements=1` turns them on (the WebKit `kern` / `wk.sh` runs need it).  On ISO 36 every program with `com.apple.security.app-sandbox` (QuickLookUIService)
+  asked `com.apple.secinitd` for its sandbox and aborted in libsecinit, because pearOS has no secinitd (QUICKLOOK.md, last section).
 * (fixed in section 11) `kern` hung on the **first run after every `kldload`** (4 of 4), later runs pass (11 of 11): the main thread is in `dlopen(Foundation)` inside `t_objc`, in `recv_msg_sz` (a `mach_msg` receive with no sender; no launchd is running).  This is the hang of round 1 (cause there: wrong test, it is not the exception child).  Open: which message Foundation's first load sends and why the second does not.
 * Cold or not, `run.sh` should run `kern` twice after a module load until this is fixed.
 
