@@ -241,13 +241,11 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Accessibility Reader | /System/Library/CoreServices | com.apple.accessibility.AccessibilityReader | SwiftUI+AppKit | 264 | 1.0 | 6 | 1 | 0 | 3 | no |  |  |
 | AccessibilityUIServer | /System/Library/CoreServices | com.apple.AccessibilityUIServer | SwiftUI+AppKit | 122 | 1.6 | 7 | 109 | 0 | 5 | no |  |  |
 | VoiceOver Utility | /System/Applications/Utilities | com.apple.VoiceOverUtility | SwiftUI+AppKit | 1532 | 12.8 | 22 | 1 | 37 | 5 | check | VoicePear Utility |  |
-| Pages Creator Studio | /Applications |  | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | yes | Pearpages | path found by the scan; the probe row was damaged by parallel output, numbers not measured (0) |
 | AppleMobileDeviceHelper | /Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileDeviceHelper | none/C | 124 | 0.3 | 2 | 0 | 0 | 1 | contains Apple | PearMobileDeviceHelper |  |
 | Cocoa-AppleScript Applet | /Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
 | Droplet with Settable Properties | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.droplet-with-settable-properties-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
 | Recursive File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
 | Recursive Image File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.image-file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
-| Python | /Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/Resources | com.apple.python3 | none/C | 30 | 0.1 | 0 | 0 | 0 | 1 | no (Python Software Foundation) |  |  |
 | AirScanLegacyDiscovery | /Library/Image Capture/Support/LegacyDeviceDiscoveryHelpers | com.apple.print.AirScanLegacyDiscovery | none/C | 26 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
 | ClassroomStudentMenuExtra | /System/Library/Classroom | com.apple.ClassroomStudentMenuExtra | AppKit | 50 | 0.1 | 1 | 0 | 0 | 1 | no |  |  |
 | liquiddetectiond | /System/Library/CoreServices |  | none/C | 0 | 0.1 | 0 | 0 | 0 | 1 | no |  | path found, no Info.plist read (stub or bundle not readable): numbers are 0 |
@@ -371,10 +369,6 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | SSInvitationAgent | /System/Library/CoreServices/RemoteManagement/ScreensharingAgent.bundle/Contents/Support | com.apple.ssinvitationagent | AppKit | 655 | 2.6 | 19 | 15 | 9 | 4 | no |  |  |
 | AXVisualSupportAgent | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.accessibility.AXVisualSupportAgent | SwiftUI+AppKit | 993 | 2.9 | 14 | 0 | 2 | 4 | no |  |  |
 | Web App | /System/Volumes/Preboot/Cryptexes/App/System/Library/CoreServices | com.apple.Safari.WebApp | AppKit | 68 | 0.6 | 1 | 89 | 2 | 4 | no |  |  |
-| GarageBand | /Applications | com.apple.garageband10 | SwiftUI+AppKit | 29693 | 1038.9 | 3 | 0 | 1521 | 5 | yes | PearBand |  |
-| Keynote Creator Studio | /Applications | com.apple.Keynote | AppKit | 261 | 666.0 | 0 | 4 | 458 | 5 | yes | Peynote |  |
-| Numbers Creator Studio | /Applications | com.apple.Numbers | AppKit | 232 | 511.6 | 0 | 4 | 380 | 5 | yes | Pumbers |  |
-| iMovie | /Applications | com.apple.iMovieApp | AppKit | 2619 | 3790.1 | 1 | 0 | 629 | 5 | yes | pMovie |  |
 | VoiceOverUtilityCacheBuilder | /System/Applications/Utilities/VoiceOver Utility.app/Contents/OtherBinaries | com.apple.VoiceOverUtilityCacheBuilder | SwiftUI+AppKit | 1527 | 1.3 | 20 | 0 | 0 | 5 | check | VoicePear Utility Cache Builder |  |
 | DictationIM | /System/Library/Input Methods | com.apple.inputmethod.ironwood | SwiftUI+AppKit | 1428 | 5.5 | 19 | 0 | 6 | 5 | no |  |  |
 | identityservicesd | /System/Library/PrivateFrameworks/IDS.framework | com.apple.identityservicesd | none/C | 12634 | 15.1 | 30 | 0 | 0 | 5 | no |  |  |
