@@ -113,7 +113,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Captive Network Assistant | /System/Library/CoreServices | com.apple.CaptiveNetworkAssistant | AppKit | 107 | 0.4 | 3 | 2 | 2 | 2 | no |  |  |
 | Expansion Slot Utility | /System/Library/CoreServices/Applications | com.apple.ExpansionSlotUtility | AppKit | 108 | 1.1 | 1 | 0 | 4 | 2 | no |  |  |
 | KeyboardSetupAssistant | /System/Library/CoreServices | com.apple.KeyboardSetupAssistant | AppKit | 112 | 2.9 | 3 | 0 | 3 | 2 | no |  | exists: apps/ksa (GNUstep) |
-| Migration Assistant | /System/Applications/Utilities | com.apple.MigrateAssistant | AppKit | 114 | 1.3 | 8 | 0 | 4 | 2 | no |  |  |
+| Migration Assistant | /System/Applications/Utilities | com.apple.MigrateAssistant | AppKit | 114 | 1.3 | 8 | 0 | 4 | 2 | no |  | written (apps/migrationassistant): intro page only (no transfer) |
 | UnmountAssistantAgent | /System/Library/CoreServices | com.apple.UnmountAssistantAgent | AppKit | 126 | 0.9 | 4 | 0 | 1 | 2 | no |  |  |
 | Bluetooth File Exchange | /System/Applications/Utilities | com.apple.BluetoothFileExchange | AppKit | 128 | 2.4 | 1 | 1 | 3 | 2 | no |  |  |
 | Problem Reporter | /System/Library/CoreServices | com.apple.ProblemReporter | AppKit | 131 | 1.5 | 7 | 0 | 3 | 2 | no |  |  |
@@ -166,7 +166,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | ControlStrip | /System/Library/CoreServices | com.apple.controlstrip | AppKit | 612 | 2.7 | 8 | 0 | 5 | 3 | no |  |  |
 | Activity Monitor | /System/Applications/Utilities | com.apple.ActivityMonitor | AppKit | 680 | 5.5 | 7 | 0 | 10 | 3 | no |  | written (apps/activitymonitor): CPU table and load panel, compared on the Mac VM |
 | Console | /System/Applications/Utilities | com.apple.Console | AppKit | 699 | 3.2 | 2 | 0 | 14 | 3 | no |  | done (apps/console, merged to main) |
-| Boot Camp Assistant | /System/Applications/Utilities | com.apple.bootcampassistant | AppKit | 730 | 5.2 | 5 | 0 | 11 | 3 | yes | Boot Pamp Assistant |  |
+| Boot Camp Assistant | /System/Applications/Utilities | com.apple.bootcampassistant | AppKit | 730 | 5.2 | 5 | 0 | 11 | 3 | yes | Boot Pamp Assistant | written (apps/bootcampassistant): Introduction page only (no partitioning) |
 | Photo Booth | /System/Applications | com.apple.PhotoBooth | AppKit | 797 | 5.9 | 7 | 2 | 4 | 3 | yes | Photo Pooth | written (apps/photobooth, branch feature/photobooth, not merged to main) |
 | Medical Imaging Calibrator | /System/Library/CoreServices | com.apple.MedicalImagingCalibrator | none/C | 814 | 4.4 | 0 | 2 | 0 | 3 | no |  |  |
 | Clock | /System/Applications | com.apple.clock | AppKit | 897 | 8.3 | 15 | 7 | 0 | 3 | no |  | written (apps/clock, branch feature/clock, not merged to main) |
@@ -198,7 +198,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | QuickTime Player | /System/Applications | com.apple.QuickTimePlayerX | SwiftUI+AppKit | 1627 | 7.2 | 8 | 6 | 20 | 4 | yes | PickTime Player | written (apps/quicktimeplayer, branch feature/quicktimeplayer, not merged to main) |
 | AVB Configuration | /System/Library/CoreServices | com.apple.AVB-Audio-Configuration | AppKit | 2009 | 8.9 | 3 | 0 | 49 | 4 | no |  |  |
 | WallpaperAgent | /System/Library/CoreServices | com.apple.wallpaper.agent | AppKit | 2098 | 5.2 | 13 | 3 | 0 | 4 | no |  |  |
-| AirPort Utility | /System/Applications/Utilities | com.apple.airport.airportutility | AppKit | 2355 | 42.5 | 3 | 0 | 36 | 4 | yes | PirPort Utility |  |
+| AirPort Utility | /System/Applications/Utilities | com.apple.airport.airportutility | AppKit | 2355 | 42.5 | 3 | 0 | 36 | 4 | yes | PirPort Utility | written (apps/airportutility): main window, no base station support |
 | VoiceMemos | /System/Applications | com.apple.VoiceMemos | AppKit | 3104 | 9.3 | 21 | 12 | 0 | 4 | no |  | written (apps/voicememos, feature/voicememos): window and menus as the original; recording untested; original is Mac Catalyst |
 | UniversalControl | /System/Library/CoreServices | com.apple.universalcontrol | none/C | 3203 | 7.8 | 15 | 4 | 0 | 4 | no |  |  |
 | Calendar | /System/Applications | com.apple.iCal | AppKit | 3687 | 13.6 | 30 | 32 | 35 | 4 | no |  | written (apps/calendar, branch feature/calendar, not merged to main) |
