@@ -32,7 +32,7 @@ Window top is y = 95 (the first round wrote 111); height 446 for Introduction an
 
 All five other choices open their measured pages (texts and positions from the accessibility tree); the override flow is written up to Basic Constraints Extension. Continue / Create on the CA, request, default-CA and evaluation pages and Continue after Basic Constraints show "This step is not written yet" (an honest alert, nothing is created). Creating a certificate for yourself (default path) is the only one that creates anything. The window top and the heights were corrected to the measured ones.
 
-Verified on the Mac VM: the Create a Certificate Authority page matches the original's elements and positions (accessibility tree). The other pages and the override flow were built (compiled) and not yet looked at in a screenshot: the VM's screen capture failed in the last runs (a TCC prompt for sshd-keygen-wrapper blocked it).
+Verified on the Mac VM: the Create a Certificate Authority page matches the original's elements and positions (accessibility tree) and "Use your CA" shows the same alert text. The other pages and the override flow were built (compiled) and not yet looked at in a screenshot: the VM's screen capture failed in the last runs (a TCC prompt for sshd-keygen-wrapper blocked it).
 
 ## Not done
 
