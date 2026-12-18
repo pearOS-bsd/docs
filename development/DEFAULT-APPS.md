@@ -41,10 +41,10 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 
 | app | where | identifier | UI | KB | MB | priv | mach | nib | rating | trademark | our name (proposal) | status |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---|---|---|
-| PassViewer | /System/Library/CoreServices | com.apple.PassViewer | none/C | 0 | 0.3 | 0 | 0 | 0 | 1 | no |  |  |
+| PassViewer | /System/Library/CoreServices | com.apple.PassViewer | none/C | 0 | 0.3 | 0 | 0 | 0 | 1 | no |  | no executable in bundle (stub; probe 2026-12-18): not probeable |
 | Apps | /System/Applications | com.apple.apps.launcher | none/C | 26 | 1.3 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
 | Mission Control | /System/Applications | com.apple.exposelauncher | none/C | 26 | 0.5 | 0 | 0 | 0 | 1 | yes | Pear Control | done (apps/launchers) |
-| ShortcutDroplet | /System/Library/CoreServices | com.apple.shortcuts.droplet | none/C | 26 | 0.1 | 1 | 0 | 0 | 1 | no |  |  |
+| ShortcutDroplet | /System/Library/CoreServices | com.apple.shortcuts.droplet | none/C | 26 | 0.1 | 1 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Siri | /System/Applications | com.apple.siri.launcher | none/C | 26 | 6.2 | 0 | 0 | 0 | 1 | yes | Piri | done (apps/launchers) |
 | Time Machine | /System/Applications | com.apple.backup.launcher | none/C | 26 | 1.9 | 0 | 0 | 0 | 1 | yes | Pime Machine | done (apps/launchers) |
 | AirDrop | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-AirDrop | none/C | 30 | 0.3 | 0 | 0 | 0 | 1 | yes | PearDrop | done (apps/launchers) |
@@ -55,86 +55,86 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | iCloud Drive | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-iCloudDrive | none/C | 30 | 0.5 | 0 | 0 | 0 | 1 | yes | Pear Cloud Drive | done (apps/launchers) |
 | Screen Time | /System/Library/CoreServices | com.apple.ScreenTimeWidgetApplication | none/C | 31 | 1.5 | 0 | 0 | 0 | 1 | no |  | done (apps/screentime): measured 2026-12-18: one empty 1024x705 window "Screen Time" at (128,30), menus Screen Time, File, Edit, Format, View, Window, Help; ours equal (same frame, empty); File/Format item lists not read (AX probe timed out) |
 | Game Center | /System/Library/CoreServices | com.apple.gamecenter | AppKit | 34 | 3.0 | 1 | 0 | 1 | 1 | check | Pame Center | no window (12 s probe after open, 2026-12-18: process starts, CG window list empty): nothing to write |
-| AddressBookUrlForwarder | /System/Library/CoreServices | com.apple.AddressBook.UrlForwarder | AppKit | 35 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
+| AddressBookUrlForwarder | /System/Library/CoreServices | com.apple.AddressBook.UrlForwarder | AppKit | 35 | 0.3 | 0 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | About This Mac | /System/Library/CoreServices/Applications | com.apple.AboutThisMacLauncher | AppKit | 36 | 0.8 | 0 | 1 | 1 | 1 | contains Mac | About This Pear | done (apps/launchers) |
 | Paired Devices | /System/Library/CoreServices | com.apple.PairedDevices | AppKit | 36 | 0.6 | 3 | 0 | 0 | 1 | no |  |  |
-| Batteries | /System/Library/CoreServices | com.apple.Batteries | none/C | 39 | 0.6 | 0 | 0 | 0 | 1 | no |  |  |
-| AOSUIPrefPaneLauncher | /System/Library/CoreServices | com.apple.AOSUIPrefPaneLauncher | AppKit | 43 | 0.1 | 2 | 2 | 1 | 1 | no |  |  |
-| Shortcuts Events | /System/Library/CoreServices | com.apple.shortcuts.events | AppKit | 43 | 0.1 | 3 | 2 | 0 | 1 | no |  |  |
-| CalendarFileHandler | /System/Library/CoreServices | com.apple.CalendarFileHandler | AppKit | 44 | 1.4 | 2 | 0 | 1 | 1 | no |  |  |
+| Batteries | /System/Library/CoreServices | com.apple.Batteries | none/C | 39 | 0.6 | 0 | 0 | 0 | 1 | no |  | window (1024x705 at 128,30, title "Batteries"; menu bar: none readable): TO WRITE |
+| AOSUIPrefPaneLauncher | /System/Library/CoreServices | com.apple.AOSUIPrefPaneLauncher | AppKit | 43 | 0.1 | 2 | 2 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| Shortcuts Events | /System/Library/CoreServices | com.apple.shortcuts.events | AppKit | 43 | 0.1 | 3 | 2 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| CalendarFileHandler | /System/Library/CoreServices | com.apple.CalendarFileHandler | AppKit | 44 | 1.4 | 2 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Memory Slot Utility | /System/Library/CoreServices | com.apple.MemorySlotUtility | AppKit | 44 | 0.3 | 1 | 0 | 1 | 1 | no |  | written (apps/memoryslotutility, branch feature/memoryslotutility, not merged to main) |
 | Automator Installer | /System/Library/CoreServices | com.apple.AutomatorInstaller | AppKit | 46 | 2.0 | 0 | 0 | 1 | 1 | no |  |  |
 | Pass Viewer | /System/Library/CoreServices | com.apple.Pass-Viewer | AppKit | 48 | 3.2 | 2 | 0 | 1 | 1 | no |  | 2026-12-18 12 s probe: menu bar (File: New, Open...) but no window; needs a .pkpass; not written |
-| RegisterPluginIMApp | /System/Library/CoreServices | com.apple.pluginIM.pluginIMRegistrator | AppKit | 48 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
-| UIKitSystem | /System/Library/CoreServices | com.apple.UIKitSystemApp | none/C | 48 | 0.2 | 2 | 0 | 0 | 1 | no |  |  |
-| RapportUIAgent | /System/Library/CoreServices | com.apple.RapportUIAgent | AppKit | 49 | 0.3 | 3 | 0 | 0 | 1 | no |  |  |
-| Coverage Details | /System/Library/CoreServices | com.apple.NewDeviceOutreachApp | AppKit | 50 | 0.3 | 1 | 1 | 0 | 1 | no |  |  |
+| RegisterPluginIMApp | /System/Library/CoreServices | com.apple.pluginIM.pluginIMRegistrator | AppKit | 48 | 0.3 | 0 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| UIKitSystem | /System/Library/CoreServices | com.apple.UIKitSystemApp | none/C | 48 | 0.2 | 2 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| RapportUIAgent | /System/Library/CoreServices | com.apple.RapportUIAgent | AppKit | 49 | 0.3 | 3 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| Coverage Details | /System/Library/CoreServices | com.apple.NewDeviceOutreachApp | AppKit | 50 | 0.3 | 1 | 1 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | AppleScript Utility | /System/Library/CoreServices | com.apple.AppleScriptUtility | AppKit | 52 | 2.0 | 1 | 0 | 1 | 1 | yes | PearScript Utility |  |
-| Automator Application Stub | /System/Library/CoreServices | com.apple.Automator.Automator-Application-Stub | AppKit | 52 | 2.9 | 1 | 0 | 0 | 1 | no |  |  |
+| Automator Application Stub | /System/Library/CoreServices | com.apple.Automator.Automator-Application-Stub | AppKit | 52 | 2.9 | 1 | 0 | 0 | 1 | no |  | window (260x227 at 510,148, no title, layer 8 alert panel; no menu bar): TO WRITE |
 | Install in Progress | /System/Library/CoreServices | com.apple.PackageUIKit.Install-in-Progress | AppKit | 54 | 0.6 | 2 | 0 | 1 | 1 | no |  | 2026-12-18 12 s probe: process ends, no window (started by the installer); not written |
-| JavaLauncher | /System/Library/CoreServices | com.apple.JavaLauncher | AppKit | 54 | 1.2 | 1 | 0 | 1 | 1 | no |  |  |
-| TextInputSwitcher | /System/Library/CoreServices | com.apple.TextInputSwitcher | AppKit | 54 | 0.2 | 1 | 1 | 1 | 1 | no |  |  |
-| Database Events | /System/Library/CoreServices | com.apple.databaseevents | AppKit | 63 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
+| JavaLauncher | /System/Library/CoreServices | com.apple.JavaLauncher | AppKit | 54 | 1.2 | 1 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| TextInputSwitcher | /System/Library/CoreServices | com.apple.TextInputSwitcher | AppKit | 54 | 0.2 | 1 | 1 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write (hidden HUD "Keyboard Input" 247x100 exists but is never on screen at start) |
+| Database Events | /System/Library/CoreServices | com.apple.databaseevents | AppKit | 63 | 0.3 | 0 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | DiskImageMounter | /System/Library/CoreServices | com.apple.DiskImageMounter | AppKit | 63 | 0.4 | 2 | 0 | 1 | 1 | no |  | written (apps/diskimagemounter, branch feature/diskimagemounter, not merged to main) |
 | Screenshot | /System/Applications/Utilities | com.apple.screenshot.launcher | none/C | 63 | 1.6 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
-| WatchFaceAlert | /System/Library/CoreServices | com.apple.WatchFaceAlert | AppKit | 65 | 0.4 | 1 | 1 | 1 | 1 | no |  |  |
+| WatchFaceAlert | /System/Library/CoreServices | com.apple.WatchFaceAlert | AppKit | 65 | 0.4 | 1 | 1 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Image Capture | /System/Applications | com.apple.Image_Capture | AppKit | 67 | 5.8 | 0 | 0 | 0 | 1 | no |  |  |
 | Rosetta 2 Updater | /System/Library/CoreServices | com.apple.OAHSoftwareUpdateApp | none/C | 68 | 2.4 | 0 | 0 | 1 | 1 | yes | Translator Updater | no window (12 s probe, 2026-12-18): nothing to write |
-| Script Menu | /System/Library/CoreServices | com.apple.ScriptMenuApp | AppKit | 68 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
+| Script Menu | /System/Library/CoreServices | com.apple.ScriptMenuApp | AppKit | 68 | 0.4 | 0 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Folder Actions Setup | /System/Library/CoreServices/Applications | com.apple.FolderActionsSetup | AppKit | 79 | 1.9 | 1 | 0 | 1 | 1 | no |  | written (apps/folderactionssetup): window 480 x 378, enable box, folders and scripts tables, through System Events' folder action suite, compared on the Mac VM 2026-12-18; the script chooser sheet is ours, not measured |
-| StageManagerOnboarding | /System/Library/CoreServices | com.apple.windowmanager.StageManagerOnboarding | AppKit | 81 | 2.4 | 3 | 0 | 0 | 1 | yes | Stage Planner introduction |  |
-| FileProvider-Feedback | /System/Library/CoreServices | com.apple.FileProvider-Feedback | AppKit | 93 | 1.6 | 1 | 0 | 0 | 1 | no |  |  |
-| FolderActionsDispatcher | /System/Library/CoreServices | com.apple.FolderActionsDispatcher | AppKit | 107 | 1.7 | 1 | 0 | 1 | 1 | no |  |  |
-| OSDUIHelper | /System/Library/CoreServices | com.apple.OSDUIHelper | AppKit | 115 | 0.7 | 0 | 0 | 0 | 1 | no |  |  |
-| Image Events | /System/Library/CoreServices | com.apple.imageevents | AppKit | 121 | 0.5 | 0 | 0 | 1 | 1 | no |  |  |
-| AirPort Base Station Agent | /System/Library/CoreServices | com.apple.AirPortBaseStationAgent | none/C | 122 | 0.3 | 1 | 0 | 0 | 1 | yes | PirPort Base Station Agent |  |
+| StageManagerOnboarding | /System/Library/CoreServices | com.apple.windowmanager.StageManagerOnboarding | AppKit | 81 | 2.4 | 3 | 0 | 0 | 1 | yes | Stage Planner introduction | window (640x600 at 320,100, no title, layer 3; menus: Apple, StageManagerOnboarding, File, Edit, Format, View, Window, Help): TO WRITE |
+| FileProvider-Feedback | /System/Library/CoreServices | com.apple.FileProvider-Feedback | AppKit | 93 | 1.6 | 1 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| FolderActionsDispatcher | /System/Library/CoreServices | com.apple.FolderActionsDispatcher | AppKit | 107 | 1.7 | 1 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| OSDUIHelper | /System/Library/CoreServices | com.apple.OSDUIHelper | AppKit | 115 | 0.7 | 0 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| Image Events | /System/Library/CoreServices | com.apple.imageevents | AppKit | 121 | 0.5 | 0 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| AirPort Base Station Agent | /System/Library/CoreServices | com.apple.AirPortBaseStationAgent | none/C | 122 | 0.3 | 1 | 0 | 0 | 1 | yes | PirPort Base Station Agent | no window (12 s probe, 2026-12-18): nothing to write |
 | Digital Color Meter | /System/Applications/Utilities | com.apple.DigitalColorMeter | AppKit | 128 | 2.4 | 1 | 0 | 1 | 1 | no |  | done: apps/digitalcolormeter |
-| MTLReplayer | /System/Library/CoreServices | com.apple.MTLReplayer | AppKit | 135 | 0.9 | 3 | 1 | 0 | 1 | no |  |  |
+| MTLReplayer | /System/Library/CoreServices | com.apple.MTLReplayer | AppKit | 135 | 0.9 | 3 | 1 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write (only a 0x0 off-screen window) |
 | ScreenSaverEngine | /System/Library/CoreServices | com.apple.ScreenSaver.Engine | AppKit | 34 | 1.4 | 0 | 3 | 1 | 2 | no |  | 2026-12-18 probe: full-screen saver view, no window for Accessibility, menu Quit/Edit only; loads the chosen .saver module; not written |
-| ShortcutsActions | /System/Library/CoreServices | com.apple.ShortcutsActions | SwiftUI | 38 | 0.1 | 0 | 0 | 0 | 2 | no |  |  |
-| SystemIntents | /System/Library/CoreServices | com.apple.SystemIntents | SwiftUI | 39 | 0.1 | 1 | 0 | 0 | 2 | no |  |  |
-| MusicRecognitionMac | /System/Library/CoreServices | com.apple.musicrecognition.mac | SwiftUI | 40 | 2.2 | 0 | 0 | 0 | 2 | no |  |  |
-| WorkoutAlert-Mac | /System/Library/CoreServices | com.apple.WorkoutAlert-Mac | SwiftUI+AppKit | 49 | 0.2 | 0 | 0 | 0 | 2 | no |  |  |
-| rcd | /System/Library/CoreServices | com.apple.rcd | none/C | 49 | 0.2 | 6 | 1 | 0 | 2 | no |  |  |
-| TipsSpotlightHandler | /System/Library/CoreServices | com.apple.tips | SwiftUI+AppKit | 53 | 1.6 | 1 | 0 | 0 | 2 | no |  |  |
-| GameTrampoline | /System/Library/CoreServices | com.apple.GameTrampoline | SwiftUI+AppKit | 54 | 1.6 | 1 | 0 | 0 | 2 | no |  |  |
-| iCloud+ | /System/Library/CoreServices | com.apple.icq | AppKit | 54 | 9.6 | 3 | 4 | 1 | 2 | yes | Pear Cloud+ |  |
+| ShortcutsActions | /System/Library/CoreServices | com.apple.ShortcutsActions | SwiftUI | 38 | 0.1 | 0 | 0 | 0 | 2 | no |  | window (900x450 at 190,155, title "ShortcutsActions"; menus: Apple, ShortcutsActions, File, Edit, View, Window, Help): TO WRITE |
+| SystemIntents | /System/Library/CoreServices | com.apple.SystemIntents | SwiftUI | 39 | 0.1 | 1 | 0 | 0 | 2 | no |  | window (900x450 at 190,155, title "SystemIntents"; menus: Apple, SystemIntents, File, Edit, View, Window, Help): TO WRITE |
+| MusicRecognitionMac | /System/Library/CoreServices | com.apple.musicrecognition.mac | SwiftUI | 40 | 2.2 | 0 | 0 | 0 | 2 | no |  | window (900x450 at 190,155, title "Music Recognition"; menus: Apple, Music Recognition, File, Edit, View, Window, Help): TO WRITE |
+| WorkoutAlert-Mac | /System/Library/CoreServices | com.apple.WorkoutAlert-Mac | SwiftUI+AppKit | 49 | 0.2 | 0 | 0 | 0 | 2 | no |  | window (260x234 at 510,147, no title, layer 8 alert; menus: Apple, WorkoutAlert-Mac, Edit, View, Window, Help): TO WRITE |
+| rcd | /System/Library/CoreServices | com.apple.rcd | none/C | 49 | 0.2 | 6 | 1 | 0 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| TipsSpotlightHandler | /System/Library/CoreServices | com.apple.tips | SwiftUI+AppKit | 53 | 1.6 | 1 | 0 | 0 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| GameTrampoline | /System/Library/CoreServices | com.apple.GameTrampoline | SwiftUI+AppKit | 54 | 1.6 | 1 | 0 | 0 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| iCloud+ | /System/Library/CoreServices | com.apple.icq | AppKit | 54 | 9.6 | 3 | 4 | 1 | 2 | yes | Pear Cloud+ | no window (12 s probe, 2026-12-18): nothing to write |
 | Install Command Line Developer Tools | /System/Library/CoreServices | com.apple.dt.CommandLineTools.installondemand | AppKit | 55 | 3.3 | 2 | 0 | 2 | 2 | no |  | 2026-12-18 60 s probe on the Mac VM: no window (no process left after 12 polls of 5 s; tools already installed); not written |
-| ScriptMonitor | /System/Library/CoreServices | com.apple.ScriptMonitor | AppKit | 58 | 0.2 | 0 | 0 | 2 | 2 | no |  |  |
-| PeopleViewService | /System/Library/CoreServices | com.apple.PeopleViewService | AppKit | 66 | 2.7 | 7 | 0 | 0 | 2 | no |  |  |
+| ScriptMonitor | /System/Library/CoreServices | com.apple.ScriptMonitor | AppKit | 58 | 0.2 | 0 | 0 | 2 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| PeopleViewService | /System/Library/CoreServices | com.apple.PeopleViewService | AppKit | 66 | 2.7 | 7 | 0 | 0 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Software Update | /System/Library/CoreServices | com.apple.SoftwareUpdate | AppKit | 70 | 1.2 | 3 | 0 | 2 | 2 | no |  | no window of its own (2026-12-18): opening it shows System Settings > General > Software Update (ours); nothing to write |
 | Ticket Viewer | /System/Library/CoreServices/Applications | com.apple.Ticket-Viewer | AppKit | 70 | 3.5 | 1 | 0 | 2 | 2 | no |  | written (apps/ticketviewer): window and toolbar equal to the original on the Mac VM |
-| DiscHelper | /System/Library/CoreServices | com.apple.DiscHelper | AppKit | 77 | 0.4 | 1 | 1 | 3 | 2 | no |  |  |
-| CoreLocationAgent | /System/Library/CoreServices | com.apple.CoreLocationAgent | AppKit | 78 | 0.4 | 4 | 0 | 1 | 2 | no |  |  |
-| iOS App Installer | /System/Library/CoreServices/Applications | com.apple.IPAInstaller | AppKit | 78 | 0.6 | 5 | 2 | 1 | 2 | contains iOS | Phone App Installer |  |
-| Keychain Circle Notification | /System/Library/CoreServices | com.apple.security.Keychain-Circle-Notification | AppKit | 96 | 0.3 | 7 | 0 | 1 | 2 | yes | Keyring Circle Notification |  |
-| ThermalTrap | /System/Library/CoreServices | com.apple.ThermalTrap | AppKit | 100 | 0.3 | 0 | 0 | 3 | 2 | no |  |  |
-| ProfileHelper | /System/Library/CoreServices | com.apple.mcx.ProfileHelper | AppKit | 105 | 1.3 | 2 | 4 | 0 | 2 | no |  |  |
+| DiscHelper | /System/Library/CoreServices | com.apple.DiscHelper | AppKit | 77 | 0.4 | 1 | 1 | 3 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| CoreLocationAgent | /System/Library/CoreServices | com.apple.CoreLocationAgent | AppKit | 78 | 0.4 | 4 | 0 | 1 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| iOS App Installer | /System/Library/CoreServices/Applications | com.apple.IPAInstaller | AppKit | 78 | 0.6 | 5 | 2 | 1 | 2 | contains iOS | Phone App Installer | no window (12 s probe, 2026-12-18): nothing to write |
+| Keychain Circle Notification | /System/Library/CoreServices | com.apple.security.Keychain-Circle-Notification | AppKit | 96 | 0.3 | 7 | 0 | 1 | 2 | yes | Keyring Circle Notification | no window (12 s probe, 2026-12-18): nothing to write |
+| ThermalTrap | /System/Library/CoreServices | com.apple.ThermalTrap | AppKit | 100 | 0.3 | 0 | 0 | 3 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| ProfileHelper | /System/Library/CoreServices | com.apple.mcx.ProfileHelper | AppKit | 105 | 1.3 | 2 | 4 | 0 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Captive Network Assistant | /System/Library/CoreServices | com.apple.CaptiveNetworkAssistant | AppKit | 107 | 0.4 | 3 | 2 | 2 | 2 | no |  | no window (probe, 2026-12-18; shown only when a captive portal is detected): nothing to write |
 | Expansion Slot Utility | /System/Library/CoreServices/Applications | com.apple.ExpansionSlotUtility | AppKit | 108 | 1.1 | 1 | 0 | 4 | 2 | no |  | done: `apps/expansionslotutility` (the not-intended-for-this-system alert, 260 x 218, menus Expansion Slot Utility and File) |
 | KeyboardSetupAssistant | /System/Library/CoreServices | com.apple.KeyboardSetupAssistant | AppKit | 112 | 2.9 | 3 | 0 | 3 | 2 | no |  | exists: apps/ksa (GNUstep); 2026-12-18 probe of the original: bundle is KeyboardSetupAssistant.app, one 800x632 window "Keyboard Setup Assistant" at (240,84) with Quit and Continue at the bottom |
 | Migration Assistant | /System/Applications/Utilities | com.apple.MigrateAssistant | AppKit | 114 | 1.3 | 8 | 0 | 4 | 2 | no |  | written (apps/migrationassistant): intro page only (no transfer) |
-| UnmountAssistantAgent | /System/Library/CoreServices | com.apple.UnmountAssistantAgent | AppKit | 126 | 0.9 | 4 | 0 | 1 | 2 | no |  |  |
+| UnmountAssistantAgent | /System/Library/CoreServices | com.apple.UnmountAssistantAgent | AppKit | 126 | 0.9 | 4 | 0 | 1 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Bluetooth File Exchange | /System/Applications/Utilities | com.apple.BluetoothFileExchange | AppKit | 128 | 2.4 | 1 | 1 | 3 | 2 | no |  | written (apps/bluetoothfileexchange): 'Bluetooth Hardware is Off' dialog and menus compared on the Mac VM (no controller); Send File and Browse Device not written |
-| Problem Reporter | /System/Library/CoreServices | com.apple.ProblemReporter | AppKit | 131 | 1.5 | 7 | 0 | 3 | 2 | no |  |  |
-| TextInputMenuAgent | /System/Library/CoreServices | com.apple.TextInputMenuAgent | AppKit | 133 | 0.5 | 7 | 0 | 1 | 2 | no |  |  |
-| BluetoothUIServer | /System/Library/CoreServices | com.apple.BluetoothUIServer | AppKit | 138 | 3.2 | 3 | 0 | 8 | 2 | no |  |  |
-| UserNotificationCenter | /System/Library/CoreServices | com.apple.UserNotificationCenter | AppKit | 140 | 0.4 | 4 | 0 | 2 | 2 | no |  |  |
-| AddPrinter | /System/Library/CoreServices | com.apple.print.add | AppKit | 141 | 4.1 | 3 | 0 | 3 | 2 | no |  |  |
-| OBEXAgent | /System/Library/CoreServices | com.apple.OBEXAgent | AppKit | 142 | 1.4 | 1 | 0 | 2 | 2 | no |  |  |
-| PowerChime | /System/Library/CoreServices | com.apple.PowerChime | AppKit | 147 | 0.6 | 6 | 0 | 3 | 2 | no |  |  |
-| BluetoothSetupAssistant | /System/Library/CoreServices | com.apple.BluetoothSetupAssistant | AppKit | 155 | 1.9 | 1 | 0 | 3 | 2 | no |  |  |
+| Problem Reporter | /System/Library/CoreServices | com.apple.ProblemReporter | AppKit | 131 | 1.5 | 7 | 0 | 3 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| TextInputMenuAgent | /System/Library/CoreServices | com.apple.TextInputMenuAgent | AppKit | 133 | 0.5 | 7 | 0 | 1 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| BluetoothUIServer | /System/Library/CoreServices | com.apple.BluetoothUIServer | AppKit | 138 | 3.2 | 3 | 0 | 8 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| UserNotificationCenter | /System/Library/CoreServices | com.apple.UserNotificationCenter | AppKit | 140 | 0.4 | 4 | 0 | 2 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| AddPrinter | /System/Library/CoreServices | com.apple.print.add | AppKit | 141 | 4.1 | 3 | 0 | 3 | 2 | no |  | window (547x512 at 38,216, title "Add Printer"; menus: Apple, Add Printer, Edit, Window, Help): TO WRITE |
+| OBEXAgent | /System/Library/CoreServices | com.apple.OBEXAgent | AppKit | 142 | 1.4 | 1 | 0 | 2 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| PowerChime | /System/Library/CoreServices | com.apple.PowerChime | AppKit | 147 | 0.6 | 6 | 0 | 3 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| BluetoothSetupAssistant | /System/Library/CoreServices | com.apple.BluetoothSetupAssistant | AppKit | 155 | 1.9 | 1 | 0 | 3 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Directory Utility | /System/Library/CoreServices/Applications | com.apple.DirectoryUtility | AppKit | 168 | 3.8 | 1 | 0 | 5 | 2 | no |  | written (apps/directoryutility): 809 x 637, Services, Search Policy, Directory Editor (read only, OpenDirectory), lock via Authorization Services, compared on the Mac VM 2026-12-18; editing, Active Directory/LDAP setup, Connect not written |
-| NetAuthAgent | /System/Library/CoreServices | com.apple.NetAuthAgent | AppKit | 177 | 1.4 | 5 | 0 | 5 | 2 | no |  |  |
+| NetAuthAgent | /System/Library/CoreServices | com.apple.NetAuthAgent | AppKit | 177 | 1.4 | 5 | 0 | 5 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | DVD Player | /System/Library/CoreServices/Applications | com.apple.DVDPlayer | AppKit | 187 | 3.5 | 1 | 0 | 1 | 2 | no |  | done: `apps/dvdplayer` (empty grey Viewer 731 x 576, all menus, disc items dimmed; no DVD engine, so Open DVD Media says playback is unavailable) |
 | Stickies | /System/Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no |  | done: apps/stickies |
-| System Events | /System/Library/CoreServices | com.apple.systemevents | AppKit | 201 | 0.8 | 2 | 0 | 1 | 2 | no |  |  |
+| System Events | /System/Library/CoreServices | com.apple.systemevents | AppKit | 201 | 0.8 | 2 | 0 | 1 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Installer Progress | /System/Library/CoreServices | com.apple.Installer-Progress | AppKit | 205 | 0.5 | 4 | 0 | 1 | 2 | no |  | 2026-12-18 12 s probe: process ends, no window (started by the installer); not written |
-| SpacesTouchBarAgent | /System/Library/CoreServices | com.apple.SpacesTouchBarAgent | AppKit | 222 | 0.5 | 2 | 0 | 0 | 2 | no |  |  |
+| SpacesTouchBarAgent | /System/Library/CoreServices | com.apple.SpacesTouchBarAgent | AppKit | 222 | 0.5 | 2 | 0 | 0 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | iCloud | /System/Library/CoreServices | com.apple.CloudKit.ShareBear | AppKit | 222 | 3.1 | 3 | 2 | 1 | 2 | yes | Pear Cloud | no window (12 s probe, 2026-12-18; process starts, no window): nothing to write |
-| IOUIAgent | /System/Library/CoreServices | com.apple.IOUIAgent | AppKit | 224 | 0.6 | 2 | 1 | 0 | 2 | no |  |  |
+| IOUIAgent | /System/Library/CoreServices | com.apple.IOUIAgent | AppKit | 224 | 0.6 | 2 | 1 | 0 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Desk View | /System/Library/CoreServices/Applications | com.apple.DeskCam | AppKit | 229 | 2.9 | 2 | 0 | 0 | 2 | no |  | done: `apps/deskview` (907 x 680 dark window, Share with Desk View sheet, menus; no camera, Start Desk View dimmed). 2026-12-18 retry on a fresh boot: under the sheet the window (bg 42/255) shows only the camera-off symbol and bold grey "No Desk View camera is connected"; Continue just closes the sheet; View > Always Show Setup reopens it; the accessibility tree also holds a set-up panel (Set up Desk View, three steps, zoom slider, dimmed Start Desk View) that is invisible without a camera, so not drawn; the sheet artwork (animated monitor + iPhone) is Apple's, ours is a symbol |
-| NowPlayingTouchUI | /System/Library/CoreServices | com.apple.NowPlayingTouchUI | AppKit | 240 | 0.6 | 4 | 0 | 1 | 2 | no |  |  |
+| NowPlayingTouchUI | /System/Library/CoreServices | com.apple.NowPlayingTouchUI | AppKit | 240 | 0.6 | 4 | 0 | 1 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Certificate Assistant | /System/Library/CoreServices | com.apple.CertificateAssistant | AppKit | 254 | 9.3 | 0 | 0 | 5 | 2 | no |  | written (apps/certificateassistant): Introduction, Options, Create Your Certificate (self-signed into the login keychain), compared on the Mac VM 2026-12-18; other five choices, override defaults, CA pages not written |
 | Installer | /System/Library/CoreServices | com.apple.installer | AppKit | 274 | 5.3 | 8 | 0 | 2 | 2 | no |  | written (apps/installer): Open panel, Install window, Introduction, Installation Type, install with /usr/sbin/installer; compared on the Mac VM 2026-12-18; Read Me / License / Summary / Change Install Location / Installer Log not measured or written |
 | TextEdit | /System/Applications | com.apple.TextEdit | AppKit | 338 | 1.9 | 1 | 0 | 8 | 2 | no |  | exists: apps/textedit (GNUstep) |
@@ -144,26 +144,26 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Wireless Diagnostics | /System/Library/CoreServices/Applications | com.apple.wifi.diagnostics | AppKit | 407 | 4.8 | 3 | 0 | 24 | 2 | no |  | 2026-12-18 60 s probe on the Mac VM: no window (process gone, the VM has no Wi-Fi interface); not written |
 | Script Editor | /System/Applications/Utilities | com.apple.ScriptEditor2 | AppKit | 435 | 2.5 | 0 | 0 | 10 | 2 | no |  | written (apps/scripteditor): run/compile with OSAKit, compared on the Mac VM |
 | ColorSync Utility | /System/Applications/Utilities | com.apple.ColorSyncUtility | AppKit | 460 | 7.7 | 1 | 0 | 28 | 2 | yes | ColorPink Utility |  |
-| BluetoothUIService | /System/Library/CoreServices | com.apple.BluetoothUIService | none/C | 34 | 2.4 | 2 | 15 | 0 | 3 | no |  |  |
-| AirPlayUIAgent | /System/Library/CoreServices | com.apple.AirPlayUIAgent | AppKit | 92 | 0.4 | 7 | 8 | 3 | 3 | yes | PirPlayUIAgent |  |
+| BluetoothUIService | /System/Library/CoreServices | com.apple.BluetoothUIService | none/C | 34 | 2.4 | 2 | 15 | 0 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| AirPlayUIAgent | /System/Library/CoreServices | com.apple.AirPlayUIAgent | AppKit | 92 | 0.4 | 7 | 8 | 3 | 3 | yes | PirPlayUIAgent | no window (12 s probe, 2026-12-18): nothing to write |
 | Family | /System/Library/CoreServices | com.apple.Family | AppKit | 97 | 0.3 | 3 | 10 | 1 | 3 | no |  | no window (12 s probe, 2026-12-18; process starts, no window): nothing to write |
-| EscrowSecurityAlert | /System/Library/CoreServices | com.apple.EscrowSecurityAlert | none/C | 102 | 0.3 | 9 | 0 | 0 | 3 | no |  |  |
-| FamilyExtensionHost | /System/Library/CoreServices | com.apple.FamilyExtensionHost | SwiftUI+AppKit | 106 | 0.8 | 2 | 4 | 0 | 3 | no |  |  |
-| PreviewShellMac | /System/Library/CoreServices | com.apple.PreviewShellMac | SwiftUI+AppKit | 139 | 0.4 | 6 | 1 | 0 | 3 | no |  |  |
-| WindowManagerShowDesktopEducation | /System/Library/CoreServices | com.apple.windowmanager.ShowDesktopEducation | SwiftUI+AppKit | 155 | 0.4 | 2 | 0 | 0 | 3 | no |  |  |
-| PeopleMessageService | /System/Library/CoreServices | com.apple.PeopleMessageService | none/C | 159 | 3.0 | 9 | 8 | 0 | 3 | no |  |  |
+| EscrowSecurityAlert | /System/Library/CoreServices | com.apple.EscrowSecurityAlert | none/C | 102 | 0.3 | 9 | 0 | 0 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| FamilyExtensionHost | /System/Library/CoreServices | com.apple.FamilyExtensionHost | SwiftUI+AppKit | 106 | 0.8 | 2 | 4 | 0 | 3 | no |  | window (900x585 at 190,87, title "FamilyExtensionHost"; menus: Apple, FamilyExtensionHost, File, Edit, View, Window, Help): TO WRITE |
+| PreviewShellMac | /System/Library/CoreServices | com.apple.PreviewShellMac | SwiftUI+AppKit | 139 | 0.4 | 6 | 1 | 0 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| WindowManagerShowDesktopEducation | /System/Library/CoreServices | com.apple.windowmanager.ShowDesktopEducation | SwiftUI+AppKit | 155 | 0.4 | 2 | 0 | 0 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| PeopleMessageService | /System/Library/CoreServices | com.apple.PeopleMessageService | none/C | 159 | 3.0 | 9 | 8 | 0 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Image Playground | /System/Applications | com.apple.GenerativePlaygroundApp | none/C | 192 | 8.4 | 0 | 25 | 0 | 3 | yes | Image Sandbox | 2026-12-18 probe: "The application cannot be opened because it has an incorrect executable format" on this image, no window; not written |
-| Diagnostics Reporter | /System/Library/CoreServices | com.apple.DiagnosticsReporter | SwiftUI+AppKit | 209 | 1.8 | 4 | 0 | 1 | 3 | no |  |  |
+| Diagnostics Reporter | /System/Library/CoreServices | com.apple.DiagnosticsReporter | SwiftUI+AppKit | 209 | 1.8 | 4 | 0 | 1 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Language Chooser | /System/Library/CoreServices | com.apple.Language-Chooser | AppKit | 274 | 3.1 | 16 | 0 | 1 | 3 | no |  | no window of its own (12 s probe, 2026-12-18; only the menu bar strip, nothing else shown): nothing to write |
-| WiFiAgent | /System/Library/CoreServices | com.apple.wifi.WiFiAgent | AppKit | 300 | 1.1 | 9 | 6 | 1 | 3 | no |  |  |
-| Enhanced Logging | /System/Library/CoreServices | com.apple.EnhancedLogging | SwiftUI+AppKit | 367 | 2.9 | 4 | 1 | 1 | 3 | no |  |  |
-| MDMMigrationTrampoline | /System/Library/CoreServices | com.apple.MDMMigrationTrampoline | SwiftUI+AppKit | 387 | 0.9 | 4 | 4 | 0 | 3 | no |  |  |
-| CoreServicesUIAgent | /System/Library/CoreServices | com.apple.coreservices.uiagent | AppKit | 406 | 4.4 | 9 | 0 | 3 | 3 | no |  |  |
-| Apple Diagnostics | /System/Library/CoreServices | com.apple.DiagnosticsModeAssistant | SwiftUI+AppKit | 418 | 3.0 | 5 | 1 | 1 | 3 | no |  |  |
-| PreviewShell | /System/Library/CoreServices | com.apple.PreviewShell | none/C | 472 | 1.1 | 11 | 0 | 0 | 3 | no |  |  |
+| WiFiAgent | /System/Library/CoreServices | com.apple.wifi.WiFiAgent | AppKit | 300 | 1.1 | 9 | 6 | 1 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| Enhanced Logging | /System/Library/CoreServices | com.apple.EnhancedLogging | SwiftUI+AppKit | 367 | 2.9 | 4 | 1 | 1 | 3 | no |  | window (800x632 at 240,47, title "Enhanced Logging", plus an untitled 260x154 panel at 510,286; menus: Apple, Enhanced Logging, Window): TO WRITE |
+| MDMMigrationTrampoline | /System/Library/CoreServices | com.apple.MDMMigrationTrampoline | SwiftUI+AppKit | 387 | 0.9 | 4 | 4 | 0 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| CoreServicesUIAgent | /System/Library/CoreServices | com.apple.coreservices.uiagent | AppKit | 406 | 4.4 | 9 | 0 | 3 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| Apple Diagnostics | /System/Library/CoreServices | com.apple.DiagnosticsModeAssistant | SwiftUI+AppKit | 418 | 3.0 | 5 | 1 | 1 | 3 | no |  | window (800x600 at 240,55, no title; menus: Apple, Apple Diagnostics, Window): TO WRITE |
+| PreviewShell | /System/Library/CoreServices | com.apple.PreviewShell | none/C | 472 | 1.1 | 11 | 0 | 0 | 3 | no |  | window (1024x699 at 128,30, title "Xcode Previews"; menus: Apple, Xcode Previews, File, Edit, Format, View, Window, Help): TO WRITE |
 | SystemUIServer | /System/Library/CoreServices | com.apple.systemuiserver | AppKit | 541 | 1.6 | 9 | 0 | 3 | 3 | no |  | exists: apps/topbar (GNUstep) |
 | Chess | /System/Applications | com.apple.Chess | AppKit | 584 | 14.0 | 0 | 0 | 3 | 3 | no |  | written (apps/chess, branch feature/chess, not merged to main) |
-| ControlStrip | /System/Library/CoreServices | com.apple.controlstrip | AppKit | 612 | 2.7 | 8 | 0 | 5 | 3 | no |  |  |
+| ControlStrip | /System/Library/CoreServices | com.apple.controlstrip | AppKit | 612 | 2.7 | 8 | 0 | 5 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Activity Monitor | /System/Applications/Utilities | com.apple.ActivityMonitor | AppKit | 680 | 5.5 | 7 | 0 | 10 | 3 | no |  | written (apps/activitymonitor): CPU table and load panel, compared on the Mac VM |
 | Console | /System/Applications/Utilities | com.apple.Console | AppKit | 699 | 3.2 | 2 | 0 | 14 | 3 | no |  | done (apps/console, merged to main) |
 | Boot Camp Assistant | /System/Applications/Utilities | com.apple.bootcampassistant | AppKit | 730 | 5.2 | 5 | 0 | 11 | 3 | yes | Boot Pamp Assistant | written (apps/bootcampassistant): Introduction page only (no partitioning) |
@@ -174,7 +174,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Terminal | /System/Applications/Utilities | com.apple.Terminal | AppKit | 1194 | 7.7 | 2 | 0 | 12 | 3 | no |  | exists: apps/terminal (GNUstep) |
 | Disk Utility | /System/Applications/Utilities | com.apple.DiskUtility | AppKit | 1253 | 7.3 | 12 | 0 | 30 | 3 | no |  | written (apps/diskutility, branch feature/diskutility, not merged to main) |
 | Pro Display Calibrator | /System/Library/CoreServices | com.apple.displaycalibrator | AppKit | 1331 | 7.5 | 9 | 2 | 1 | 3 | yes | Pear Display Calibrator | done: `apps/prodisplaycalibrator` (496 x 636, the cannot-be-calibrated state: display name, serial, Not supported; tiles dimmed; no Pro Display support) |
-| ManagedClient | /System/Library/CoreServices | com.apple.ManagedClient | AppKit | 1635 | 16.9 | 16 | 0 | 0 | 3 | no |  |  |
+| ManagedClient | /System/Library/CoreServices | com.apple.ManagedClient | AppKit | 1635 | 16.9 | 16 | 0 | 0 | 3 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Grapher | /System/Applications/Utilities | com.apple.grapher | AppKit | 1846 | 18.6 | 1 | 0 | 22 | 3 | no |  | written (apps/grapher, branch feature/grapher, not merged to main) |
 | Passwords | /System/Applications | com.apple.Passwords | SwiftUI+AppKit | 111 | 4.4 | 2 | 19 | 0 | 4 | no |  |  |
 | Erase Assistant | /System/Library/CoreServices | com.apple.EraseAssistant | AppKit | 156 | 2.2 | 18 | 1 | 7 | 4 | no |  | done (apps/eraseassistant): measured 2026-12-18: one 260x192 alert at (510,157), "Erase Assistant is not supported on this Mac", buttons Learn More and Quit; menus Erase Assistant, Edit, Window, Help; ours equal in frame and texts (the real state on pearOS: no secure-enclave erase); Learn More address not verified; corner shadow of the borderless window shows a square edge |
@@ -185,22 +185,22 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Messages | /System/Applications | com.apple.MobileSMS | none/C | 356 | 7.6 | 9 | 92 | 0 | 4 | no |  |  |
 | Siri | /System/Library/CoreServices | com.apple.Siri | AppKit | 406 | 8.6 | 15 | 50 | 0 | 4 | yes | Piri |  |
 | Stocks | /System/Applications | com.apple.stocks | none/C | 459 | 4.8 | 24 | 33 | 0 | 4 | no |  | written (apps/stocks, feature/stocks): welcome page, watchlist panel, news column, no data; original is Mac Catalyst |
-| PIPAgent | /System/Library/CoreServices | com.apple.PIPAgent | SwiftUI+AppKit | 561 | 1.3 | 2 | 0 | 0 | 4 | no |  |  |
+| PIPAgent | /System/Library/CoreServices | com.apple.PIPAgent | SwiftUI+AppKit | 561 | 1.3 | 2 | 0 | 0 | 4 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Keychain Access | /System/Library/CoreServices/Applications | com.apple.keychainaccess | SwiftUI+AppKit | 648 | 3.8 | 1 | 0 | 17 | 4 | yes | Keyring Access | written (apps/keychainaccess, branch feature/keychainaccess, not merged to main) |
 | Print Center | /System/Applications/Utilities | com.apple.printcenter | SwiftUI+AppKit | 691 | 4.3 | 5 | 1 | 0 | 4 | no |  | done: apps/printcenter (No Printers state, menus; printers and jobs not written) |
 | WidgetKit Simulator | /System/Library/CoreServices | com.apple.widgetkit.simulator | SwiftUI+AppKit | 726 | 4.1 | 5 | 4 | 2 | 4 | yes | Widget Simulator | 2026-12-18 done: `apps/widgetkitsimulator` ("Choose a Widget" 800 x 500 at (240,82): source list headed Applications, built from the apps' own `.appex` bundles with NSExtensionPointIdentifier com.apple.widgetkit-extension, widget list, Cancel, Open disabled); built and run on the Mac VM; Apple's own widget list stayed empty there, the Open preview window was not measured |
-| screencaptureui | /System/Library/CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  |  |
+| screencaptureui | /System/Library/CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  | window (full-screen overlay 1280x800 at 0,0, owner name "Screenshot", layer 24; no menu bar): TO WRITE |
 | Home | /System/Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  | written (apps/home, feature/home): signed-out window and menus; HomeKit not available; original is Mac Catalyst |
 | Screen Sharing | /System/Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  | done: apps/screensharing (window, sidebar, toolbar, menus; connections not written) |
 | Feedback Assistant | /System/Library/CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  | 2026-12-18 done: `apps/feedbackassistant` (646 x 546 Welcome window, licence sheet with Decline / Accept / Open in New Window, menus; the licence text is Apple's and is read at run time from the system bundle's License.rtf, empty when absent; "Pear Account" wording; Decline quits, as measured; no sign-in, drafts or Seed pages) |
 | Tips | /System/Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  | written (apps/tips, feature/tips): window, home page and menus as the original (own texts); original is SwiftUI, id com.apple.helpviewer |
 | Calculator | /System/Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  | Basic mode done: apps/calculator |
 | QuickTime Player | /System/Applications | com.apple.QuickTimePlayerX | SwiftUI+AppKit | 1627 | 7.2 | 8 | 6 | 20 | 4 | yes | PickTime Player | written (apps/quicktimeplayer, branch feature/quicktimeplayer, not merged to main) |
-| AVB Configuration | /System/Library/CoreServices | com.apple.AVB-Audio-Configuration | AppKit | 2009 | 8.9 | 3 | 0 | 49 | 4 | no |  |  |
-| WallpaperAgent | /System/Library/CoreServices | com.apple.wallpaper.agent | AppKit | 2098 | 5.2 | 13 | 3 | 0 | 4 | no |  |  |
+| AVB Configuration | /System/Library/CoreServices | com.apple.AVB-Audio-Configuration | AppKit | 2009 | 8.9 | 3 | 0 | 49 | 4 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| WallpaperAgent | /System/Library/CoreServices | com.apple.wallpaper.agent | AppKit | 2098 | 5.2 | 13 | 3 | 0 | 4 | no |  | no window (12 s probe, 2026-12-18): nothing to write (no window of its own; the desktop shell Dock/Finder windows reappeared around it) |
 | AirPort Utility | /System/Applications/Utilities | com.apple.airport.airportutility | AppKit | 2355 | 42.5 | 3 | 0 | 36 | 4 | yes | PirPort Utility | written (apps/airportutility): main window, no base station support |
 | VoiceMemos | /System/Applications | com.apple.VoiceMemos | AppKit | 3104 | 9.3 | 21 | 12 | 0 | 4 | no |  | written (apps/voicememos, feature/voicememos): window and menus as the original; recording untested; original is Mac Catalyst |
-| UniversalControl | /System/Library/CoreServices | com.apple.universalcontrol | none/C | 3203 | 7.8 | 15 | 4 | 0 | 4 | no |  |  |
+| UniversalControl | /System/Library/CoreServices | com.apple.universalcontrol | none/C | 3203 | 7.8 | 15 | 4 | 0 | 4 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Calendar | /System/Applications | com.apple.iCal | AppKit | 3687 | 13.6 | 30 | 32 | 35 | 4 | no |  | written (apps/calendar, branch feature/calendar, not merged to main) |
 | WindowManager | /System/Library/CoreServices | com.apple.WindowManager | AppKit | 4924 | 10.5 | 15 | 0 | 0 | 4 | no |  | exists: apps/windowmanager-cocoa |
 | Dock | /System/Library/CoreServices | com.apple.dock | none/C | 5289 | 18.0 | 30 | 0 | 0 | 4 | no |  | exists: apps/dock-cocoa |
@@ -210,7 +210,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | News | /System/Applications | com.apple.news | AppKit | 1020 | 9.5 | 54 | 50 | 1 | 5 | no (Apple News is) |  | written (apps/news, feature/news): first-run page, window shell, menus; all content online |
 | FaceTime | /System/Applications | com.apple.FaceTime | AppKit | 1254 | 6.2 | 43 | 63 | 0 | 5 | yes | FakeTime | done: apps/faketime (sign-in dialog, Pear Account wording, menus; sign-in not written) |
 | Contacts | /System/Applications | com.apple.AddressBook | SwiftUI+AppKit | 1351 | 13.5 | 21 | 26 | 30 | 5 | no |  |  |
-| GameOverlayUI | /System/Library/CoreServices | com.apple.GameOverlayUI | SwiftUI+AppKit | 1354 | 5.0 | 17 | 28 | 0 | 5 | no |  |  |
+| GameOverlayUI | /System/Library/CoreServices | com.apple.GameOverlayUI | SwiftUI+AppKit | 1354 | 5.0 | 17 | 28 | 0 | 5 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Spotlight | /System/Library/CoreServices | com.apple.Spotlight | SwiftUI+AppKit | 1379 | 7.8 | 24 | 26 | 7 | 5 | yes | Potlight | exists: apps/spotlight-cocoa |
 | Shortcuts | /System/Applications | com.apple.shortcuts | SwiftUI+AppKit | 1416 | 10.6 | 17 | 51 | 0 | 5 | no |  |  |
 | loginwindow | /System/Library/CoreServices | com.apple.loginwindow | AppKit | 1554 | 4.8 | 41 | 4 | 8 | 5 | no |  | exists: apps/loginwindow |
@@ -233,34 +233,34 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Maps | /System/Applications | com.apple.Maps | AppKit | 24339 | 83.4 | 61 | 54 | 1 | 5 | no |  | written (apps/maps, feature/maps): window, sidebar, first-run page, menus; no map data (online) |
 | Freeform | /System/Applications | com.apple.freeform | SwiftUI+AppKit | 28865 | 126.6 | 27 | 12 | 15 | 5 | yes | Peeform |  |
 | Music | /System/Applications | com.apple.Music | SwiftUI+AppKit | 36544 | 118.7 | 47 | 11 | 37 | 5 | no (Apple Music is) |  | written (apps/music, feature/music): window, sidebar, player bar, first-run dialog, ~/Music songs list; service online |
-| KeyboardAccessAgent | /System/Library/CoreServices | com.apple.KeyboardAccessAgent | none/C | 36 | 0.1 | 2 | 2 | 0 | 1 | no |  |  |
-| VoiceOver | /System/Library/CoreServices | com.apple.VoiceOver | none/C | 44 | 1.0 | 2 | 4 | 0 | 2 | check | VoicePear |  |
+| KeyboardAccessAgent | /System/Library/CoreServices | com.apple.KeyboardAccessAgent | none/C | 36 | 0.1 | 2 | 2 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| VoiceOver | /System/Library/CoreServices | com.apple.VoiceOver | none/C | 44 | 1.0 | 2 | 4 | 0 | 2 | check | VoicePear | no window (12 s probe, 2026-12-18): nothing to write |
 | Magnifier | /System/Applications/Utilities | com.apple.Magnifier | SwiftUI | 52 | 1.1 | 1 | 5 | 1 | 2 | no |  | done: apps/magnifier (window, sidebar, menus; capture and filters not written) |
-| UniversalAccessControl | /System/Library/CoreServices | com.apple.UniversalAccessControl | AppKit | 103 | 0.6 | 5 | 1 | 6 | 2 | no |  |  |
+| UniversalAccessControl | /System/Library/CoreServices | com.apple.UniversalAccessControl | AppKit | 103 | 0.6 | 5 | 1 | 6 | 2 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Dwell Control | /System/Library/CoreServices | com.apple.DwellControl | AppKit | 112 | 0.3 | 4 | 0 | 0 | 2 | no |  | 2026-12-18 12 s probe: the process ends at once, no window (an agent started by Switch Control/Dwell settings); not written |
 | Accessibility Reader | /System/Library/CoreServices | com.apple.accessibility.AccessibilityReader | SwiftUI+AppKit | 264 | 1.0 | 6 | 1 | 0 | 3 | no |  | 2026-12-18 12 s probe: menu bar (File > New Window, New Tab) but no window; the trigger (text sent from another app) is not known; not written |
-| AccessibilityUIServer | /System/Library/CoreServices | com.apple.AccessibilityUIServer | SwiftUI+AppKit | 122 | 1.6 | 7 | 109 | 0 | 5 | no |  |  |
+| AccessibilityUIServer | /System/Library/CoreServices | com.apple.AccessibilityUIServer | SwiftUI+AppKit | 122 | 1.6 | 7 | 109 | 0 | 5 | no |  | no window (12 s probe, 2026-12-18): nothing to write (2 windows exist but none on screen) |
 | VoiceOver Utility | /System/Applications/Utilities | com.apple.VoiceOverUtility | SwiftUI+AppKit | 1532 | 12.8 | 22 | 1 | 37 | 5 | check | VoicePear Utility | 2026-12-18 12 s probe on the Mac VM: process starts, no window, no menu bar (the window needs VoiceOver turned on); not written |
-| AppleMobileDeviceHelper | /Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileDeviceHelper | none/C | 124 | 0.3 | 2 | 0 | 0 | 1 | contains Apple | PearMobileDeviceHelper |  |
+| AppleMobileDeviceHelper | /Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileDeviceHelper | none/C | 124 | 0.3 | 2 | 0 | 0 | 1 | contains Apple | PearMobileDeviceHelper | no window (12 s probe, 2026-12-18): nothing to write |
 | Cocoa-AppleScript Applet | /Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  | no window (60 s probe, activated, 2026-12-18): nothing to write |
-| Droplet with Settable Properties | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.droplet-with-settable-properties-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
-| Recursive File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
-| Recursive Image File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.image-file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
-| AirScanLegacyDiscovery | /Library/Image Capture/Support/LegacyDeviceDiscoveryHelpers | com.apple.print.AirScanLegacyDiscovery | none/C | 26 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
-| ClassroomStudentMenuExtra | /System/Library/Classroom | com.apple.ClassroomStudentMenuExtra | AppKit | 50 | 0.1 | 1 | 0 | 0 | 1 | no |  |  |
-| liquiddetectiond | /System/Library/CoreServices |  | none/C | 0 | 0.1 | 0 | 0 | 0 | 1 | no |  | path found, no Info.plist read (stub or bundle not readable): numbers are 0 |
-| FileSystemUIAgent | /System/Library/CoreServices/KernelEventAgent.bundle/Contents/Resources | com.apple.FileSystemUIAgent | none/C | 43 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
-| MCXDiskAuthorization | /System/Library/CoreServices/ManagedClient.app/Contents/Resources | com.apple.mcx.MCXDiskAuthorization | AppKit | 30 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
-| Remote Desktop Message | /System/Library/CoreServices/RemoteManagement | com.apple.RemoteDesktopMessageAgent | AppKit | 59 | 1.8 | 1 | 0 | 1 | 1 | no |  |  |
-| LockScreen | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.LockScreen | AppKit | 73 | 1.8 | 1 | 1 | 1 | 1 | no |  |  |
-| SSDragHelper | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.VNCDragHelper | AppKit | 101 | 1.7 | 1 | 0 | 0 | 1 | no |  |  |
+| Droplet with Settable Properties | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.droplet-with-settable-properties-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  | no executable in bundle (stub; probe 2026-12-18): not probeable |
+| Recursive File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  | no executable in bundle (stub; probe 2026-12-18): not probeable |
+| Recursive Image File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.image-file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  | no executable in bundle (stub; probe 2026-12-18): not probeable |
+| AirScanLegacyDiscovery | /Library/Image Capture/Support/LegacyDeviceDiscoveryHelpers | com.apple.print.AirScanLegacyDiscovery | none/C | 26 | 0.0 | 0 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| ClassroomStudentMenuExtra | /System/Library/Classroom | com.apple.ClassroomStudentMenuExtra | AppKit | 50 | 0.1 | 1 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| liquiddetectiond | /System/Library/CoreServices |  | none/C | 0 | 0.1 | 0 | 0 | 0 | 1 | no |  | path found, no Info.plist read (stub or bundle not readable): numbers are 0; no executable in bundle (stub; probe 2026-12-18): not probeable |
+| FileSystemUIAgent | /System/Library/CoreServices/KernelEventAgent.bundle/Contents/Resources | com.apple.FileSystemUIAgent | none/C | 43 | 0.0 | 0 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| MCXDiskAuthorization | /System/Library/CoreServices/ManagedClient.app/Contents/Resources | com.apple.mcx.MCXDiskAuthorization | AppKit | 30 | 0.0 | 0 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| Remote Desktop Message | /System/Library/CoreServices/RemoteManagement | com.apple.RemoteDesktopMessageAgent | AppKit | 59 | 1.8 | 1 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| LockScreen | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.LockScreen | AppKit | 73 | 1.8 | 1 | 1 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| SSDragHelper | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.VNCDragHelper | AppKit | 101 | 1.7 | 1 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | Share Screen Request | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.VNCGuestRequest | AppKit | 36 | 1.7 | 1 | 0 | 1 | 1 | no |  | no window (60 s probe, activated, 2026-12-18): nothing to write |
-| SSAssistanceCursor | /System/Library/CoreServices/RemoteManagement/ScreensharingAgent.bundle/Contents/Support |  | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  | path found by the scan; the probe row was damaged by parallel output, numbers not measured (0) |
-| mbproximityhelper | /System/Library/CoreServices/Setup Assistant.app/Contents/Resources | com.apple.mbproximityhelper | AppKit | 98 | 0.6 | 2 | 0 | 0 | 1 | no |  |  |
+| SSAssistanceCursor | /System/Library/CoreServices/RemoteManagement/ScreensharingAgent.bundle/Contents/Support |  | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  | path found by the scan; the probe row was damaged by parallel output, numbers not measured (0); no window (12 s probe, 2026-12-18): nothing to write |
+| mbproximityhelper | /System/Library/CoreServices/Setup Assistant.app/Contents/Resources | com.apple.mbproximityhelper | AppKit | 98 | 0.6 | 2 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | SoftwareUpdateLauncher | /System/Library/CoreServices/Software Update.app/Contents/Resources | com.apple.SoftwareUpdateLauncher | AppKit | 35 | 0.0 | 0 | 0 | 1 | 1 | no |  | no window (60 s probe, activated, 2026-12-18; no process stays): nothing to write |
-| TMHelperAgent | /System/Library/CoreServices/TimeMachine | com.apple.timemachine.HelperAgent | AppKit | 69 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
-| check_afp | /System/Library/Filesystems/AppleShare | com.apple.check-afp | none/C | 0 | 0.1 | 0 | 0 | 0 | 1 | no |  |  |
-| webdav_cert_ui | /System/Library/Filesystems/webdav.fs/Contents/Resources | com.apple.WebDAVFS.webdav-cert-ui | AppKit | 37 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
+| TMHelperAgent | /System/Library/CoreServices/TimeMachine | com.apple.timemachine.HelperAgent | AppKit | 69 | 0.1 | 2 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
+| check_afp | /System/Library/Filesystems/AppleShare | com.apple.check-afp | none/C | 0 | 0.1 | 0 | 0 | 0 | 1 | no |  | no executable in bundle (stub; probe 2026-12-18): not probeable |
+| webdav_cert_ui | /System/Library/Filesystems/webdav.fs/Contents/Resources | com.apple.WebDAVFS.webdav-cert-ui | AppKit | 37 | 0.1 | 0 | 0 | 1 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | AddressBookSync | /System/Library/Frameworks/AddressBook.framework/Helpers | com.apple.AddressBook.sync | AppKit | 135 | 0.1 | 2 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | ABAssistantService | /System/Library/Frameworks/AddressBook.framework/Versions/A/Helpers | com.apple.ABAssistantService | none/C | 48 | 0.1 | 0 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
 | AddressBookManager | /System/Library/Frameworks/AddressBook.framework/Versions/A/Helpers | com.apple.AddressBook.abd | AppKit | 47 | 0.0 | 2 | 0 | 0 | 1 | no |  | no window (12 s probe, 2026-12-18): nothing to write |
