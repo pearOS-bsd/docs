@@ -9,11 +9,12 @@ Original: `/System/Applications/Journal.app`, `com.apple.journal` 2.0 (49.120.2)
 * Menus read with System Events: titles, keys and which items are dimmed.
 * Info.plist, linked libraries and entitlements are in the measurement set.
 
-## Ours
-The same menu bar (titles, keys, dimmed items) and no window. Icon is ours.  This is now known to be wrong: the original opens a window (see Measured, 2026-12-17 correction); ours still has none and has to get the timeline window and the welcome sheet.
+## Measured 2026-12-18 (third measurement, Mac VM, vGPU, snapshot)
+* 60 s after `open -a Journal` with the app activated: the window (918 x 699 at 181,30) is there with the "Welcome to Journal" sheet (482 x 600 at 399,82 relative to the screen: icon, "Welcome to" in purple, "Journal", three lines, Continue at about (645,628)).  The accessibility tree of this SwiftUI/UIKit-on-Mac window is very slow (every dump timed out at 45 s; menus needed a 400 s wait), so the geometry is from the window list and screenshots.
+* One Continue (a click at the button): no second page, no sign-in, no Journaling Suggestions, no lock page.  The timeline stays: toolbar (sidebar button at 366,56, round "+" at 741,56, Search field 766..1090), sidebar floating (Insights card 0 / Entries / This Year, Places card with a map, "Journals" with "+" and the selected row "Journal" 0), content title "Journal" and the empty state: butterfly, "No Entries", "To add an entry, click the plus button.".
+* Preferences after the first run: `LastShownOnboardingVersionDefaultsKey = (26, 7, 2)`, `jurassicLaunchCount`, `com.apple.UIKit.UISplitViewController.Root` (`primaryEdgeSplitViewControllerColumn` 999, `secondaryEdgeSplitViewControllerColumn` 2), CloudKit account cache, app-analytics keys, `ImageCacheVersion` 2.
+* Menus (all of them, accessibility API): Journal (About, Lock Journal Cmd-L, Settings Cmd-comma, Notifications, Reset Identifier), File (New Entry Cmd-N, New Journal Shift-Cmd-N, New Window Opt-Cmd-N, Close, Close All, Export Shift-Cmd-E, Print), Edit (standard plus Find submenu, Spelling, Substitutions, Transformations, Speech), Format (Font, Text), View (Sort By, Insights Cmd-1, Places Cmd-2, All Entries Cmd-3, Recently Deleted Cmd-4, Journals, zoom, Hide Sidebar Ctrl-Cmd-S), Entry (Adjust Entry Date, Choose Journals, Duplicate, Add Bookmark, Choose Photo or Video, Take Photo or Video, Record Audio, Add/Edit Location, Add Drawing, Add Title, Delete Entry, Edit Entry), Window, Help (Journal Help Cmd-?).  Items of Entry, Format and Edit are dimmed with no entry.
 
-## Not done
-The timeline, entries, the editor, suggestions, Journaling Suggestions and sync: the original's store and services were not reachable on the VM, so what the app shows once a journal opens is not known. Nothing is invented.
-
-## Verified
-Built and run on the Mac VM (vGPU, 2026-12-17); the menu bar was compared. Our app has no window; Apple's has (picture above).
+## Ours (apps/journal, merged into apps main 3664698)
+Same window frame (918 x 699 at 181,30), Welcome sheet (482 x 600) and Continue, then the timeline with the empty state; `NSSplitViewController` sidebar, `NSToolbar` (sidebar toggle, "+", search item); the key `LastShownOnboardingVersionDefaultsKey = (26, 7, 2)` is written by Continue and the sheet does not come back.  The complete menu bar above (generated from the dump into `MenuSpecData.h`).  Compared by screenshot and the window list on the Mac VM: sheet and window frames equal, menu titles equal.  Our butterfly is our own drawing, the Places card has no map, the original's toolbar has no separator line (ours has one).
+Not written: entries, the editor behind "+", search, Insights and Places contents, sync; "+" and Search are disabled.  Not verified: that the preference key was read back (`defaults read` ran too early), the sheet y position (82 in three runs, 50 once: the sheet slides in), the original timeline picture (lost with the snapshot; retake).

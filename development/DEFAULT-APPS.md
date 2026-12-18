@@ -152,7 +152,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | PreviewShellMac | /System/Library/CoreServices | com.apple.PreviewShellMac | SwiftUI+AppKit | 139 | 0.4 | 6 | 1 | 0 | 3 | no |  |  |
 | WindowManagerShowDesktopEducation | /System/Library/CoreServices | com.apple.windowmanager.ShowDesktopEducation | SwiftUI+AppKit | 155 | 0.4 | 2 | 0 | 0 | 3 | no |  |  |
 | PeopleMessageService | /System/Library/CoreServices | com.apple.PeopleMessageService | none/C | 159 | 3.0 | 9 | 8 | 0 | 3 | no |  |  |
-| Image Playground | /System/Applications | com.apple.GenerativePlaygroundApp | none/C | 192 | 8.4 | 0 | 25 | 0 | 3 | yes | Image Sandbox |  |
+| Image Playground | /System/Applications | com.apple.GenerativePlaygroundApp | none/C | 192 | 8.4 | 0 | 25 | 0 | 3 | yes | Image Sandbox | 2026-12-18 probe: "The application cannot be opened because it has an incorrect executable format" on this image, no window; not written |
 | Diagnostics Reporter | /System/Library/CoreServices | com.apple.DiagnosticsReporter | SwiftUI+AppKit | 209 | 1.8 | 4 | 0 | 1 | 3 | no |  |  |
 | Language Chooser | /System/Library/CoreServices | com.apple.Language-Chooser | AppKit | 274 | 3.1 | 16 | 0 | 1 | 3 | no |  |  |
 | WiFiAgent | /System/Library/CoreServices | com.apple.wifi.WiFiAgent | AppKit | 300 | 1.1 | 9 | 6 | 1 | 3 | no |  |  |
@@ -178,7 +178,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Grapher | /System/Applications/Utilities | com.apple.grapher | AppKit | 1846 | 18.6 | 1 | 0 | 22 | 3 | no |  | written (apps/grapher, branch feature/grapher, not merged to main) |
 | Passwords | /System/Applications | com.apple.Passwords | SwiftUI+AppKit | 111 | 4.4 | 2 | 19 | 0 | 4 | no |  |  |
 | Erase Assistant | /System/Library/CoreServices | com.apple.EraseAssistant | AppKit | 156 | 2.2 | 18 | 1 | 7 | 4 | no |  |  |
-| iPhone Mirroring | /System/Applications | com.apple.ScreenContinuity | SwiftUI+AppKit | 170 | 51.2 | 2 | 12 | 0 | 4 | contains iPhone | Phone Mirroring |  |
+| iPhone Mirroring | /System/Applications | com.apple.ScreenContinuity | SwiftUI+AppKit | 170 | 51.2 | 2 | 12 | 0 | 4 | contains iPhone | Phone Mirroring | 2026-12-18 60 s probe: window 317 x 696 "iCloud Signed Out / Sign in to iCloud to continue." with two buttons; to write |
 | System Information | /System/Applications/Utilities | com.apple.SystemProfiler | SwiftUI+AppKit | 290 | 2.2 | 15 | 6 | 2 | 4 | no |  | written (apps/systeminformation, branch feature/systeminformation, not merged to main) |
 | Phone | /System/Applications | com.apple.mobilephone | none/C | 318 | 3.5 | 19 | 57 | 0 | 4 | no |  |  |
 | Games | /System/Applications | com.apple.games | SwiftUI+AppKit | 330 | 10.8 | 9 | 19 | 0 | 4 | yes | Pames |  |
@@ -187,11 +187,11 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Stocks | /System/Applications | com.apple.stocks | none/C | 459 | 4.8 | 24 | 33 | 0 | 4 | no |  | written (apps/stocks, feature/stocks): welcome page, watchlist panel, news column, no data; original is Mac Catalyst |
 | PIPAgent | /System/Library/CoreServices | com.apple.PIPAgent | SwiftUI+AppKit | 561 | 1.3 | 2 | 0 | 0 | 4 | no |  |  |
 | Keychain Access | /System/Library/CoreServices/Applications | com.apple.keychainaccess | SwiftUI+AppKit | 648 | 3.8 | 1 | 0 | 17 | 4 | yes | Keyring Access | written (apps/keychainaccess, branch feature/keychainaccess, not merged to main) |
-| Print Center | /System/Applications/Utilities | com.apple.printcenter | SwiftUI+AppKit | 691 | 4.3 | 5 | 1 | 0 | 4 | no |  |  |
+| Print Center | /System/Applications/Utilities | com.apple.printcenter | SwiftUI+AppKit | 691 | 4.3 | 5 | 1 | 0 | 4 | no |  | done: apps/printcenter (No Printers state, menus; printers and jobs not written) |
 | WidgetKit Simulator | /System/Library/CoreServices | com.apple.widgetkit.simulator | SwiftUI+AppKit | 726 | 4.1 | 5 | 4 | 2 | 4 | yes | Widget Simulator |  |
 | screencaptureui | /System/Library/CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  |  |
 | Home | /System/Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  | written (apps/home, feature/home): signed-out window and menus; HomeKit not available; original is Mac Catalyst |
-| Screen Sharing | /System/Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  |  |
+| Screen Sharing | /System/Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  | 2026-12-18 60 s probe: window "All Connections" 715 x 487 (sidebar, toolbar); note only, not written |
 | Feedback Assistant | /System/Library/CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  |  |
 | Tips | /System/Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  | written (apps/tips, feature/tips): window, home page and menus as the original (own texts); original is SwiftUI, id com.apple.helpviewer |
 | Calculator | /System/Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  | Basic mode done: apps/calculator |
@@ -208,7 +208,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | FindMy | /System/Applications | com.apple.findmy | AppKit | 6389 | 47.4 | 30 | 34 | 2 | 4 | yes | FindIt |  |
 | Safari | /System/Volumes/Preboot/Cryptexes/App/System/Applications | com.apple.Safari | none/C | 67 | 36.3 | 1 | 88 | 28 | 5 | yes | Pafari |  |
 | News | /System/Applications | com.apple.news | AppKit | 1020 | 9.5 | 54 | 50 | 1 | 5 | no (Apple News is) |  | written (apps/news, feature/news): first-run page, window shell, menus; all content online |
-| FaceTime | /System/Applications | com.apple.FaceTime | AppKit | 1254 | 6.2 | 43 | 63 | 0 | 5 | yes | FakeTime |  |
+| FaceTime | /System/Applications | com.apple.FaceTime | AppKit | 1254 | 6.2 | 43 | 63 | 0 | 5 | yes | FakeTime | 2026-12-18 60 s probe: sign-in dialog 640 x 647 "Sign in to FaceTime with your Apple Account" (Pear Account in ours), field, Forgot password?, Cancel, Sign In; to write |
 | Contacts | /System/Applications | com.apple.AddressBook | SwiftUI+AppKit | 1351 | 13.5 | 21 | 26 | 30 | 5 | no |  |  |
 | GameOverlayUI | /System/Library/CoreServices | com.apple.GameOverlayUI | SwiftUI+AppKit | 1354 | 5.0 | 17 | 28 | 0 | 5 | no |  |  |
 | Spotlight | /System/Library/CoreServices | com.apple.Spotlight | SwiftUI+AppKit | 1379 | 7.8 | 24 | 26 | 7 | 5 | yes | Potlight | exists: apps/spotlight-cocoa |
@@ -225,7 +225,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Notes | /System/Applications | com.apple.Notes | SwiftUI+AppKit | 7119 | 30.8 | 31 | 29 | 88 | 5 | no |  | written (apps/notes, branch feature/notes, not merged to main) |
 | ControlCenter | /System/Library/CoreServices | com.apple.controlcenter | SwiftUI+AppKit | 8936 | 25.4 | 66 | 19 | 0 | 5 | no |  | exists: apps/controlcenter-cocoa |
 | Photos | /System/Applications | com.apple.Photos | SwiftUI+AppKit | 10121 | 43.0 | 53 | 47 | 76 | 5 | no |  | written (apps/photos, branch feature/photos, not merged to main) |
-| Journal | /System/Applications | com.apple.journal | AppKit | 10825 | 47.0 | 27 | 13 | 0 | 5 | no |  |  |
+| Journal | /System/Applications | com.apple.journal | AppKit | 10825 | 47.0 | 27 | 13 | 0 | 5 | no |  | done: apps/journal (window, Welcome sheet, timeline, all menus; entries not written) |
 | Books | /System/Applications | com.apple.iBooksX | AppKit | 11582 | 119.4 | 29 | 36 | 7 | 5 | no (Apple Books is) |  | written (apps/books, feature/books): window, sidebar, first-run sheet, menus; local library list; Book Store online |
 | Finder | /System/Library/CoreServices | com.apple.finder | SwiftUI+AppKit | 12528 | 49.5 | 41 | 8 | 78 | 5 | yes | Pinder | exists: apps/finder-cocoa |
 | Weather | /System/Applications | com.apple.weather | AppKit | 12778 | 37.4 | 25 | 13 | 1 | 5 | no |  | written (apps/weather, feature/weather): window and panels as the original, no data (WeatherKit); original is Mac Catalyst |
@@ -235,7 +235,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Music | /System/Applications | com.apple.Music | SwiftUI+AppKit | 36544 | 118.7 | 47 | 11 | 37 | 5 | no (Apple Music is) |  | written (apps/music, feature/music): window, sidebar, player bar, first-run dialog, ~/Music songs list; service online |
 | KeyboardAccessAgent | /System/Library/CoreServices | com.apple.KeyboardAccessAgent | none/C | 36 | 0.1 | 2 | 2 | 0 | 1 | no |  |  |
 | VoiceOver | /System/Library/CoreServices | com.apple.VoiceOver | none/C | 44 | 1.0 | 2 | 4 | 0 | 2 | check | VoicePear |  |
-| Magnifier | /System/Applications/Utilities | com.apple.Magnifier | SwiftUI | 52 | 1.1 | 1 | 5 | 1 | 2 | no |  |  |
+| Magnifier | /System/Applications/Utilities | com.apple.Magnifier | SwiftUI | 52 | 1.1 | 1 | 5 | 1 | 2 | no |  | done: apps/magnifier (window, sidebar, menus; capture and filters not written) |
 | UniversalAccessControl | /System/Library/CoreServices | com.apple.UniversalAccessControl | AppKit | 103 | 0.6 | 5 | 1 | 6 | 2 | no |  |  |
 | Dwell Control | /System/Library/CoreServices | com.apple.DwellControl | AppKit | 112 | 0.3 | 4 | 0 | 0 | 2 | no |  |  |
 | Accessibility Reader | /System/Library/CoreServices | com.apple.accessibility.AccessibilityReader | SwiftUI+AppKit | 264 | 1.0 | 6 | 1 | 0 | 3 | no |  |  |
@@ -269,8 +269,8 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | LinkedNotesUIService | /System/Library/Frameworks/PaperKit.framework/Contents | com.apple.LinkedNotesUIService | AppKit | 117 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
 | SyncServer | /System/Library/Frameworks/SyncServices.framework/Versions/A/Resources | com.apple.syncserver | AppKit | 52 | 0.3 | 0 | 0 | 0 | 1 | no |  |  |
 | Wish | /System/Library/Frameworks/Tk.framework/Versions/8.5/Resources | com.tcltk.wish | none/C | 35 | 0.2 | 0 | 0 | 0 | 1 | no (Tcl/Tk) |  |  |
-| Build Web Page | /System/Library/Image Capture/Automatic Tasks | com.apple.BuildWebPage | AppKit | 46 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
-| MakePDF | /System/Library/Image Capture/Automatic Tasks | com.apple.MakePDF | AppKit | 62 | 0.2 | 0 | 0 | 1 | 1 | no |  |  |
+| Build Web Page | /System/Library/Image Capture/Automatic Tasks | com.apple.BuildWebPage | AppKit | 46 | 0.1 | 0 | 0 | 1 | 1 | no |  | 2026-12-18 60 s probe, activated: still 0 windows |
+| MakePDF | /System/Library/Image Capture/Automatic Tasks | com.apple.MakePDF | AppKit | 62 | 0.2 | 0 | 0 | 1 | 1 | no |  | 2026-12-18 60 s probe, activated: still 0 windows |
 | 50onPaletteServer | /System/Library/Input Methods | com.apple.50onPaletteIM | AppKit | 54 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
 | EmojiFunctionRowIM | /System/Library/Input Methods | com.apple.EmojiFunctionRowItem-Container | AppKit | 50 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
 | JapaneseIM-KanaTyping | /System/Library/Input Methods | com.apple.JapaneseIM.KanaTyping | AppKit | 34 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
@@ -314,7 +314,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | ctkbind | /System/Library/Frameworks/CryptoTokenKit.framework | com.apple.ctkbind | AppKit | 147 | 0.6 | 3 | 0 | 2 | 2 | no |  |  |
 | qlmanage | /System/Library/Frameworks/QuickLook.framework/Versions/A/Resources | com.apple.quicklook.qlmanage | AppKit | 203 | 0.5 | 1 | 0 | 2 | 2 | no |  |  |
 | quicklookd | /System/Library/Frameworks/QuickLook.framework/Versions/A/Resources | com.apple.QuickLookDaemon | AppKit | 121 | 0.4 | 4 | 0 | 1 | 2 | no |  |  |
-| Quick Look Simulator | /System/Library/Frameworks/QuickLookUI.framework/Versions/A/Resources | com.apple.quicklook.QuickLookSimulator | AppKit | 50 | 0.1 | 0 | 0 | 4 | 2 | no |  |  |
+| Quick Look Simulator | /System/Library/Frameworks/QuickLookUI.framework/Versions/A/Resources | com.apple.quicklook.QuickLookSimulator | AppKit | 50 | 0.1 | 0 | 0 | 4 | 2 | no |  | 2026-12-18 60 s probe, activated: still 0 windows |
 | QuickLookUIHelper | /System/Library/Frameworks/QuickLookUI.framework/Versions/A/Resources | com.apple.quicklook.ui.helper | AppKit | 187 | 0.2 | 1 | 6 | 1 | 2 | no |  |  |
 | AirScanScanner | /System/Library/Image Capture/Devices | com.apple.AirScanScanner | AppKit | 233 | 1.4 | 1 | 0 | 0 | 2 | no |  |  |
 | AinuIM | /System/Library/Input Methods | com.apple.inputmethod.Ainu | AppKit | 156 | 0.2 | 0 | 0 | 0 | 2 | no |  |  |
@@ -325,7 +325,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | TYIM | /System/Library/Input Methods | com.apple.TYIM-Container | AppKit | 35 | 0.7 | 0 | 0 | 2 | 2 | no |  |  |
 | TrackpadIM | /System/Library/Input Methods | com.apple.TrackpadIM-Container | AppKit | 34 | 0.4 | 0 | 0 | 2 | 2 | no |  |  |
 | VietnameseIM | /System/Library/Input Methods | com.apple.VIM-Container | AppKit | 34 | 0.5 | 0 | 0 | 3 | 2 | no |  |  |
-| Panel Editor | /System/Library/Input Methods/Assistive Control.app/Contents/Resources | com.apple.AssistiveControl.editor | AppKit | 400 | 2.1 | 3 | 0 | 6 | 2 | no |  |  |
+| Panel Editor | /System/Library/Input Methods/Assistive Control.app/Contents/Resources | com.apple.AssistiveControl.editor | AppKit | 400 | 2.1 | 3 | 0 | 6 | 2 | no |  | 2026-12-18 60 s probe: window 1100 x 699 on a Switch Control panel collection document (table of custom panels, layout area); to write |
 | AccessibilityVisualsAgent | /System/Library/PrivateFrameworks/AccessibilitySupport.framework/Versions/A/Resources | com.apple.AccessibilityVisualsAgent | AppKit | 136 | 0.2 | 1 | 0 | 2 | 2 | no |  |  |
 | AppSSOAgent | /System/Library/PrivateFrameworks/AppSSO.framework/Support | com.apple.AppSSOAgent | AppKit | 51 | 1.1 | 5 | 0 | 1 | 2 | no |  |  |
 | AMSEngagementViewService | /System/Library/PrivateFrameworks/AppleMediaServicesUI.framework/Versions/A/Resources | com.apple.AMSEngagementViewService | AppKit | 139 | 0.2 | 4 | 0 | 1 | 2 | no |  |  |
@@ -361,7 +361,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | IMTransferAgent | /System/Library/PrivateFrameworks/IMTransferServices.framework | com.apple.imtransferservices.IMTransferAgent | none/C | 66 | 0.1 | 14 | 0 | 0 | 3 | no |  |  |
 | VoiceOver Quickstart | /System/Library/PrivateFrameworks/ScreenReader.framework/Versions/A/Resources | com.apple.VoiceOverQuickstart | AppKit | 36 | 24.5 | 1 | 0 | 27 | 3 | check | VoicePear Quickstart |  |
 | SoftwareUpdateNotificationManager | /System/Library/PrivateFrameworks/SoftwareUpdate.framework/Versions/A/Resources | com.apple.SoftwareUpdateNotificationManager | AppKit | 329 | 2.2 | 10 | 0 | 1 | 3 | no |  |  |
-| Accessibility Tutorial | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.AccessibilityOnboarding | SwiftUI+AppKit | 93 | 1.8 | 4 | 0 | 0 | 3 | no |  |  |
+| Accessibility Tutorial | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.AccessibilityOnboarding | SwiftUI+AppKit | 93 | 1.8 | 4 | 0 | 0 | 3 | no |  | 2026-12-18 60 s probe: window "Voice Control Tutorial" 960 x 552 (scroll area, Collections grid); to write |
 | PasswordManagerBrowserExtensionHelper | /System/Volumes/Preboot/Cryptexes/App/System/Library/CoreServices | com.apple.PasswordManagerBrowserExtensionHelper | AppKit | 201 | 0.9 | 3 | 14 | 2 | 3 | no |  |  |
 | PasswordsMenuBarExtra | /System/Applications/Passwords.app/Contents/Library/LoginItems | com.apple.Passwords.MenuBarExtra | SwiftUI | 72 | 1.9 | 2 | 16 | 0 | 4 | no |  |  |
 | WeatherMenu | /System/Applications/Weather.app/Contents/Library/LoginItems | com.apple.weather.menu | SwiftUI | 730 | 1.0 | 9 | 5 | 0 | 4 | no |  |  |
