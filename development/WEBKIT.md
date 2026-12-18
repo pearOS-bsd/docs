@@ -371,3 +371,45 @@ Screens and display id (`[NSScreen screens]`, `CGMainDisplayID`: 1 on pearOS vs 
 * Not verified: an `http://IP/` page in `wkwin` or Pafari (no web server on the ISO: no python; the Networking path itself was proven on the lab VM in section 11), HTTPS, host names (mdnsresponder, another agent), `takeSnapshotWithConfiguration:`, scrolling and input, video / canvas / WebGL, the full e2e (not run: the e2e run belongs to the ISO work), the effect of the entitlements sysctl on Quick Look (it is off by default for that reason, section 10), a rebuilt ISO.
 * The rAF rate on pearOS is about 10 a second against 60 on the Mac: the rendering loop is not as fast (not investigated; the GPU process draws through the Metal path of `metal2vulkan`).
 * Ordered ISO rebuild: `darwinator` `fix/thread-name-main`, `d` `feat/rbs-webkit-assertions`, `SkyLight` `feat/remote-layer-host`, `WindowServer` `feat/surface-wrapper`, plus `macdeps` `feature/webkit-xpc` (the bundles; dev only, the product must not carry Apple's files) for anything that runs WebKit.
+
+## 15. A page over http, a host name, https (2026-12-18)
+
+Test VM: the GPU VM (dv18.iso, cache5.img, 9 GB, ssh 2224).  Tools: `tests/webkit/calayerhost/wkwin` (a `WKWebView` that loads a URL), `tests/webkit/calayerhost/httpd.c` (a tiny web server that serves every connection from its own child: the ISO has no usable python or perl standard library, and a server that handles one connection at a time hangs when WebKit first opens an idle second connection, a preconnect that sends nothing).
+
+### Root cause of the Networking crash: `NECP_CLIENT_ACTION_ADD_FLOW` did nothing
+
+Every `http://` load of a `WKWebView` killed the Networking process (SIGSEGV or SIGTRAP, a different place on every run: `objc_retain` of a freed object, a "class" that was a heap pointer in what the first report took for `class_createInstance`, libpas `deallocation did fail ... Alloc bit not set`).  Evidence, in the order it came:
+
+* The death reports of darwinator gave the registers; the faulting code was in `nw_hash_table_get_node` users (a lookup by a 16-byte UUID, then `objc_retain` of the node's value, which was garbage), and the earlier reading "class_createInstance" was a mis-symbolized `objc_retain` (the a2s symbol table has only exported names).  Garbage in different heap objects on every run is memory written through a bad pointer.
+* `sysctl kern.darwinator.necp_trace=1` shows what the process asks of the kernel before it dies: `necp_client_action` action 17 (ADD_FLOW) with a buffer of 60 bytes (a `struct necp_client_add_flow` of 36 bytes and one `necp_client_flow_stats` request of 24 bytes), then 18 (REMOVE_FLOW), 11 (COPY_ROUTE_STATISTICS, ENOTSUP) and so on.  Apple's header (`bsd/net/necp.h`, "Add a flow. Input: client_id; Output: struct necp_client_add_flow") says the kernel **writes** `registration_id` and, for every statistics request, `stats_addr`, the address of a block of the caller's memory (`necp_all_stats`, started with the type and version) that Network.framework keeps (`nw_path_flow_registration_get_stats_area`) and writes the flow's counters to.  darwinator accepted the call and wrote nothing, so `stats_addr` stayed whatever the caller's buffer held (stack or heap garbage) and the counters went through it into other objects.  It worked on the lab VM in round 3 only because that memory happened to be zero.
+* Fix (`darwinator` `fix/necp-add-flow`, `syscalls_necp.c`): ADD_FLOW makes a v4 registration id, maps a zeroed block (`kern_mmap`) per statistics request, writes the type and version at its start and gives the address in `stats_addr`; REMOVE_FLOW (the registration id as the id) unmaps it; the flows of a process are dropped at exit; a client that does not exist, a buffer smaller than the header and more than 4 requests are refused.  The layout of the structures is Apple's public header (read for the numbers only).
+* A / B on the GPU VM, the same stack, the same server: the ISO's own module (without the fix): 3 of 3 loads of `http://127.0.0.1:8080/` ended with the Networking process dead (SIGSEGV, status 0xb) and a failed provisional navigation; the module with the fix: 4 of 4 consecutive loads gave `didCommit` + `didFinish`, the page is drawn (pictures `pafari-pearos-wkwebview-http-ip.png`, `-full.png`).  `tests/webkit/kern` has 6 new checks (`necp ADD_FLOW` / `REMOVE_FLOW`: registration id, `stats_addr` is a writable block with the header, too small a buffer refused, a removed flow is gone): 0 failures.
+* No Ghidra, no rea.  Only `objdump -D` of a few hundred bytes of the cache at the addresses of the death reports, to read the register usage (the lookup and the retain); no code was reconstructed.
+
+Two things on the way that are not bugs of the fix but make a run look broken: `runningboardd` of the ISO refuses the WebKit assertions (the `d` fix of section 14 must be in the image: `RBS assertion ... Error acquiring` in the UI process log shows it), and WebKit's Networking opens a second, idle preconnect before the real request (a one-connection server hangs).
+
+### Host names: mdnsresponder as a job
+
+The ISO (dv18) was built before `d` `darwin/mdnsresponder`, so the job is not in it: installed by hand (the Mach-O built with clang + ld64.lld, a nullfs copy of `/usr/libexec/pearos/jobs` with the plist, the stack restarted; scripts in `tests/webkit/calayerhost/README.md`).  launchd starts `com.apple.mDNSResponder.reloaded` at the first look-up of `com.apple.dnssd.service` by the Networking process ("started the job", "serving com.apple.dnssd.service").  `http://localhost:8080/` and `http://pear-web.test:8080/` (a name of `/etc/hosts`) load: `didCommit`, `didFinish`, the request is in the server log.  DNS to the VM's resolver works (`pearos.xyz` gives its A records and the HTTPS record).
+
+### https
+
+The root certificates and the trust daemon were not on the ISO either ("Not in the ISO yet" in `Security/README.md`): `trustd` built from the repo (`sh build.sh`, 158 anchors) with its two jobs and `Certificates.bundle`.  Before it the load failed at once with `-1202 The certificate for this server is invalid` (a `SecTrust` evaluation without `com.apple.trustd`: the launchd log shows the Networking process looking up `com.apple.trustd.agent`, "NOT FOUND").  With it:
+
+| site | result |
+|---|---|
+| `https://www.freebsd.org/`, `https://www.wikipedia.org/`, `https://www.google.com/` (HTTPS record `alpn=h2,h3`), `https://www.apple.com/`, `https://tls-v1-2.badssl.com:1012/` | `didCommit` (badssl: `didFinish`) |
+| `https://pearos.xyz/bsd` **when the name comes from `/etc/hosts`** (no HTTPS record) | `didCommit` |
+| `https://pearos.xyz/bsd`, `https://example.com/` (Cloudflare: the HTTPS record has `ech=`) | **hangs**: the TLS 1.3 handshake and the HTTP/2 connection preface complete (the server's SETTINGS are acknowledged), the request is never sent, after about 28 s `-1005 The network connection was lost` |
+
+What was excluded for the Cloudflare case: QUIC (blocking UDP 443 with `ipfw` changes nothing; Google's record also offers h3 and loads), the trust evaluation (the error carries the chain pearos.xyz, WE1, GTS Root R4 that trustd built; trustd is idle), the HTTP server, a crash (the Networking process stays up and idle: only mach_msg and workq waits).  What is left that is specific to these hosts is **Encrypted Client Hello** (the `ech=` parameter of the HTTPS record that our mdnsresponder passes through as Apple's does).  Not analysed further: what Network.framework waits for after an ECH handshake (an answer of a service, an HPKE call?).  Open.
+
+### Pafari
+
+`Pafari file:///...` opens and draws a local page (window, toolbar, page) and a click on its link to `http://127.0.0.1:8080/index.html` reaches the server (the request is in the log), but the window stays at about 10 %: the UI process starts two new WebContent processes for the cross-origin load (a process swap) and both sit idle in `mach_msg`.  Not investigated.  Pafari given an `https://` URL on the command line shows no window (it takes a file path there).
+
+### State and what is not verified
+
+* Verified on the VM: `http://IP:port/`, `http://localhost:port/`, `http://name:port/` in `wkwin` (drawn); https for the sites of the table.
+* Not verified: https with ECH (Cloudflare), Pafari loading a page over the network, `takeSnapshotWithConfiguration:`, `WKDownload`, cookies and the network cache across runs, the first-request latency (about 6 s for the preconnect and the Networking start).
+* ISO rebuild needed for: `darwinator` (`fix/necp-add-flow`), `d` (`darwin/mdnsresponder` and its job are in `main` but not in dv18), `Security` (trustd, `Certificates.bundle`, the two jobs: `iso/build.sh` does not install them yet), plus the earlier list of section 14.  The WebKit XPC bundles are still dev only (`macdeps` `feature/webkit-xpc`).
