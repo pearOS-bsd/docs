@@ -300,3 +300,24 @@ Darwin's `cmsghdr` data starts at a multiple of 4 (12-byte header), FreeBSD's at
      interface_index: uint64, hostname: string, delegate_id: data(32), protocols: uint64, service_scheme: "_443._https"}}
 
 The reply format is unknown (the client is in libdns_services of the cache; decompile it with rea, or watch the Mac).  Next: a `com.apple.dnssd.service` daemon in `d` that answers `getaddrinfo` (and `queryrecord`...) from `getaddrinfo(3)` of FreeBSD, with that reply format.  Fraction: request seen 1 of N commands; reply 0.
+
+## 13. Pafari (our Safari) needs this of the web view (2026-12-18)
+
+`apps/pafari` uses only public API: `WKWebView`, `WKWebViewConfiguration`, `WKWebsiteDataStore` (`nonPersistentDataStore` for a private window), `WKNavigationDelegate` (policy for navigation and responses, downloads through `WKDownload`), `WKUIDelegate` (new windows, JavaScript panels, file panel), `takeSnapshotWithConfiguration:` (tab overview thumbnails), `pageZoom`, `reload`, `reloadFromOrigin`, `goBack` / `goForward`, KVO of `title`, `URL`, `loading`, `estimatedProgress`, `canGoBack`, `canGoForward`.  It builds against the Mac's WebKit; the same source compiles against the port when WebKit.framework has these symbols.
+
+What pearOS lacks today for Pafari's page view (from sections 3, 9-12):
+
+| need | state |
+|---|---|
+| WebContent, Networking and GPU services start and answer | **works** for `loadHTMLString:` and JavaScript (section 9) |
+| a URL load by IP address over TCP | **works** (section 11: NECP, `connectx`) |
+| a URL load by host name | **missing**: `com.apple.dnssd.service` (section 12), so the Smart Search capsule cannot load `https://name/` yet |
+| HTTPS | **not tested** (TLS agents of Network.framework, `trustd`, certificate store) |
+| drawing the page into a window | **missing**: `CAContext` in WebContent and `CALayerHost` in the UI process against our WindowServer (section 11 open item 1); until then no pixel of a page is drawn and `takeSnapshot` is unproven |
+| `WKDownload` | untested (needs the file coordination and `quarantine` calls of Networking) |
+| `WKWebsiteDataStore` persistence and the private store | untested (`com.apple.WebKit.Networking` sandbox directories work, section 10) |
+| entitlements | `csops` blobs are off by default; WebKit's cross-process checks need `sysctl kern.darwinator.entitlements=1` |
+| media, WebGPU, WebRTC | GPU process starts, nothing asked of it |
+| `sqlite3` (Pafari's History.db), `libicucore`, `Security` | from the cache; `/usr/share/icu/icudt78l.dat` must be on the disk |
+
+Pafari itself needs, besides WebKit: NSToolbar (unified style, `NSMenuToolbarItem`, `NSToolbarItemGroup`, `NSSharingServicePickerToolbarItem`), `NSSplitViewController` sidebar items drawn as the floating glass panel, `NSPopover`, `NSTabViewController` with toolbar style, system symbols (CoreGlyphs).  Whether each of these draws on pearOS's AppKit was not tried; the Mac VM run (apps `feature/pafari`) used Apple's AppKit.
