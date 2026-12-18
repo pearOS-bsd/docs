@@ -64,14 +64,14 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | CalendarFileHandler | /System/Library/CoreServices | com.apple.CalendarFileHandler | AppKit | 44 | 1.4 | 2 | 0 | 1 | 1 | no |  |  |
 | Memory Slot Utility | /System/Library/CoreServices | com.apple.MemorySlotUtility | AppKit | 44 | 0.3 | 1 | 0 | 1 | 1 | no |  | written (apps/memoryslotutility, branch feature/memoryslotutility, not merged to main) |
 | Automator Installer | /System/Library/CoreServices | com.apple.AutomatorInstaller | AppKit | 46 | 2.0 | 0 | 0 | 1 | 1 | no |  |  |
-| Pass Viewer | /System/Library/CoreServices | com.apple.Pass-Viewer | AppKit | 48 | 3.2 | 2 | 0 | 1 | 1 | no |  |  |
+| Pass Viewer | /System/Library/CoreServices | com.apple.Pass-Viewer | AppKit | 48 | 3.2 | 2 | 0 | 1 | 1 | no |  | 2026-12-18 12 s probe: menu bar (File: New, Open...) but no window; needs a .pkpass; not written |
 | RegisterPluginIMApp | /System/Library/CoreServices | com.apple.pluginIM.pluginIMRegistrator | AppKit | 48 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
 | UIKitSystem | /System/Library/CoreServices | com.apple.UIKitSystemApp | none/C | 48 | 0.2 | 2 | 0 | 0 | 1 | no |  |  |
 | RapportUIAgent | /System/Library/CoreServices | com.apple.RapportUIAgent | AppKit | 49 | 0.3 | 3 | 0 | 0 | 1 | no |  |  |
 | Coverage Details | /System/Library/CoreServices | com.apple.NewDeviceOutreachApp | AppKit | 50 | 0.3 | 1 | 1 | 0 | 1 | no |  |  |
 | AppleScript Utility | /System/Library/CoreServices | com.apple.AppleScriptUtility | AppKit | 52 | 2.0 | 1 | 0 | 1 | 1 | yes | PearScript Utility |  |
 | Automator Application Stub | /System/Library/CoreServices | com.apple.Automator.Automator-Application-Stub | AppKit | 52 | 2.9 | 1 | 0 | 0 | 1 | no |  |  |
-| Install in Progress | /System/Library/CoreServices | com.apple.PackageUIKit.Install-in-Progress | AppKit | 54 | 0.6 | 2 | 0 | 1 | 1 | no |  |  |
+| Install in Progress | /System/Library/CoreServices | com.apple.PackageUIKit.Install-in-Progress | AppKit | 54 | 0.6 | 2 | 0 | 1 | 1 | no |  | 2026-12-18 12 s probe: process ends, no window (started by the installer); not written |
 | JavaLauncher | /System/Library/CoreServices | com.apple.JavaLauncher | AppKit | 54 | 1.2 | 1 | 0 | 1 | 1 | no |  |  |
 | TextInputSwitcher | /System/Library/CoreServices | com.apple.TextInputSwitcher | AppKit | 54 | 0.2 | 1 | 1 | 1 | 1 | no |  |  |
 | Database Events | /System/Library/CoreServices | com.apple.databaseevents | AppKit | 63 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
@@ -90,7 +90,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | AirPort Base Station Agent | /System/Library/CoreServices | com.apple.AirPortBaseStationAgent | none/C | 122 | 0.3 | 1 | 0 | 0 | 1 | yes | PirPort Base Station Agent |  |
 | Digital Color Meter | /System/Applications/Utilities | com.apple.DigitalColorMeter | AppKit | 128 | 2.4 | 1 | 0 | 1 | 1 | no |  | done: apps/digitalcolormeter |
 | MTLReplayer | /System/Library/CoreServices | com.apple.MTLReplayer | AppKit | 135 | 0.9 | 3 | 1 | 0 | 1 | no |  |  |
-| ScreenSaverEngine | /System/Library/CoreServices | com.apple.ScreenSaver.Engine | AppKit | 34 | 1.4 | 0 | 3 | 1 | 2 | no |  |  |
+| ScreenSaverEngine | /System/Library/CoreServices | com.apple.ScreenSaver.Engine | AppKit | 34 | 1.4 | 0 | 3 | 1 | 2 | no |  | 2026-12-18 probe: full-screen saver view, no window for Accessibility, menu Quit/Edit only; loads the chosen .saver module; not written |
 | ShortcutsActions | /System/Library/CoreServices | com.apple.ShortcutsActions | SwiftUI | 38 | 0.1 | 0 | 0 | 0 | 2 | no |  |  |
 | SystemIntents | /System/Library/CoreServices | com.apple.SystemIntents | SwiftUI | 39 | 0.1 | 1 | 0 | 0 | 2 | no |  |  |
 | MusicRecognitionMac | /System/Library/CoreServices | com.apple.musicrecognition.mac | SwiftUI | 40 | 2.2 | 0 | 0 | 0 | 2 | no |  |  |
@@ -111,7 +111,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | ThermalTrap | /System/Library/CoreServices | com.apple.ThermalTrap | AppKit | 100 | 0.3 | 0 | 0 | 3 | 2 | no |  |  |
 | ProfileHelper | /System/Library/CoreServices | com.apple.mcx.ProfileHelper | AppKit | 105 | 1.3 | 2 | 4 | 0 | 2 | no |  |  |
 | Captive Network Assistant | /System/Library/CoreServices | com.apple.CaptiveNetworkAssistant | AppKit | 107 | 0.4 | 3 | 2 | 2 | 2 | no |  | no window (probe, 2026-12-18; shown only when a captive portal is detected): nothing to write |
-| Expansion Slot Utility | /System/Library/CoreServices/Applications | com.apple.ExpansionSlotUtility | AppKit | 108 | 1.1 | 1 | 0 | 4 | 2 | no |  |  |
+| Expansion Slot Utility | /System/Library/CoreServices/Applications | com.apple.ExpansionSlotUtility | AppKit | 108 | 1.1 | 1 | 0 | 4 | 2 | no |  | done: `apps/expansionslotutility` (the not-intended-for-this-system alert, 260 x 218, menus Expansion Slot Utility and File) |
 | KeyboardSetupAssistant | /System/Library/CoreServices | com.apple.KeyboardSetupAssistant | AppKit | 112 | 2.9 | 3 | 0 | 3 | 2 | no |  | exists: apps/ksa (GNUstep); 2026-12-18 probe of the original: bundle is KeyboardSetupAssistant.app, one 800x632 window "Keyboard Setup Assistant" at (240,84) with Quit and Continue at the bottom |
 | Migration Assistant | /System/Applications/Utilities | com.apple.MigrateAssistant | AppKit | 114 | 1.3 | 8 | 0 | 4 | 2 | no |  | written (apps/migrationassistant): intro page only (no transfer) |
 | UnmountAssistantAgent | /System/Library/CoreServices | com.apple.UnmountAssistantAgent | AppKit | 126 | 0.9 | 4 | 0 | 1 | 2 | no |  |  |
@@ -126,14 +126,14 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | BluetoothSetupAssistant | /System/Library/CoreServices | com.apple.BluetoothSetupAssistant | AppKit | 155 | 1.9 | 1 | 0 | 3 | 2 | no |  |  |
 | Directory Utility | /System/Library/CoreServices/Applications | com.apple.DirectoryUtility | AppKit | 168 | 3.8 | 1 | 0 | 5 | 2 | no |  |  |
 | NetAuthAgent | /System/Library/CoreServices | com.apple.NetAuthAgent | AppKit | 177 | 1.4 | 5 | 0 | 5 | 2 | no |  |  |
-| DVD Player | /System/Library/CoreServices/Applications | com.apple.DVDPlayer | AppKit | 187 | 3.5 | 1 | 0 | 1 | 2 | no |  |  |
+| DVD Player | /System/Library/CoreServices/Applications | com.apple.DVDPlayer | AppKit | 187 | 3.5 | 1 | 0 | 1 | 2 | no |  | done: `apps/dvdplayer` (empty grey Viewer 731 x 576, all menus, disc items dimmed; no DVD engine, so Open DVD Media says playback is unavailable) |
 | Stickies | /System/Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no |  | done: apps/stickies |
 | System Events | /System/Library/CoreServices | com.apple.systemevents | AppKit | 201 | 0.8 | 2 | 0 | 1 | 2 | no |  |  |
-| Installer Progress | /System/Library/CoreServices | com.apple.Installer-Progress | AppKit | 205 | 0.5 | 4 | 0 | 1 | 2 | no |  |  |
+| Installer Progress | /System/Library/CoreServices | com.apple.Installer-Progress | AppKit | 205 | 0.5 | 4 | 0 | 1 | 2 | no |  | 2026-12-18 12 s probe: process ends, no window (started by the installer); not written |
 | SpacesTouchBarAgent | /System/Library/CoreServices | com.apple.SpacesTouchBarAgent | AppKit | 222 | 0.5 | 2 | 0 | 0 | 2 | no |  |  |
 | iCloud | /System/Library/CoreServices | com.apple.CloudKit.ShareBear | AppKit | 222 | 3.1 | 3 | 2 | 1 | 2 | yes | Pear Cloud | no window (12 s probe, 2026-12-18; process starts, no window): nothing to write |
 | IOUIAgent | /System/Library/CoreServices | com.apple.IOUIAgent | AppKit | 224 | 0.6 | 2 | 1 | 0 | 2 | no |  |  |
-| Desk View | /System/Library/CoreServices/Applications | com.apple.DeskCam | AppKit | 229 | 2.9 | 2 | 0 | 0 | 2 | no |  |  |
+| Desk View | /System/Library/CoreServices/Applications | com.apple.DeskCam | AppKit | 229 | 2.9 | 2 | 0 | 0 | 2 | no |  | done: `apps/deskview` (907 x 680 dark window, Share with Desk View sheet, menus; no camera, Start Desk View dimmed; layout under the sheet not seen) |
 | NowPlayingTouchUI | /System/Library/CoreServices | com.apple.NowPlayingTouchUI | AppKit | 240 | 0.6 | 4 | 0 | 1 | 2 | no |  |  |
 | Certificate Assistant | /System/Library/CoreServices | com.apple.CertificateAssistant | AppKit | 254 | 9.3 | 0 | 0 | 5 | 2 | no |  |  |
 | Installer | /System/Library/CoreServices | com.apple.installer | AppKit | 274 | 5.3 | 8 | 0 | 2 | 2 | no |  |  |
@@ -168,12 +168,12 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Console | /System/Applications/Utilities | com.apple.Console | AppKit | 699 | 3.2 | 2 | 0 | 14 | 3 | no |  | done (apps/console, merged to main) |
 | Boot Camp Assistant | /System/Applications/Utilities | com.apple.bootcampassistant | AppKit | 730 | 5.2 | 5 | 0 | 11 | 3 | yes | Boot Pamp Assistant | written (apps/bootcampassistant): Introduction page only (no partitioning) |
 | Photo Booth | /System/Applications | com.apple.PhotoBooth | AppKit | 797 | 5.9 | 7 | 2 | 4 | 3 | yes | Photo Pooth | written (apps/photobooth, branch feature/photobooth, not merged to main) |
-| Medical Imaging Calibrator | /System/Library/CoreServices | com.apple.MedicalImagingCalibrator | none/C | 814 | 4.4 | 0 | 2 | 0 | 3 | no |  |  |
+| Medical Imaging Calibrator | /System/Library/CoreServices | com.apple.MedicalImagingCalibrator | none/C | 814 | 4.4 | 0 | 2 | 0 | 3 | no |  | 2026-12-18: `open` fails on the x86 Mac VM ("incorrect executable format": arm64-only binary); no window seen; not written |
 | Clock | /System/Applications | com.apple.clock | AppKit | 897 | 8.3 | 15 | 7 | 0 | 3 | no |  | written (apps/clock, branch feature/clock, not merged to main) |
 | Audio MIDI Setup | /System/Applications/Utilities | com.apple.audio.AudioMIDISetup | AppKit | 1182 | 13.2 | 2 | 0 | 14 | 3 | no |  | written (apps/audiomidisetup, branch feature/audiomidisetup, not merged to main) |
 | Terminal | /System/Applications/Utilities | com.apple.Terminal | AppKit | 1194 | 7.7 | 2 | 0 | 12 | 3 | no |  | exists: apps/terminal (GNUstep) |
 | Disk Utility | /System/Applications/Utilities | com.apple.DiskUtility | AppKit | 1253 | 7.3 | 12 | 0 | 30 | 3 | no |  | written (apps/diskutility, branch feature/diskutility, not merged to main) |
-| Pro Display Calibrator | /System/Library/CoreServices | com.apple.displaycalibrator | AppKit | 1331 | 7.5 | 9 | 2 | 1 | 3 | yes | Pear Display Calibrator |  |
+| Pro Display Calibrator | /System/Library/CoreServices | com.apple.displaycalibrator | AppKit | 1331 | 7.5 | 9 | 2 | 1 | 3 | yes | Pear Display Calibrator | done: `apps/prodisplaycalibrator` (496 x 636, the cannot-be-calibrated state: display name, serial, Not supported; tiles dimmed; no Pro Display support) |
 | ManagedClient | /System/Library/CoreServices | com.apple.ManagedClient | AppKit | 1635 | 16.9 | 16 | 0 | 0 | 3 | no |  |  |
 | Grapher | /System/Applications/Utilities | com.apple.grapher | AppKit | 1846 | 18.6 | 1 | 0 | 22 | 3 | no |  | written (apps/grapher, branch feature/grapher, not merged to main) |
 | Passwords | /System/Applications | com.apple.Passwords | SwiftUI+AppKit | 111 | 4.4 | 2 | 19 | 0 | 4 | no |  |  |
@@ -188,7 +188,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | PIPAgent | /System/Library/CoreServices | com.apple.PIPAgent | SwiftUI+AppKit | 561 | 1.3 | 2 | 0 | 0 | 4 | no |  |  |
 | Keychain Access | /System/Library/CoreServices/Applications | com.apple.keychainaccess | SwiftUI+AppKit | 648 | 3.8 | 1 | 0 | 17 | 4 | yes | Keyring Access | written (apps/keychainaccess, branch feature/keychainaccess, not merged to main) |
 | Print Center | /System/Applications/Utilities | com.apple.printcenter | SwiftUI+AppKit | 691 | 4.3 | 5 | 1 | 0 | 4 | no |  | done: apps/printcenter (No Printers state, menus; printers and jobs not written) |
-| WidgetKit Simulator | /System/Library/CoreServices | com.apple.widgetkit.simulator | SwiftUI+AppKit | 726 | 4.1 | 5 | 4 | 2 | 4 | yes | Widget Simulator |  |
+| WidgetKit Simulator | /System/Library/CoreServices | com.apple.widgetkit.simulator | SwiftUI+AppKit | 726 | 4.1 | 5 | 4 | 2 | 4 | yes | Widget Simulator | 2026-12-18 measured, not written: "Choose a Widget" 800 x 500 at (240,82), source list (Batteries, Calculator, Calendar, Clock, Contacts, ...) and the widgets of the chosen app ("Status - BatteriesAvocadoWidget"), Cancel / Open; needs the system's WidgetKit extensions |
 | screencaptureui | /System/Library/CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  |  |
 | Home | /System/Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  | written (apps/home, feature/home): signed-out window and menus; HomeKit not available; original is Mac Catalyst |
 | Screen Sharing | /System/Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  | done: apps/screensharing (window, sidebar, toolbar, menus; connections not written) |
@@ -237,10 +237,10 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | VoiceOver | /System/Library/CoreServices | com.apple.VoiceOver | none/C | 44 | 1.0 | 2 | 4 | 0 | 2 | check | VoicePear |  |
 | Magnifier | /System/Applications/Utilities | com.apple.Magnifier | SwiftUI | 52 | 1.1 | 1 | 5 | 1 | 2 | no |  | done: apps/magnifier (window, sidebar, menus; capture and filters not written) |
 | UniversalAccessControl | /System/Library/CoreServices | com.apple.UniversalAccessControl | AppKit | 103 | 0.6 | 5 | 1 | 6 | 2 | no |  |  |
-| Dwell Control | /System/Library/CoreServices | com.apple.DwellControl | AppKit | 112 | 0.3 | 4 | 0 | 0 | 2 | no |  |  |
-| Accessibility Reader | /System/Library/CoreServices | com.apple.accessibility.AccessibilityReader | SwiftUI+AppKit | 264 | 1.0 | 6 | 1 | 0 | 3 | no |  |  |
+| Dwell Control | /System/Library/CoreServices | com.apple.DwellControl | AppKit | 112 | 0.3 | 4 | 0 | 0 | 2 | no |  | 2026-12-18 12 s probe: the process ends at once, no window (an agent started by Switch Control/Dwell settings); not written |
+| Accessibility Reader | /System/Library/CoreServices | com.apple.accessibility.AccessibilityReader | SwiftUI+AppKit | 264 | 1.0 | 6 | 1 | 0 | 3 | no |  | 2026-12-18 12 s probe: menu bar (File > New Window, New Tab) but no window; the trigger (text sent from another app) is not known; not written |
 | AccessibilityUIServer | /System/Library/CoreServices | com.apple.AccessibilityUIServer | SwiftUI+AppKit | 122 | 1.6 | 7 | 109 | 0 | 5 | no |  |  |
-| VoiceOver Utility | /System/Applications/Utilities | com.apple.VoiceOverUtility | SwiftUI+AppKit | 1532 | 12.8 | 22 | 1 | 37 | 5 | check | VoicePear Utility |  |
+| VoiceOver Utility | /System/Applications/Utilities | com.apple.VoiceOverUtility | SwiftUI+AppKit | 1532 | 12.8 | 22 | 1 | 37 | 5 | check | VoicePear Utility | 2026-12-18 12 s probe on the Mac VM: process starts, no window, no menu bar (the window needs VoiceOver turned on); not written |
 | AppleMobileDeviceHelper | /Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileDeviceHelper | none/C | 124 | 0.3 | 2 | 0 | 0 | 1 | contains Apple | PearMobileDeviceHelper |  |
 | Cocoa-AppleScript Applet | /Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  | no window (60 s probe, activated, 2026-12-18): nothing to write |
 | Droplet with Settable Properties | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.droplet-with-settable-properties-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
@@ -353,13 +353,13 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | SSMenuAgent | /System/Library/CoreServices/RemoteManagement | com.apple.SSMenuAgent | AppKit | 247 | 2.4 | 2 | 8 | 1 | 3 | no |  |  |
 | Assistive Control | /System/Library/Input Methods | com.apple.inputmethod.AssistiveControl | AppKit | 847 | 3.1 | 10 | 0 | 8 | 3 | no |  |  |
 | CharacterPalette | /System/Library/Input Methods | com.apple.CharacterPaletteIM | AppKit | 360 | 5.4 | 4 | 14 | 15 | 3 | no |  |  |
-| Live Captions | /System/Library/PrivateFrameworks/AccessibilitySharedSupport.framework/Versions/A/Resources | com.apple.accessibility.LiveTranscriptionAgent | SwiftUI+AppKit | 440 | 0.5 | 5 | 0 | 1 | 3 | no |  |  |
-| LiveSpeech | /System/Library/PrivateFrameworks/AccessibilitySharedSupport.framework/Versions/A/Resources | com.apple.accessibility.LiveSpeech | SwiftUI+AppKit | 299 | 0.3 | 4 | 0 | 1 | 3 | no |  |  |
+| Live Captions | /System/Library/PrivateFrameworks/AccessibilitySharedSupport.framework/Versions/A/Resources | com.apple.accessibility.LiveTranscriptionAgent | SwiftUI+AppKit | 440 | 0.5 | 5 | 0 | 1 | 3 | no |  | 2026-12-18 12 s probe: no process stays, no window (agent of the Live Captions switch); not written |
+| LiveSpeech | /System/Library/PrivateFrameworks/AccessibilitySharedSupport.framework/Versions/A/Resources | com.apple.accessibility.LiveSpeech | SwiftUI+AppKit | 299 | 0.3 | 4 | 0 | 1 | 3 | no |  | 2026-12-18 12 s probe: no process stays, no window (agent of the Live Speech switch); not written |
 | AutoFillPanelService | /System/Library/PrivateFrameworks/AutoFillUI.framework/Contents | com.apple.AutoFillPanelService | AppKit | 61 | 1.4 | 4 | 8 | 1 | 3 | no |  |  |
 | imagent | /System/Library/PrivateFrameworks/IMCore.framework | com.apple.imagent | none/C | 704 | 0.6 | 14 | 0 | 0 | 3 | no |  |  |
 | IMAutomaticHistoryDeletionAgent | /System/Library/PrivateFrameworks/IMDPersistence.framework | com.apple.IMAutomaticHistoryDeletionAgent | none/C | 48 | 0.0 | 9 | 0 | 0 | 3 | no |  |  |
 | IMTransferAgent | /System/Library/PrivateFrameworks/IMTransferServices.framework | com.apple.imtransferservices.IMTransferAgent | none/C | 66 | 0.1 | 14 | 0 | 0 | 3 | no |  |  |
-| VoiceOver Quickstart | /System/Library/PrivateFrameworks/ScreenReader.framework/Versions/A/Resources | com.apple.VoiceOverQuickstart | AppKit | 36 | 24.5 | 1 | 0 | 27 | 3 | check | VoicePear Quickstart |  |
+| VoiceOver Quickstart | /System/Library/PrivateFrameworks/ScreenReader.framework/Versions/A/Resources | com.apple.VoiceOverQuickstart | AppKit | 36 | 24.5 | 1 | 0 | 27 | 3 | check | VoicePear Quickstart | done: `apps/voiceoverquickstart` (900 x 612 window, page 1, the turn-on dialog; pages 2-11 and the practice need VoiceOver: not written) |
 | SoftwareUpdateNotificationManager | /System/Library/PrivateFrameworks/SoftwareUpdate.framework/Versions/A/Resources | com.apple.SoftwareUpdateNotificationManager | AppKit | 329 | 2.2 | 10 | 0 | 1 | 3 | no |  |  |
 | Accessibility Tutorial | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.AccessibilityOnboarding | SwiftUI+AppKit | 93 | 1.8 | 4 | 0 | 0 | 3 | no |  | done: apps/accessibilitytutorial (home page, menus; lessons not written) |
 | PasswordManagerBrowserExtensionHelper | /System/Volumes/Preboot/Cryptexes/App/System/Library/CoreServices | com.apple.PasswordManagerBrowserExtensionHelper | AppKit | 201 | 0.9 | 3 | 14 | 2 | 3 | no |  |  |
