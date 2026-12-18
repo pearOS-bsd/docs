@@ -25,9 +25,17 @@ The workflow is the framework's own, as in the original: double-click loads the 
 
 Verified on the Mac VM (our app against the original, same steps): the chooser, adding Get Specified Text, Run (log rows, durations, status bar, tooltip), Cmd-S (title becomes T1, "Edited" disappears, `T1.workflow` has `Contents/document.wflow`, `Info.plist`, `QuickLook/Thumbnail.png` like the original's), Step. The `.action` parameter view comes from Apple's own bundle, so on pearOS it needs `Automator.framework` from macdeps.
 
+### Card width and opened workflows (2026-12-18, third pass, Mac VM)
+
+Cause found with `AM_DEBUG=1` and a temporary set of experiments (removed again): on this setup `AMWorkflowView` has no action view controllers (`actionViewControllers` is nil whatever is called: `loadWorkflow:`, `invalidateActionLayout`, `updateConstraints`, a fresh controller and view pair) and creates no layout constraints for its cards. Every `AMActionView` therefore stays at the width of its nib (209) at the origin; the card sets `translatesAutoresizingMaskIntoConstraints = NO`, so a frame set from outside does not hold either (the solver wins). Why the original's Automator gets a full-width card from the same framework is not known (it probably builds the view hierarchy differently; not decompiled: owner's order).
+
+Fix in ours: after an action is added or a workflow is opened (and on resize) the app pins every card to the workflow view with constraints: leading and trailing 7 points, the first card 7 below the top, the next 7 below the previous one (`relayoutCards`, repeated 0.3, 1 and 2 s later because the framework adds the card views late for an opened file). Result on the VM: the card is 603 wide in a 617 wide area (frame {7,7,603,173}) like the original's, a workflow opened from a file shows its card and runs ("Get Specified Text completed", "Workflow completed", 0.002 s and 0.188 s). Pictures `automator-card-full.png`, `automator-opened-full.png`, `automator-opened-run-full.png`.
+
+Still different: the card height is the nib's 173 (the original's card is about 150 high in `automator-apple-run-full.png`), and the card is not draggable or reorderable.
+
 ## Not done
 
-- The card is about 195 points wide in ours and fills the area in the original (the framework lays the card out from the view width; the cause was not found, `AM_DEBUG=1` logs the view tree). A workflow opened from a file shows its actions to `AMWorkflow` but no cards yet (same layout problem).
+- Cards of several actions are stacked by the same code but were not looked at with two actions; the original's drag and drop of actions into the workflow area is not written.
 - Variables tab (list and tree), Media browser, Most Used and Recently Added contents, the header views of the other document types (Quick Action, Folder Action ... have their own bar on top of the workflow), Record.
 - Library icons: ours uses the icon of the named application; the original's pictures were not matched one by one.
 - Not compared: running a workflow with real input, the Results and Options tabs of a card, Application and other document types saved.

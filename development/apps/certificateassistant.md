@@ -32,7 +32,22 @@ Window top is y = 95 (the first round wrote 111); height 446 for Introduction an
 
 All five other choices open their measured pages (texts and positions from the accessibility tree); the override flow is written up to Basic Constraints Extension. Continue / Create on the CA, request, default-CA and evaluation pages and Continue after Basic Constraints show "This step is not written yet" (an honest alert, nothing is created). Creating a certificate for yourself (default path) is the only one that creates anything. The window top and the heights were corrected to the measured ones.
 
-Verified on the Mac VM: the Create a Certificate Authority page matches the original's elements and positions (accessibility tree) and "Use your CA" shows the same alert text. The other pages and the override flow were built (compiled) and not yet looked at in a screenshot: the VM's screen capture failed in the last runs (a TCC prompt for sshd-keygen-wrapper blocked it).
+Verified on the Mac VM: the Create a Certificate Authority page matches the original's elements and positions (accessibility tree) and "Use your CA" shows the same alert text. The other pages were compared in screenshots in the verification pass below (the override flow pages after "Let me override defaults" were measured on the original but their screenshots were not compared one by one).
+
+### Verification pass (2026-12-18, Mac VM, screenshots of original and ours, same click sequence)
+
+Original and ours were driven through Options -> every choice (alert OK, Go Back) and the override flow, with a screenshot and an accessibility dump of each page (pictures `certificateassistant-{request,setdefault,evaluate,create}[-full].png` ours, `certificateassistant-apple-{request,setdefault,evaluate}-full.png` original). The first measurement was partly wrong: the radio buttons of the choices after "Use your CA" were never pressed because the loop left the Options page, so the "original" pages 3 to 5 were the Options page. Fixed in the harness (it checks for the Options page before pressing a choice).
+
+Found and fixed:
+
+- the white box around the page has a grey line (170/255) in the original, ours was almost invisible;
+- the Request and Evaluate pages use small controls in the original (11 point labels and fields, 16 high radios and boxes), ours had 13 point;
+- the Request page fields show the placeholder "Required" (User Email Address and CA Email Address);
+- the list of "Set the default CA" has no column header and a permanent scroll bar (original list 381 x 134);
+- the "no configured Certificate Authorities" alert uses the caution style (yellow triangle with the app icon);
+- the window is 462 high on every page after Options in the original (ours 450 or 467 before).
+
+Still different: the original draws a faded certificate picture on the left (Apple artwork, blank in ours), body text sits 3 to 5 points lower in ours (the original's run measured the window at y 94, earlier runs at 95), the original's window height was 467 on the Create page in an earlier run and 462 in this one (not explained).
 
 ## Not done
 

@@ -43,7 +43,16 @@ Same window size and position, list, canvas, inspector and menu titles. Add Pane
 
 The collection is a real package: it is read from the same path (or `PE_DOC`) and written the same way (Contents/Info.plist, Resources/PanelDefinitions.plist, Resources/AssetIndex.plist). The panel list shows the `Name` of each panel in `DisplayOrder`; Add Panel adds a `USER.<uuid>` panel with the measured defaults, Remove Panel removes one, Add Button adds the measured button object to the selected panel and draws it on the canvas, Cmd-S saves, the subtitle shows "Edited". A copy of the original's saved package (with one panel and one button) is the test input.
 
-Verified on the Mac VM: our app opened that copy (list "New Panel", sidebar, inspector as before), Add Button drew the "untitled" button within 5 points of where the original draws it (586,366 against 586,371), Add Panel added a second row, Cmd-S wrote Info.plist, PanelDefinitions.plist and AssetIndex.plist with two panels and the buttons in the measured format. A DisplayOrder clash (new panel got 1 like the first) was found there and fixed afterwards (the first panel is 1, the next is the highest plus one); that fix and the window frame change (1100 x 700 at 90,35) were not built or run again.
+Verified on the Mac VM: our app opened that copy (list "New Panel", sidebar, inspector as before), Add Button drew the "untitled" button within 5 points of where the original draws it (586,366 against 586,371), Add Panel added a second row, Cmd-S wrote Info.plist, PanelDefinitions.plist and AssetIndex.plist with two panels and the buttons in the measured format. A DisplayOrder clash (new panel got 1 like the first) was found there and fixed afterwards (the first panel is 1, the next is the highest plus one).
+
+### Verification pass (2026-12-18, Mac VM, rebuilt from apps main)
+
+Rebuilt and run next to the original in one session (pictures `paneleditor-window-full.png` ours, `paneleditor-apple-full.png` original):
+
+- The DisplayOrder fix holds: after Add Panel and Cmd-S the saved `PanelDefinitions.plist` has DisplayOrder 1 and 2.
+- Window: ours 1100 x 700 at (90,35) (CGWindowList). The original's frame is 1100 x 699..700 at y 30..35 and differs between launches, so the y value is not reproducible.
+- Differences found in the pictures and fixed: the sidebar was a white list (now a source list with the glass behind it and the selection 250 wide), the graph paper (the original draws 2 point lines every 5 points, every 25, 50 and 100 points in four colours: measured pixel values are in `PEPaper`), the inspector (left edge 21 points in for the title, 41 for labels and controls, controls 218 wide, rows at the measured centres), the toolbar glyphs (Preview is `play.square`, Group and Ungroup are `square.on.square.squareshape.controlhandles` and `squareshape.controlhandles.on.squareshape.controlhandles`, Inspector is a custom item with `info.circle`, so every item is a round glass button as in the original) and the inspector width (299).
+- Still different: the graph paper grid is not aligned to the original's scroll offset, the scroll thumbs differ (the original's canvas is smaller and scrolled), the original's sidebar row is 3 points higher.
 
 ## Not done
 
