@@ -413,3 +413,33 @@ What was excluded for the Cloudflare case: QUIC (blocking UDP 443 with `ipfw` ch
 * Verified on the VM: `http://IP:port/`, `http://localhost:port/`, `http://name:port/` in `wkwin` (drawn); https for the sites of the table.
 * Not verified: https with ECH (Cloudflare), Pafari loading a page over the network, `takeSnapshotWithConfiguration:`, `WKDownload`, cookies and the network cache across runs, the first-request latency (about 6 s for the preconnect and the Networking start).
 * ISO rebuild needed for: `darwinator` (`fix/necp-add-flow`), `d` (`darwin/mdnsresponder` and its job are in `main` but not in dv18), `Security` (trustd, `Certificates.bundle`, the two jobs: `iso/build.sh` does not install them yet), plus the earlier list of section 14.  The WebKit XPC bundles are still dev only (`macdeps` `feature/webkit-xpc`).
+
+## 16. https://pearos.xyz and Pafari, second round (2026-12-19)
+
+### The DNS answer is not the cause (compared record by record with the Mac)
+
+`d/darwin/mdnsresponder/test/dnssdgai` (Apple's client of `com.apple.dnssd.service`) now also prints what Network.framework reads from an HTTPS result (service priority, target name, port, `ech` size, the `alpn` values, the address hints; the `ech` accessor takes a second argument, a `size_t *`).  Run on the Mac VM (real mDNSResponder, macOS 26.7.2) and on the pearOS VM (our daemon), `pearos.xyz` with `_443._https`:
+
+| field | Mac | pearOS |
+|---|---|---|
+| A results | 104.21.35.200, 172.67.179.26, protocol 1, ifindex 0 | the same |
+| HTTPS result (type 5) | priority 1, name `pearos.xyz`, port 0, alpn `h3`, `h2`, hints 104.21.35.200, 172.67.179.26, 2606:4700:3036::6815:23c8, 2606:4700:3036::ac43:b31a | identical; `ech` 71 bytes |
+| AAAA results | none (the Mac VM has no IPv6) | 2 (the VM has no IPv6 either; the real daemon does not report them) |
+
+The only difference is the AAAA rows.  Experiments with our daemon on the load of `https://pearos.xyz/bsd` (each checked with `dnssdgai` that it took effect): without the AAAA rows; without `ech`; with `alpn` = `h2` only; without the hints; with `ech` and `h3` both removed: **no change**.  Also without any HTTPS record (the name from `/etc/hosts`): the same.  The one success of that case in the first round was not reproducible.  The Mac loads the same page with the same wkwin (`didCommit`, `didFinish`).
+
+### What was fixed on the way: Darwin's IPPROTO_IP option numbers
+
+A dtrace of `kern_setsockopt` of the Networking process showed `setsockopt(IPPROTO_IP, 28)` failing with ENOPROTOOPT on every UDP socket: Darwin's `IP_RECVTTL` 24, `IP_RECVTOS` 27, `IP_DONTFRAG` 28 are FreeBSD's 65, 68, 67.  `darwinator` `fix/ip-sockopts` (e51a733): setsockopt / getsockopt and the control-message types of `sendmsg` / `recvmsg` at level IPPROTO_IP are converted; `tests/webkit/kern` has 4 checks.  It did not change the load of `pearos.xyz`.
+
+### What was excluded for the load that does not start
+
+* QUIC / HTTP/3: with UDP 443 dropped (ipfw `deny`) or answered with ICMP unreachable (`unreach port`), and with `h3` removed from the record, the same.  `www.google.com` (record `alpn=h2,h3`) also tries QUIC and loads.
+* Trust: `trusteval` of the chain pearos.xyz, WE1, GTS Root R4 gives TRUSTED, chain 3, in 0.08 s; trustd makes the same number of calls for `pearos.xyz` (6) and for `www.freebsd.org` (7).
+* The HTTP/2 connection: the TLS 1.3 handshake, the connection preface and the SETTINGS acknowledgement complete.  That first connection carries no request on any site (github.com, www.python.org show the same preface-only connection); the request goes over a second connection that WebKit opens about 5 to 6 s later (github: 381 bytes of HEADERS in the first flight, the answer follows).  For `pearos.xyz` and `example.com` that second connection does not appear within 45 s; `www.microsoft.com` and `www.cloudflare.com` also have no commit in a 24 s window, `github.com`, `www.python.org`, `duckduckgo.com`, `www.wikipedia.org`, `www.freebsd.org`, `www.google.com`, `www.apple.com`, badssl commit.  So the question is not the TLS or the answer of the server but **what delays or withholds the request of the page load** (the 5 to 6 s are also the time of the WebContent process's own start); not found yet.  The Mac packet trace for comparison could not be taken (the Mac's `sudo` asks for a password).
+
+### Pafari
+
+* A click on an http link now loads the page (picture `pafari-pearos-http-link-full.png`), but only after several minutes: Pafari spins on the Mach service `com.apple.SafariPlatformSupport.Helper` (launchd log: **106 485** "NOT FOUND" look-ups in 15 minutes), the VM's load average is 5, and every UI event takes minutes.  The helper is a launch agent of Safari; a service of that name that accepts the connection (or answers) would stop the spin.  Not written.
+* The address field: a click into it ends the process with SIGABRT: `+[NSXPCSharedListener endpointForReply:withListenerName:replyErrorCode:]: ... listener 'com.apple.view-bridge': Connection invalid` and `Connection Invalid error for service com.apple.hiservices-xpcservice`, a ViewBridge endpoint that ViewBridgeAuxiliary (running) does not hand out (the job's comment names only 'HostCallsAuxiliary' and 'ClientCallsAuxiliary').  Keys do reach Pafari (`cmd+t` opens a tab); the app must be active first (a click on the page), and the field cannot be used until the ViewBridge listener answers.
+* The Pafari window of `https://pearos.xyz/bsd` is therefore not done; `https://www.freebsd.org/` in a WKWebView is (picture `pafari-pearos-wkwebview-https.png`).
