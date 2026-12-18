@@ -178,7 +178,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Grapher | /System/Applications/Utilities | com.apple.grapher | AppKit | 1846 | 18.6 | 1 | 0 | 22 | 3 | no |  | written (apps/grapher, branch feature/grapher, not merged to main) |
 | Passwords | /System/Applications | com.apple.Passwords | SwiftUI+AppKit | 111 | 4.4 | 2 | 19 | 0 | 4 | no |  |  |
 | Erase Assistant | /System/Library/CoreServices | com.apple.EraseAssistant | AppKit | 156 | 2.2 | 18 | 1 | 7 | 4 | no |  |  |
-| iPhone Mirroring | /System/Applications | com.apple.ScreenContinuity | SwiftUI+AppKit | 170 | 51.2 | 2 | 12 | 0 | 4 | contains iPhone | Phone Mirroring | 2026-12-18 60 s probe: window 317 x 696 "iCloud Signed Out / Sign in to iCloud to continue." with two buttons; to write |
+| iPhone Mirroring | /System/Applications | com.apple.ScreenContinuity | SwiftUI+AppKit | 170 | 51.2 | 2 | 12 | 0 | 4 | contains iPhone | Phone Mirroring | done: apps/phonemirroring (Pear Cloud Signed Out window, menus; mirroring not written) |
 | System Information | /System/Applications/Utilities | com.apple.SystemProfiler | SwiftUI+AppKit | 290 | 2.2 | 15 | 6 | 2 | 4 | no |  | written (apps/systeminformation, branch feature/systeminformation, not merged to main) |
 | Phone | /System/Applications | com.apple.mobilephone | none/C | 318 | 3.5 | 19 | 57 | 0 | 4 | no |  |  |
 | Games | /System/Applications | com.apple.games | SwiftUI+AppKit | 330 | 10.8 | 9 | 19 | 0 | 4 | yes | Pames |  |
@@ -191,7 +191,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | WidgetKit Simulator | /System/Library/CoreServices | com.apple.widgetkit.simulator | SwiftUI+AppKit | 726 | 4.1 | 5 | 4 | 2 | 4 | yes | Widget Simulator |  |
 | screencaptureui | /System/Library/CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  |  |
 | Home | /System/Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  | written (apps/home, feature/home): signed-out window and menus; HomeKit not available; original is Mac Catalyst |
-| Screen Sharing | /System/Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  | 2026-12-18 60 s probe: window "All Connections" 715 x 487 (sidebar, toolbar); note only, not written |
+| Screen Sharing | /System/Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  | done: apps/screensharing (window, sidebar, toolbar, menus; connections not written) |
 | Feedback Assistant | /System/Library/CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  |  |
 | Tips | /System/Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  | written (apps/tips, feature/tips): window, home page and menus as the original (own texts); original is SwiftUI, id com.apple.helpviewer |
 | Calculator | /System/Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  | Basic mode done: apps/calculator |
@@ -208,14 +208,14 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | FindMy | /System/Applications | com.apple.findmy | AppKit | 6389 | 47.4 | 30 | 34 | 2 | 4 | yes | FindIt |  |
 | Safari | /System/Volumes/Preboot/Cryptexes/App/System/Applications | com.apple.Safari | none/C | 67 | 36.3 | 1 | 88 | 28 | 5 | yes | Pafari |  |
 | News | /System/Applications | com.apple.news | AppKit | 1020 | 9.5 | 54 | 50 | 1 | 5 | no (Apple News is) |  | written (apps/news, feature/news): first-run page, window shell, menus; all content online |
-| FaceTime | /System/Applications | com.apple.FaceTime | AppKit | 1254 | 6.2 | 43 | 63 | 0 | 5 | yes | FakeTime | 2026-12-18 60 s probe: sign-in dialog 640 x 647 "Sign in to FaceTime with your Apple Account" (Pear Account in ours), field, Forgot password?, Cancel, Sign In; to write |
+| FaceTime | /System/Applications | com.apple.FaceTime | AppKit | 1254 | 6.2 | 43 | 63 | 0 | 5 | yes | FakeTime | done: apps/faketime (sign-in dialog, Pear Account wording, menus; sign-in not written) |
 | Contacts | /System/Applications | com.apple.AddressBook | SwiftUI+AppKit | 1351 | 13.5 | 21 | 26 | 30 | 5 | no |  |  |
 | GameOverlayUI | /System/Library/CoreServices | com.apple.GameOverlayUI | SwiftUI+AppKit | 1354 | 5.0 | 17 | 28 | 0 | 5 | no |  |  |
 | Spotlight | /System/Library/CoreServices | com.apple.Spotlight | SwiftUI+AppKit | 1379 | 7.8 | 24 | 26 | 7 | 5 | yes | Potlight | exists: apps/spotlight-cocoa |
 | Shortcuts | /System/Applications | com.apple.shortcuts | SwiftUI+AppKit | 1416 | 10.6 | 17 | 51 | 0 | 5 | no |  |  |
 | loginwindow | /System/Library/CoreServices | com.apple.loginwindow | AppKit | 1554 | 4.8 | 41 | 4 | 8 | 5 | no |  | exists: apps/loginwindow |
 | System Settings | /System/Applications | com.apple.systempreferences | SwiftUI+AppKit | 1631 | 9.1 | 17 | 0 | 1 | 5 | no |  |  |
-| Preview | /System/Applications | com.apple.Preview | SwiftUI+AppKit | 3295 | 12.8 | 10 | 3 | 65 | 5 | no |  | exists: apps/preview-cocoa |
+| Preview | /System/Applications | com.apple.Preview | SwiftUI+AppKit | 3295 | 12.8 | 10 | 3 | 65 | 5 | no |  | window, toolbar, sidebar, menus, open/zoom/rotate/find/print: apps/preview-cocoa/mac (Mac build; BSD build unchanged); saving, markup, forms not written |
 | Setup Assistant | /System/Library/CoreServices | com.apple.SetupAssistant | SwiftUI+AppKit | 3544 | 36.4 | 85 | 18 | 73 | 5 | no |  |  |
 | Font Book | /System/Applications | com.apple.FontBook | SwiftUI+AppKit | 3617 | 10.0 | 4 | 2 | 0 | 5 | no |  | written (apps/fontbook, branch feature/fontbook): window, sidebar, grid/sample/list, compared with the original on the Mac VM |
 | NotificationCenter | /System/Library/CoreServices | com.apple.notificationcenterui | SwiftUI+AppKit | 3709 | 10.7 | 34 | 23 | 1 | 5 | no |  | exists: apps/notificationcenter-cocoa |
@@ -361,7 +361,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | IMTransferAgent | /System/Library/PrivateFrameworks/IMTransferServices.framework | com.apple.imtransferservices.IMTransferAgent | none/C | 66 | 0.1 | 14 | 0 | 0 | 3 | no |  |  |
 | VoiceOver Quickstart | /System/Library/PrivateFrameworks/ScreenReader.framework/Versions/A/Resources | com.apple.VoiceOverQuickstart | AppKit | 36 | 24.5 | 1 | 0 | 27 | 3 | check | VoicePear Quickstart |  |
 | SoftwareUpdateNotificationManager | /System/Library/PrivateFrameworks/SoftwareUpdate.framework/Versions/A/Resources | com.apple.SoftwareUpdateNotificationManager | AppKit | 329 | 2.2 | 10 | 0 | 1 | 3 | no |  |  |
-| Accessibility Tutorial | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.AccessibilityOnboarding | SwiftUI+AppKit | 93 | 1.8 | 4 | 0 | 0 | 3 | no |  | 2026-12-18 60 s probe: window "Voice Control Tutorial" 960 x 552 (scroll area, Collections grid); to write |
+| Accessibility Tutorial | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources | com.apple.AccessibilityOnboarding | SwiftUI+AppKit | 93 | 1.8 | 4 | 0 | 0 | 3 | no |  | done: apps/accessibilitytutorial (home page, menus; lessons not written) |
 | PasswordManagerBrowserExtensionHelper | /System/Volumes/Preboot/Cryptexes/App/System/Library/CoreServices | com.apple.PasswordManagerBrowserExtensionHelper | AppKit | 201 | 0.9 | 3 | 14 | 2 | 3 | no |  |  |
 | PasswordsMenuBarExtra | /System/Applications/Passwords.app/Contents/Library/LoginItems | com.apple.Passwords.MenuBarExtra | SwiftUI | 72 | 1.9 | 2 | 16 | 0 | 4 | no |  |  |
 | WeatherMenu | /System/Applications/Weather.app/Contents/Library/LoginItems | com.apple.weather.menu | SwiftUI | 730 | 1.0 | 9 | 5 | 0 | 4 | no |  |  |
