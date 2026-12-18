@@ -242,7 +242,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | AccessibilityUIServer | /System/Library/CoreServices | com.apple.AccessibilityUIServer | SwiftUI+AppKit | 122 | 1.6 | 7 | 109 | 0 | 5 | no |  |  |
 | VoiceOver Utility | /System/Applications/Utilities | com.apple.VoiceOverUtility | SwiftUI+AppKit | 1532 | 12.8 | 22 | 1 | 37 | 5 | check | VoicePear Utility |  |
 | AppleMobileDeviceHelper | /Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileDeviceHelper | none/C | 124 | 0.3 | 2 | 0 | 0 | 1 | contains Apple | PearMobileDeviceHelper |  |
-| Cocoa-AppleScript Applet | /Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
+| Cocoa-AppleScript Applet | /Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  | no window (60 s probe, activated, 2026-12-18): nothing to write |
 | Droplet with Settable Properties | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.droplet-with-settable-properties-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
 | Recursive File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
 | Recursive Image File Processing Droplet | /Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.image-file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
@@ -254,10 +254,10 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Remote Desktop Message | /System/Library/CoreServices/RemoteManagement | com.apple.RemoteDesktopMessageAgent | AppKit | 59 | 1.8 | 1 | 0 | 1 | 1 | no |  |  |
 | LockScreen | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.LockScreen | AppKit | 73 | 1.8 | 1 | 1 | 1 | 1 | no |  |  |
 | SSDragHelper | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.VNCDragHelper | AppKit | 101 | 1.7 | 1 | 0 | 0 | 1 | no |  |  |
-| Share Screen Request | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.VNCGuestRequest | AppKit | 36 | 1.7 | 1 | 0 | 1 | 1 | no |  |  |
+| Share Screen Request | /System/Library/CoreServices/RemoteManagement/AppleVNCServer.bundle/Contents/Support | com.apple.VNCGuestRequest | AppKit | 36 | 1.7 | 1 | 0 | 1 | 1 | no |  | no window (60 s probe, activated, 2026-12-18): nothing to write |
 | SSAssistanceCursor | /System/Library/CoreServices/RemoteManagement/ScreensharingAgent.bundle/Contents/Support |  | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  | path found by the scan; the probe row was damaged by parallel output, numbers not measured (0) |
 | mbproximityhelper | /System/Library/CoreServices/Setup Assistant.app/Contents/Resources | com.apple.mbproximityhelper | AppKit | 98 | 0.6 | 2 | 0 | 0 | 1 | no |  |  |
-| SoftwareUpdateLauncher | /System/Library/CoreServices/Software Update.app/Contents/Resources | com.apple.SoftwareUpdateLauncher | AppKit | 35 | 0.0 | 0 | 0 | 1 | 1 | no |  |  |
+| SoftwareUpdateLauncher | /System/Library/CoreServices/Software Update.app/Contents/Resources | com.apple.SoftwareUpdateLauncher | AppKit | 35 | 0.0 | 0 | 0 | 1 | 1 | no |  | no window (60 s probe, activated, 2026-12-18; no process stays): nothing to write |
 | TMHelperAgent | /System/Library/CoreServices/TimeMachine | com.apple.timemachine.HelperAgent | AppKit | 69 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
 | check_afp | /System/Library/Filesystems/AppleShare | com.apple.check-afp | none/C | 0 | 0.1 | 0 | 0 | 0 | 1 | no |  |  |
 | webdav_cert_ui | /System/Library/Filesystems/webdav.fs/Contents/Resources | com.apple.WebDAVFS.webdav-cert-ui | AppKit | 37 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
@@ -273,8 +273,8 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | MakePDF | /System/Library/Image Capture/Automatic Tasks | com.apple.MakePDF | AppKit | 62 | 0.2 | 0 | 0 | 1 | 1 | no |  | 2026-12-18 60 s probe, activated: still 0 windows |
 | 50onPaletteServer | /System/Library/Input Methods | com.apple.50onPaletteIM | AppKit | 54 | 0.1 | 0 | 0 | 1 | 1 | no |  |  |
 | EmojiFunctionRowIM | /System/Library/Input Methods | com.apple.EmojiFunctionRowItem-Container | AppKit | 50 | 0.1 | 2 | 0 | 1 | 1 | no |  |  |
-| JapaneseIM-KanaTyping | /System/Library/Input Methods | com.apple.JapaneseIM.KanaTyping | AppKit | 34 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
-| JapaneseIM-RomajiTyping | /System/Library/Input Methods | com.apple.JapaneseIM.RomajiTyping | AppKit | 34 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
+| JapaneseIM-KanaTyping | /System/Library/Input Methods | com.apple.JapaneseIM.KanaTyping | AppKit | 34 | 0.3 | 0 | 0 | 1 | 1 | no |  | no window (60 s probe, 2026-12-18; the process runs): nothing to write |
+| JapaneseIM-RomajiTyping | /System/Library/Input Methods | com.apple.JapaneseIM.RomajiTyping | AppKit | 34 | 0.3 | 0 | 0 | 1 | 1 | no |  | no window (60 s probe, 2026-12-18; the process runs): nothing to write |
 | PressAndHold | /System/Library/Input Methods | com.apple.PAH-Container | AppKit | 34 | 0.2 | 0 | 0 | 1 | 1 | no |  |  |
 | TamilIM | /System/Library/Input Methods | com.apple.inputmethod.Tamil | AppKit | 41 | 0.1 | 0 | 0 | 0 | 1 | no |  |  |
 | TransliterationIM | /System/Library/Input Methods | com.apple.TransliterationIM-Container | AppKit | 34 | 0.2 | 0 | 0 | 1 | 1 | no |  |  |
@@ -299,7 +299,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | ChineseTextConverterService | /System/Library/Services | com.apple.ChineseTextConverterService | AppKit | 36 | 0.7 | 0 | 0 | 0 | 1 | no |  |  |
 | Summary Service | /System/Library/Services | com.apple.SummaryService | AppKit | 44 | 1.4 | 0 | 0 | 1 | 1 | no |  |  |
 | AppleMobileDeviceHelper | /System/Library/Templates/Data/Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework/Versions/A | com.apple.SyncServices.AppleMobileDeviceHelper | none/C | 124 | 0.3 | 2 | 0 | 0 | 1 | contains Apple | PearMobileDeviceHelper |  |
-| Cocoa-AppleScript Applet | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
+| Cocoa-AppleScript Applet | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates | com.apple.ScriptEditor.id.cocoa-applet-template | AppKit | 12 | 0.4 | 0 | 0 | 1 | 1 | no |  | no window (60 s probe, activated, 2026-12-18): nothing to write |
 | Droplet with Settable Properties | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.droplet-with-settable-properties-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
 | Recursive File Processing Droplet | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
 | Recursive Image File Processing Droplet | /System/Library/Templates/Data/Library/Application Support/Script Editor/Templates/Droplets | com.apple.ScriptEditor.id.image-file-processing-droplet-template | none/C | 0 | 0.0 | 0 | 0 | 0 | 1 | no |  |  |
@@ -325,7 +325,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | TYIM | /System/Library/Input Methods | com.apple.TYIM-Container | AppKit | 35 | 0.7 | 0 | 0 | 2 | 2 | no |  |  |
 | TrackpadIM | /System/Library/Input Methods | com.apple.TrackpadIM-Container | AppKit | 34 | 0.4 | 0 | 0 | 2 | 2 | no |  |  |
 | VietnameseIM | /System/Library/Input Methods | com.apple.VIM-Container | AppKit | 34 | 0.5 | 0 | 0 | 3 | 2 | no |  |  |
-| Panel Editor | /System/Library/Input Methods/Assistive Control.app/Contents/Resources | com.apple.AssistiveControl.editor | AppKit | 400 | 2.1 | 3 | 0 | 6 | 2 | no |  | 2026-12-18 60 s probe: window 1100 x 699 on a Switch Control panel collection document (table of custom panels, layout area); to write |
+| Panel Editor | /System/Library/Input Methods/Assistive Control.app/Contents/Resources | com.apple.AssistiveControl.editor | AppKit | 400 | 2.1 | 3 | 0 | 6 | 2 | no |  | 2026-12-18 60 s probe: window 1100 x 699 on a Switch Control panel collection document (table of custom panels, layout area); done: apps/paneleditor (default collection, panel list, graph paper, inspector, menus; opening/saving .ascconfig not written) |
 | AccessibilityVisualsAgent | /System/Library/PrivateFrameworks/AccessibilitySupport.framework/Versions/A/Resources | com.apple.AccessibilityVisualsAgent | AppKit | 136 | 0.2 | 1 | 0 | 2 | 2 | no |  |  |
 | AppSSOAgent | /System/Library/PrivateFrameworks/AppSSO.framework/Support | com.apple.AppSSOAgent | AppKit | 51 | 1.1 | 5 | 0 | 1 | 2 | no |  |  |
 | AMSEngagementViewService | /System/Library/PrivateFrameworks/AppleMediaServicesUI.framework/Versions/A/Resources | com.apple.AMSEngagementViewService | AppKit | 139 | 0.2 | 4 | 0 | 1 | 2 | no |  |  |
