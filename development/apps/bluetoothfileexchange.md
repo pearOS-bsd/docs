@@ -12,5 +12,5 @@ Same dialog and menus. Power state goes through `IOBluetoothPreferenceGetControl
 
 ## Not done
 
-- Send File and Browse Device are not written (no paired device to compare with).
+- Send File and Browse Device are not written (no paired device to compare with). Not worked on in the second round (2026-12-18): the Mac VM has no Bluetooth controller, so neither flow can be reached in the original.
 - Turn Bluetooth On was not tested.
