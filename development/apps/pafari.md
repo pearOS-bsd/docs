@@ -33,3 +33,7 @@ The numeric values of the General popups (which number is "Start Page", "Homepag
 * Content blockers, Websites and Extensions panes are shown but not functional; Profiles, Passwords, AutoFill "Edit…", Manage Website Data: shown, not functional.
 * Downloads list window, Reader, translation, tab groups, find banner, printing, Reading List offline saving, Siri/iCloud features, Apple Pay (not shown), other languages.
 * The WebKit side on pearOS: see WEBKIT.md section 13.
+
+## On pearOS (2026-12-18, GPU VM, built on the Mac VM, dev only)
+
+Pafari (apps main 72369f9, `APP_ID=com.pearos.pafari sh pafari/build.sh OUT`, the bundle copied to the VM) starts as the user alex (`Pafari.app/Contents/MacOS/Pafari /path/page.html`), makes its window (unified toolbar, Smart Search capsule, glass sidebar buttons) and **draws a `file:` page** (a blue header, text, a rounded green box, a link): picture `~/.pear/pics/apps/pafari-pearos-file.png`.  A click on the link starts the load of `http://127.0.0.1:8080/` (the capsule shows the host and a progress bar) but the Networking process dies (see WEBKIT.md section 14, open items), so no http page yet; typing into the Smart Search field over VNC did not reach the field in that run (the click and the menus work).  What it needs in the VM today: the WebKit XPC bundles from the Mac (dev only), `sysctl kern.darwinator.entitlements=1`, and the four fixes listed in WEBKIT.md section 14.
