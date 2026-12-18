@@ -81,7 +81,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Image Capture | /System/Applications | com.apple.Image_Capture | AppKit | 67 | 5.8 | 0 | 0 | 0 | 1 | no |  |  |
 | Rosetta 2 Updater | /System/Library/CoreServices | com.apple.OAHSoftwareUpdateApp | none/C | 68 | 2.4 | 0 | 0 | 1 | 1 | yes | Translator Updater | no window (12 s probe, 2026-12-18): nothing to write |
 | Script Menu | /System/Library/CoreServices | com.apple.ScriptMenuApp | AppKit | 68 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
-| Folder Actions Setup | /System/Library/CoreServices/Applications | com.apple.FolderActionsSetup | AppKit | 79 | 1.9 | 1 | 0 | 1 | 1 | no |  |  |
+| Folder Actions Setup | /System/Library/CoreServices/Applications | com.apple.FolderActionsSetup | AppKit | 79 | 1.9 | 1 | 0 | 1 | 1 | no |  | written (apps/folderactionssetup): window 480 x 378, enable box, folders and scripts tables, through System Events' folder action suite, compared on the Mac VM 2026-12-18; the script chooser sheet is ours, not measured |
 | StageManagerOnboarding | /System/Library/CoreServices | com.apple.windowmanager.StageManagerOnboarding | AppKit | 81 | 2.4 | 3 | 0 | 0 | 1 | yes | Stage Planner introduction |  |
 | FileProvider-Feedback | /System/Library/CoreServices | com.apple.FileProvider-Feedback | AppKit | 93 | 1.6 | 1 | 0 | 0 | 1 | no |  |  |
 | FolderActionsDispatcher | /System/Library/CoreServices | com.apple.FolderActionsDispatcher | AppKit | 107 | 1.7 | 1 | 0 | 1 | 1 | no |  |  |
@@ -99,7 +99,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | TipsSpotlightHandler | /System/Library/CoreServices | com.apple.tips | SwiftUI+AppKit | 53 | 1.6 | 1 | 0 | 0 | 2 | no |  |  |
 | GameTrampoline | /System/Library/CoreServices | com.apple.GameTrampoline | SwiftUI+AppKit | 54 | 1.6 | 1 | 0 | 0 | 2 | no |  |  |
 | iCloud+ | /System/Library/CoreServices | com.apple.icq | AppKit | 54 | 9.6 | 3 | 4 | 1 | 2 | yes | Pear Cloud+ |  |
-| Install Command Line Developer Tools | /System/Library/CoreServices | com.apple.dt.CommandLineTools.installondemand | AppKit | 55 | 3.3 | 2 | 0 | 2 | 2 | no |  |  |
+| Install Command Line Developer Tools | /System/Library/CoreServices | com.apple.dt.CommandLineTools.installondemand | AppKit | 55 | 3.3 | 2 | 0 | 2 | 2 | no |  | 2026-12-18 60 s probe on the Mac VM: no window (no process left after 12 polls of 5 s; tools already installed); not written |
 | ScriptMonitor | /System/Library/CoreServices | com.apple.ScriptMonitor | AppKit | 58 | 0.2 | 0 | 0 | 2 | 2 | no |  |  |
 | PeopleViewService | /System/Library/CoreServices | com.apple.PeopleViewService | AppKit | 66 | 2.7 | 7 | 0 | 0 | 2 | no |  |  |
 | Software Update | /System/Library/CoreServices | com.apple.SoftwareUpdate | AppKit | 70 | 1.2 | 3 | 0 | 2 | 2 | no |  | no window of its own (2026-12-18): opening it shows System Settings > General > Software Update (ours); nothing to write |
@@ -115,7 +115,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | KeyboardSetupAssistant | /System/Library/CoreServices | com.apple.KeyboardSetupAssistant | AppKit | 112 | 2.9 | 3 | 0 | 3 | 2 | no |  | exists: apps/ksa (GNUstep); 2026-12-18 probe of the original: bundle is KeyboardSetupAssistant.app, one 800x632 window "Keyboard Setup Assistant" at (240,84) with Quit and Continue at the bottom |
 | Migration Assistant | /System/Applications/Utilities | com.apple.MigrateAssistant | AppKit | 114 | 1.3 | 8 | 0 | 4 | 2 | no |  | written (apps/migrationassistant): intro page only (no transfer) |
 | UnmountAssistantAgent | /System/Library/CoreServices | com.apple.UnmountAssistantAgent | AppKit | 126 | 0.9 | 4 | 0 | 1 | 2 | no |  |  |
-| Bluetooth File Exchange | /System/Applications/Utilities | com.apple.BluetoothFileExchange | AppKit | 128 | 2.4 | 1 | 1 | 3 | 2 | no |  |  |
+| Bluetooth File Exchange | /System/Applications/Utilities | com.apple.BluetoothFileExchange | AppKit | 128 | 2.4 | 1 | 1 | 3 | 2 | no |  | written (apps/bluetoothfileexchange): 'Bluetooth Hardware is Off' dialog and menus compared on the Mac VM (no controller); Send File and Browse Device not written |
 | Problem Reporter | /System/Library/CoreServices | com.apple.ProblemReporter | AppKit | 131 | 1.5 | 7 | 0 | 3 | 2 | no |  |  |
 | TextInputMenuAgent | /System/Library/CoreServices | com.apple.TextInputMenuAgent | AppKit | 133 | 0.5 | 7 | 0 | 1 | 2 | no |  |  |
 | BluetoothUIServer | /System/Library/CoreServices | com.apple.BluetoothUIServer | AppKit | 138 | 3.2 | 3 | 0 | 8 | 2 | no |  |  |
@@ -124,7 +124,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | OBEXAgent | /System/Library/CoreServices | com.apple.OBEXAgent | AppKit | 142 | 1.4 | 1 | 0 | 2 | 2 | no |  |  |
 | PowerChime | /System/Library/CoreServices | com.apple.PowerChime | AppKit | 147 | 0.6 | 6 | 0 | 3 | 2 | no |  |  |
 | BluetoothSetupAssistant | /System/Library/CoreServices | com.apple.BluetoothSetupAssistant | AppKit | 155 | 1.9 | 1 | 0 | 3 | 2 | no |  |  |
-| Directory Utility | /System/Library/CoreServices/Applications | com.apple.DirectoryUtility | AppKit | 168 | 3.8 | 1 | 0 | 5 | 2 | no |  |  |
+| Directory Utility | /System/Library/CoreServices/Applications | com.apple.DirectoryUtility | AppKit | 168 | 3.8 | 1 | 0 | 5 | 2 | no |  | written (apps/directoryutility): 809 x 637, Services, Search Policy, Directory Editor (read only, OpenDirectory), lock via Authorization Services, compared on the Mac VM 2026-12-18; editing, Active Directory/LDAP setup, Connect not written |
 | NetAuthAgent | /System/Library/CoreServices | com.apple.NetAuthAgent | AppKit | 177 | 1.4 | 5 | 0 | 5 | 2 | no |  |  |
 | DVD Player | /System/Library/CoreServices/Applications | com.apple.DVDPlayer | AppKit | 187 | 3.5 | 1 | 0 | 1 | 2 | no |  | done: `apps/dvdplayer` (empty grey Viewer 731 x 576, all menus, disc items dimmed; no DVD engine, so Open DVD Media says playback is unavailable) |
 | Stickies | /System/Applications | com.apple.Stickies | AppKit | 190 | 2.2 | 0 | 0 | 3 | 2 | no |  | done: apps/stickies |
@@ -135,13 +135,13 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | IOUIAgent | /System/Library/CoreServices | com.apple.IOUIAgent | AppKit | 224 | 0.6 | 2 | 1 | 0 | 2 | no |  |  |
 | Desk View | /System/Library/CoreServices/Applications | com.apple.DeskCam | AppKit | 229 | 2.9 | 2 | 0 | 0 | 2 | no |  | done: `apps/deskview` (907 x 680 dark window, Share with Desk View sheet, menus; no camera, Start Desk View dimmed; layout under the sheet not seen) |
 | NowPlayingTouchUI | /System/Library/CoreServices | com.apple.NowPlayingTouchUI | AppKit | 240 | 0.6 | 4 | 0 | 1 | 2 | no |  |  |
-| Certificate Assistant | /System/Library/CoreServices | com.apple.CertificateAssistant | AppKit | 254 | 9.3 | 0 | 0 | 5 | 2 | no |  |  |
-| Installer | /System/Library/CoreServices | com.apple.installer | AppKit | 274 | 5.3 | 8 | 0 | 2 | 2 | no |  |  |
+| Certificate Assistant | /System/Library/CoreServices | com.apple.CertificateAssistant | AppKit | 254 | 9.3 | 0 | 0 | 5 | 2 | no |  | written (apps/certificateassistant): Introduction, Options, Create Your Certificate (self-signed into the login keychain), compared on the Mac VM 2026-12-18; other five choices, override defaults, CA pages not written |
+| Installer | /System/Library/CoreServices | com.apple.installer | AppKit | 274 | 5.3 | 8 | 0 | 2 | 2 | no |  | written (apps/installer): Open panel, Install window, Introduction, Installation Type, install with /usr/sbin/installer; compared on the Mac VM 2026-12-18; Read Me / License / Summary / Change Install Location / Installer Log not measured or written |
 | TextEdit | /System/Applications | com.apple.TextEdit | AppKit | 338 | 1.9 | 1 | 0 | 8 | 2 | no |  | exists: apps/textedit (GNUstep) |
 | Dictionary | /System/Applications | com.apple.Dictionary | AppKit | 359 | 2.4 | 3 | 2 | 7 | 2 | no |  | written (apps/dictionary, branch feature/dictionary, not merged to main) |
-| Automator | /System/Applications | com.apple.Automator | AppKit | 370 | 4.8 | 1 | 0 | 11 | 2 | no |  |  |
+| Automator | /System/Applications | com.apple.Automator | AppKit | 370 | 4.8 | 1 | 0 | 11 | 2 | no |  | written (apps/automator): document type sheet, window 1000 x 699, real library from the .action bundles, description pane, workflow cards, compared on the Mac VM 2026-12-18; running, saving, Variables, parameters, Media not written |
 | Archive Utility | /System/Library/CoreServices/Applications | com.apple.archiveutility | AppKit | 383 | 2.8 | 4 | 1 | 5 | 2 | no |  | written (apps/archiveutility): expands zip/tar/gz like the original (same files), Settings window |
-| Wireless Diagnostics | /System/Library/CoreServices/Applications | com.apple.wifi.diagnostics | AppKit | 407 | 4.8 | 3 | 0 | 24 | 2 | no |  |  |
+| Wireless Diagnostics | /System/Library/CoreServices/Applications | com.apple.wifi.diagnostics | AppKit | 407 | 4.8 | 3 | 0 | 24 | 2 | no |  | 2026-12-18 60 s probe on the Mac VM: no window (process gone, the VM has no Wi-Fi interface); not written |
 | Script Editor | /System/Applications/Utilities | com.apple.ScriptEditor2 | AppKit | 435 | 2.5 | 0 | 0 | 10 | 2 | no |  | written (apps/scripteditor): run/compile with OSAKit, compared on the Mac VM |
 | ColorSync Utility | /System/Applications/Utilities | com.apple.ColorSyncUtility | AppKit | 460 | 7.7 | 1 | 0 | 28 | 2 | yes | ColorPink Utility |  |
 | BluetoothUIService | /System/Library/CoreServices | com.apple.BluetoothUIService | none/C | 34 | 2.4 | 2 | 15 | 0 | 3 | no |  |  |
@@ -192,7 +192,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | screencaptureui | /System/Library/CoreServices | com.apple.screencaptureui | SwiftUI+AppKit | 982 | 3.1 | 6 | 1 | 5 | 4 | no |  |  |
 | Home | /System/Applications | com.apple.Home | none/C | 1038 | 21.1 | 24 | 63 | 0 | 4 | no |  | written (apps/home, feature/home): signed-out window and menus; HomeKit not available; original is Mac Catalyst |
 | Screen Sharing | /System/Applications/Utilities | com.apple.ScreenSharing | SwiftUI+AppKit | 1191 | 5.9 | 11 | 16 | 6 | 4 | no |  | done: apps/screensharing (window, sidebar, toolbar, menus; connections not written) |
-| Feedback Assistant | /System/Library/CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  |  |
+| Feedback Assistant | /System/Library/CoreServices/Applications | com.apple.appleseed.FeedbackAssistant | SwiftUI+AppKit | 1417 | 9.6 | 8 | 13 | 40 | 4 | no |  | 2026-12-18 measured on the Mac VM: 646 x 546 'Welcome to Feedback Assistant' sheet with Apple's licence text (Decline / Accept / Open in New Window), menus; not written (needs Apple's feedback service and Apple's licence text) |
 | Tips | /System/Applications | com.apple.helpviewer | SwiftUI+AppKit | 1456 | 6.8 | 8 | 1 | 0 | 4 | no |  | written (apps/tips, feature/tips): window, home page and menus as the original (own texts); original is SwiftUI, id com.apple.helpviewer |
 | Calculator | /System/Applications | com.apple.calculator | SwiftUI+AppKit | 1575 | 6.0 | 6 | 3 | 0 | 4 | no |  | Basic mode done: apps/calculator |
 | QuickTime Player | /System/Applications | com.apple.QuickTimePlayerX | SwiftUI+AppKit | 1627 | 7.2 | 8 | 6 | 20 | 4 | yes | PickTime Player | written (apps/quicktimeplayer, branch feature/quicktimeplayer, not merged to main) |
