@@ -53,8 +53,8 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Network | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-Network | none/C | 30 | 2.5 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
 | Recents | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-Recents | none/C | 30 | 1.4 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
 | iCloud Drive | /System/Library/CoreServices/Finder.app/Contents/Applications | com.apple.finder.Open-iCloudDrive | none/C | 30 | 0.5 | 0 | 0 | 0 | 1 | yes | Pear Cloud Drive | done (apps/launchers) |
-| Screen Time | /System/Library/CoreServices | com.apple.ScreenTimeWidgetApplication | none/C | 31 | 1.5 | 0 | 0 | 0 | 1 | no |  |  |
-| Game Center | /System/Library/CoreServices | com.apple.gamecenter | AppKit | 34 | 3.0 | 1 | 0 | 1 | 1 | check | Pame Center |  |
+| Screen Time | /System/Library/CoreServices | com.apple.ScreenTimeWidgetApplication | none/C | 31 | 1.5 | 0 | 0 | 0 | 1 | no |  | done (apps/screentime): measured 2026-12-18: one empty 1024x705 window "Screen Time" at (128,30), menus Screen Time, File, Edit, Format, View, Window, Help; ours equal (same frame, empty); File/Format item lists not read (AX probe timed out) |
+| Game Center | /System/Library/CoreServices | com.apple.gamecenter | AppKit | 34 | 3.0 | 1 | 0 | 1 | 1 | check | Pame Center | no window (12 s probe after open, 2026-12-18: process starts, CG window list empty): nothing to write |
 | AddressBookUrlForwarder | /System/Library/CoreServices | com.apple.AddressBook.UrlForwarder | AppKit | 35 | 0.3 | 0 | 0 | 1 | 1 | no |  |  |
 | About This Mac | /System/Library/CoreServices/Applications | com.apple.AboutThisMacLauncher | AppKit | 36 | 0.8 | 0 | 1 | 1 | 1 | contains Mac | About This Pear | done (apps/launchers) |
 | Paired Devices | /System/Library/CoreServices | com.apple.PairedDevices | AppKit | 36 | 0.6 | 3 | 0 | 0 | 1 | no |  |  |
@@ -79,7 +79,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Screenshot | /System/Applications/Utilities | com.apple.screenshot.launcher | none/C | 63 | 1.6 | 0 | 0 | 0 | 1 | no |  | done (apps/launchers) |
 | WatchFaceAlert | /System/Library/CoreServices | com.apple.WatchFaceAlert | AppKit | 65 | 0.4 | 1 | 1 | 1 | 1 | no |  |  |
 | Image Capture | /System/Applications | com.apple.Image_Capture | AppKit | 67 | 5.8 | 0 | 0 | 0 | 1 | no |  |  |
-| Rosetta 2 Updater | /System/Library/CoreServices | com.apple.OAHSoftwareUpdateApp | none/C | 68 | 2.4 | 0 | 0 | 1 | 1 | yes | Translator Updater |  |
+| Rosetta 2 Updater | /System/Library/CoreServices | com.apple.OAHSoftwareUpdateApp | none/C | 68 | 2.4 | 0 | 0 | 1 | 1 | yes | Translator Updater | no window (12 s probe, 2026-12-18): nothing to write |
 | Script Menu | /System/Library/CoreServices | com.apple.ScriptMenuApp | AppKit | 68 | 0.4 | 0 | 0 | 1 | 1 | no |  |  |
 | Folder Actions Setup | /System/Library/CoreServices/Applications | com.apple.FolderActionsSetup | AppKit | 79 | 1.9 | 1 | 0 | 1 | 1 | no |  |  |
 | StageManagerOnboarding | /System/Library/CoreServices | com.apple.windowmanager.StageManagerOnboarding | AppKit | 81 | 2.4 | 3 | 0 | 0 | 1 | yes | Stage Planner introduction |  |
@@ -102,7 +102,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Install Command Line Developer Tools | /System/Library/CoreServices | com.apple.dt.CommandLineTools.installondemand | AppKit | 55 | 3.3 | 2 | 0 | 2 | 2 | no |  |  |
 | ScriptMonitor | /System/Library/CoreServices | com.apple.ScriptMonitor | AppKit | 58 | 0.2 | 0 | 0 | 2 | 2 | no |  |  |
 | PeopleViewService | /System/Library/CoreServices | com.apple.PeopleViewService | AppKit | 66 | 2.7 | 7 | 0 | 0 | 2 | no |  |  |
-| Software Update | /System/Library/CoreServices | com.apple.SoftwareUpdate | AppKit | 70 | 1.2 | 3 | 0 | 2 | 2 | no |  |  |
+| Software Update | /System/Library/CoreServices | com.apple.SoftwareUpdate | AppKit | 70 | 1.2 | 3 | 0 | 2 | 2 | no |  | no window of its own (2026-12-18): opening it shows System Settings > General > Software Update (ours); nothing to write |
 | Ticket Viewer | /System/Library/CoreServices/Applications | com.apple.Ticket-Viewer | AppKit | 70 | 3.5 | 1 | 0 | 2 | 2 | no |  | written (apps/ticketviewer): window and toolbar equal to the original on the Mac VM |
 | DiscHelper | /System/Library/CoreServices | com.apple.DiscHelper | AppKit | 77 | 0.4 | 1 | 1 | 3 | 2 | no |  |  |
 | CoreLocationAgent | /System/Library/CoreServices | com.apple.CoreLocationAgent | AppKit | 78 | 0.4 | 4 | 0 | 1 | 2 | no |  |  |
@@ -110,9 +110,9 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | Keychain Circle Notification | /System/Library/CoreServices | com.apple.security.Keychain-Circle-Notification | AppKit | 96 | 0.3 | 7 | 0 | 1 | 2 | yes | Keyring Circle Notification |  |
 | ThermalTrap | /System/Library/CoreServices | com.apple.ThermalTrap | AppKit | 100 | 0.3 | 0 | 0 | 3 | 2 | no |  |  |
 | ProfileHelper | /System/Library/CoreServices | com.apple.mcx.ProfileHelper | AppKit | 105 | 1.3 | 2 | 4 | 0 | 2 | no |  |  |
-| Captive Network Assistant | /System/Library/CoreServices | com.apple.CaptiveNetworkAssistant | AppKit | 107 | 0.4 | 3 | 2 | 2 | 2 | no |  |  |
+| Captive Network Assistant | /System/Library/CoreServices | com.apple.CaptiveNetworkAssistant | AppKit | 107 | 0.4 | 3 | 2 | 2 | 2 | no |  | no window (probe, 2026-12-18; shown only when a captive portal is detected): nothing to write |
 | Expansion Slot Utility | /System/Library/CoreServices/Applications | com.apple.ExpansionSlotUtility | AppKit | 108 | 1.1 | 1 | 0 | 4 | 2 | no |  |  |
-| KeyboardSetupAssistant | /System/Library/CoreServices | com.apple.KeyboardSetupAssistant | AppKit | 112 | 2.9 | 3 | 0 | 3 | 2 | no |  | exists: apps/ksa (GNUstep) |
+| KeyboardSetupAssistant | /System/Library/CoreServices | com.apple.KeyboardSetupAssistant | AppKit | 112 | 2.9 | 3 | 0 | 3 | 2 | no |  | exists: apps/ksa (GNUstep); 2026-12-18 probe of the original: bundle is KeyboardSetupAssistant.app, one 800x632 window "Keyboard Setup Assistant" at (240,84) with Quit and Continue at the bottom |
 | Migration Assistant | /System/Applications/Utilities | com.apple.MigrateAssistant | AppKit | 114 | 1.3 | 8 | 0 | 4 | 2 | no |  | written (apps/migrationassistant): intro page only (no transfer) |
 | UnmountAssistantAgent | /System/Library/CoreServices | com.apple.UnmountAssistantAgent | AppKit | 126 | 0.9 | 4 | 0 | 1 | 2 | no |  |  |
 | Bluetooth File Exchange | /System/Applications/Utilities | com.apple.BluetoothFileExchange | AppKit | 128 | 2.4 | 1 | 1 | 3 | 2 | no |  |  |
@@ -131,7 +131,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | System Events | /System/Library/CoreServices | com.apple.systemevents | AppKit | 201 | 0.8 | 2 | 0 | 1 | 2 | no |  |  |
 | Installer Progress | /System/Library/CoreServices | com.apple.Installer-Progress | AppKit | 205 | 0.5 | 4 | 0 | 1 | 2 | no |  |  |
 | SpacesTouchBarAgent | /System/Library/CoreServices | com.apple.SpacesTouchBarAgent | AppKit | 222 | 0.5 | 2 | 0 | 0 | 2 | no |  |  |
-| iCloud | /System/Library/CoreServices | com.apple.CloudKit.ShareBear | AppKit | 222 | 3.1 | 3 | 2 | 1 | 2 | yes | Pear Cloud |  |
+| iCloud | /System/Library/CoreServices | com.apple.CloudKit.ShareBear | AppKit | 222 | 3.1 | 3 | 2 | 1 | 2 | yes | Pear Cloud | no window (12 s probe, 2026-12-18; process starts, no window): nothing to write |
 | IOUIAgent | /System/Library/CoreServices | com.apple.IOUIAgent | AppKit | 224 | 0.6 | 2 | 1 | 0 | 2 | no |  |  |
 | Desk View | /System/Library/CoreServices/Applications | com.apple.DeskCam | AppKit | 229 | 2.9 | 2 | 0 | 0 | 2 | no |  |  |
 | NowPlayingTouchUI | /System/Library/CoreServices | com.apple.NowPlayingTouchUI | AppKit | 240 | 0.6 | 4 | 0 | 1 | 2 | no |  |  |
@@ -146,7 +146,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | ColorSync Utility | /System/Applications/Utilities | com.apple.ColorSyncUtility | AppKit | 460 | 7.7 | 1 | 0 | 28 | 2 | yes | ColorPink Utility |  |
 | BluetoothUIService | /System/Library/CoreServices | com.apple.BluetoothUIService | none/C | 34 | 2.4 | 2 | 15 | 0 | 3 | no |  |  |
 | AirPlayUIAgent | /System/Library/CoreServices | com.apple.AirPlayUIAgent | AppKit | 92 | 0.4 | 7 | 8 | 3 | 3 | yes | PirPlayUIAgent |  |
-| Family | /System/Library/CoreServices | com.apple.Family | AppKit | 97 | 0.3 | 3 | 10 | 1 | 3 | no |  |  |
+| Family | /System/Library/CoreServices | com.apple.Family | AppKit | 97 | 0.3 | 3 | 10 | 1 | 3 | no |  | no window (12 s probe, 2026-12-18; process starts, no window): nothing to write |
 | EscrowSecurityAlert | /System/Library/CoreServices | com.apple.EscrowSecurityAlert | none/C | 102 | 0.3 | 9 | 0 | 0 | 3 | no |  |  |
 | FamilyExtensionHost | /System/Library/CoreServices | com.apple.FamilyExtensionHost | SwiftUI+AppKit | 106 | 0.8 | 2 | 4 | 0 | 3 | no |  |  |
 | PreviewShellMac | /System/Library/CoreServices | com.apple.PreviewShellMac | SwiftUI+AppKit | 139 | 0.4 | 6 | 1 | 0 | 3 | no |  |  |
@@ -154,7 +154,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | PeopleMessageService | /System/Library/CoreServices | com.apple.PeopleMessageService | none/C | 159 | 3.0 | 9 | 8 | 0 | 3 | no |  |  |
 | Image Playground | /System/Applications | com.apple.GenerativePlaygroundApp | none/C | 192 | 8.4 | 0 | 25 | 0 | 3 | yes | Image Sandbox | 2026-12-18 probe: "The application cannot be opened because it has an incorrect executable format" on this image, no window; not written |
 | Diagnostics Reporter | /System/Library/CoreServices | com.apple.DiagnosticsReporter | SwiftUI+AppKit | 209 | 1.8 | 4 | 0 | 1 | 3 | no |  |  |
-| Language Chooser | /System/Library/CoreServices | com.apple.Language-Chooser | AppKit | 274 | 3.1 | 16 | 0 | 1 | 3 | no |  |  |
+| Language Chooser | /System/Library/CoreServices | com.apple.Language-Chooser | AppKit | 274 | 3.1 | 16 | 0 | 1 | 3 | no |  | no window of its own (12 s probe, 2026-12-18; only the menu bar strip, nothing else shown): nothing to write |
 | WiFiAgent | /System/Library/CoreServices | com.apple.wifi.WiFiAgent | AppKit | 300 | 1.1 | 9 | 6 | 1 | 3 | no |  |  |
 | Enhanced Logging | /System/Library/CoreServices | com.apple.EnhancedLogging | SwiftUI+AppKit | 367 | 2.9 | 4 | 1 | 1 | 3 | no |  |  |
 | MDMMigrationTrampoline | /System/Library/CoreServices | com.apple.MDMMigrationTrampoline | SwiftUI+AppKit | 387 | 0.9 | 4 | 4 | 0 | 3 | no |  |  |
@@ -177,7 +177,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | ManagedClient | /System/Library/CoreServices | com.apple.ManagedClient | AppKit | 1635 | 16.9 | 16 | 0 | 0 | 3 | no |  |  |
 | Grapher | /System/Applications/Utilities | com.apple.grapher | AppKit | 1846 | 18.6 | 1 | 0 | 22 | 3 | no |  | written (apps/grapher, branch feature/grapher, not merged to main) |
 | Passwords | /System/Applications | com.apple.Passwords | SwiftUI+AppKit | 111 | 4.4 | 2 | 19 | 0 | 4 | no |  |  |
-| Erase Assistant | /System/Library/CoreServices | com.apple.EraseAssistant | AppKit | 156 | 2.2 | 18 | 1 | 7 | 4 | no |  |  |
+| Erase Assistant | /System/Library/CoreServices | com.apple.EraseAssistant | AppKit | 156 | 2.2 | 18 | 1 | 7 | 4 | no |  | done (apps/eraseassistant): measured 2026-12-18: one 260x192 alert at (510,157), "Erase Assistant is not supported on this Mac", buttons Learn More and Quit; menus Erase Assistant, Edit, Window, Help; ours equal in frame and texts (the real state on pearOS: no secure-enclave erase); Learn More address not verified; corner shadow of the borderless window shows a square edge |
 | iPhone Mirroring | /System/Applications | com.apple.ScreenContinuity | SwiftUI+AppKit | 170 | 51.2 | 2 | 12 | 0 | 4 | contains iPhone | Phone Mirroring | done: apps/phonemirroring (Pear Cloud Signed Out window, menus; mirroring not written) |
 | System Information | /System/Applications/Utilities | com.apple.SystemProfiler | SwiftUI+AppKit | 290 | 2.2 | 15 | 6 | 2 | 4 | no |  | written (apps/systeminformation, branch feature/systeminformation, not merged to main) |
 | Phone | /System/Applications | com.apple.mobilephone | none/C | 318 | 3.5 | 19 | 57 | 0 | 4 | no |  |  |
@@ -216,7 +216,7 @@ Cross-check: `find` over every volume found 340 bundle paths, 339 after dropping
 | loginwindow | /System/Library/CoreServices | com.apple.loginwindow | AppKit | 1554 | 4.8 | 41 | 4 | 8 | 5 | no |  | exists: apps/loginwindow |
 | System Settings | /System/Applications | com.apple.systempreferences | SwiftUI+AppKit | 1631 | 9.1 | 17 | 0 | 1 | 5 | no |  |  |
 | Preview | /System/Applications | com.apple.Preview | SwiftUI+AppKit | 3295 | 12.8 | 10 | 3 | 65 | 5 | no |  | window, toolbar, sidebar, menus, open/zoom/rotate/find/print: apps/preview-cocoa/mac (Mac build; BSD build unchanged); saving, markup, forms not written |
-| Setup Assistant | /System/Library/CoreServices | com.apple.SetupAssistant | SwiftUI+AppKit | 3544 | 36.4 | 85 | 18 | 73 | 5 | no |  |  |
+| Setup Assistant | /System/Library/CoreServices | com.apple.SetupAssistant | SwiftUI+AppKit | 3544 | 36.4 | 85 | 18 | 73 | 5 | no |  | partly done (apps/setupassistant): first page only. Measured 2026-12-18: full-screen blurred backdrop (layer -1) and an 800x600 panel at (240,100), page "Update Mac Automatically", buttons "Only Download Automatically" and "Continue"; ours equal in frame and texts, backdrop is paler than the original, artwork is a symbol; the keys written (AutomaticDownload, AutomaticallyInstallMacOSUpdates in com.apple.SoftwareUpdate) are not verified against the original; later pages not written |
 | Font Book | /System/Applications | com.apple.FontBook | SwiftUI+AppKit | 3617 | 10.0 | 4 | 2 | 0 | 5 | no |  | written (apps/fontbook, branch feature/fontbook): window, sidebar, grid/sample/list, compared with the original on the Mac VM |
 | NotificationCenter | /System/Library/CoreServices | com.apple.notificationcenterui | SwiftUI+AppKit | 3709 | 10.7 | 34 | 23 | 1 | 5 | no |  | exists: apps/notificationcenter-cocoa |
 | Reminders | /System/Applications | com.apple.reminders | SwiftUI+AppKit | 6101 | 21.7 | 22 | 7 | 10 | 5 | no |  | written (apps/reminders, branch feature/reminders, not merged to main) |
