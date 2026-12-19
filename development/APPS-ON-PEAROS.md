@@ -75,21 +75,22 @@ Leads for other programs that "start and show nothing" (Memory Slot Utility's `[
 
 ## Build gap: the FreeBSD build of the applications (2026-12-19)
 The applications are written for Apple's SDK (`build.sh`, Mac VM).  The image cannot depend on a Mac, so every application with a `build.sh` has a `bsd.manifest` (apps main, `common/`): `common/build-bsd-generic.sh APPDIR OUT` compiles it with clang for `x86_64-apple-macosx14.0` and links it with `ld64.lld` (frameworks are empty-symbol `.tbd` stubs, symbols bind at run time to the frameworks dyld finds, SDK version recorded 26.0 as for the Finder), with the same sources and flags as `build.sh`.  The format of the manifest is in the header of that script; `common/check-manifests.py` (workflow `bsd-manifests`) fails when a `build.sh` has no manifest or the two disagree.
-* **Header trees**: the open Foundation and CoreGraphics headers of `dyld/tools/sdk` (ravynOS, MIT; `common/build-bsd-prep.sh` copies them and `build-bsd-foundation.py` gives the collection accessors and class factories their Apple types: `array.firstObject.title`, `NSDate.date.timeIntervalSince1970`), then `SDK/include-macho` (new): our own declarations of the public AppKit API and of the Foundation / CoreGraphics names the open headers lack, written from the API documentation and added when an application needs them (no file of Apple's copied; `README.md` there).  AppKit had NO public header in the open tree before; the existing `build-bsd.sh` programs avoid it with `objc_msgSend` or per-application `compat/` headers.  `SDK/upstream/sqlite/sqlite3.h` (public domain, PROVENANCE.md), `ifaddrs.h` (Libinfo) and `libproc.h` (xnu) come from open sources.
-* **The image**: `iso/apps-loop.sh TREE WORK ROOT` (called by `iso/build.sh` after the Dock) builds every `apps/<name>` with a manifest (or a `build-bsd.sh`) that its own section of `build.sh` does not build, puts the bundle at the Mac's path of the application (`MACPATH` of the manifest, from the inventory) under our name and removes the skeleton of the Mac name, puts helpers with a `launchd/*.plist` in `/usr/libexec/pearos` with the job in `/usr/libexec/pearos/jobs`, and writes `/usr/share/pearos/apps-built.txt` (`built|failed|absent|skipped` lines with the first error).  A failing application is a line, never the end of the image.
-* **Result** (FreeBSD build VM, 14.5, `apps-loop.sh` against a work directory, 2026-12-19): 84 yes, 30 no (the 3 GNUstep programs textedit, topbar and loginwindow that the host already has are not in the numbers).  Built and linked as Mach-O x86_64, **not run**: the declarations are written by hand and not machine-checked against Apple's headers (a wrong argument type is a wrong call that the build does not catch; check by comparing `otool -tV` of a Mac build and a FreeBSD build, or `method_getTypeEncoding` against `@encode`).
+* **Header trees, in the order of the search path**: (1) `SDK/include-macho`: our own hand-written declarations of the public API, written from the documentation and added when an application needs them (every file says so in its header): AppKit (the open tree had no AppKit header at all), the Foundation / CoreGraphics names the open headers lack, and for the frameworks that have no open header AVFoundation, AVKit, CoreMedia, CoreImage, CoreAudio, CoreMIDI, OpenDirectory, ImageCaptureCore, MapKit, CoreLocation, Automator, OSAKit, QuickLookUI (QLPreviewView), CoreWLAN (one method), TextInputSources, ColorSync, DictionaryServices; (2) the real open headers, unmodified: `SDK/upstream/webkit` (WebKit public Cocoa API, BSD-2, commit 8be3ce5), `upstream/cups` (Apache-2.0), `upstream/sqlite` (public domain), `upstream/libnotify` (APSL 2.0), and, laid out by `common/build-bsd-upstream.sh` from the repositories next to `apps/`, IOKit (xnu `iokit/IOKit` + IOKitUser: IOKitLib, ps, pwr_mgt, hid), DiskArbitration and Security (`header_symlinks`), plus `libproc.h` (xnu) and `ifaddrs.h` (Libinfo); (3) the open Foundation and CoreGraphics headers of `dyld/tools/sdk` (ravynOS, MIT), copied by `build-bsd-prep.sh` and retyped by `build-bsd-foundation.py` (`array.firstObject.title`, `NSDate.date.timeIntervalSince1970`); `pearos/CFCompat.h` is force-included first: the availability / nullability / Swift annotation macros of Apple's headers, which only describe.  Not published by Apple as far as checked: CoreAudio, CoreMIDI, OpenDirectory, DirectoryService (the apple-oss-distributions repositories are empty or absent).
+* **The image**: `iso/apps-loop.sh TREE WORK ROOT` (called by `iso/build.sh` after the Dock) builds every `apps/<name>` with a `build-bsd.sh` or a manifest that its own section of `build.sh` does not build, puts the bundle at the Mac's path of the application (`MACPATH` of the manifest, from the inventory) under our name and removes the skeleton of the Mac name, puts helpers with a `launchd/*.plist` in `/usr/libexec/pearos` with the job in `jobs/`, and writes `/usr/share/pearos/apps-built.txt` (`built|failed|absent|skipped` lines with the first error).  A failing application is a line, never the end of the image.  `inputmethods/build-bsd.sh` makes the nine containers from one program.
+* **Result** (FreeBSD build VM, 14.5, `apps-loop.sh` against a work directory, 2026-12-19): 113 yes, 1 no (the 3 GNUstep programs textedit, topbar and loginwindow that the host already has are not counted).  Built and linked as Mach-O x86_64, **not run**.  Chess is the only one that does not build: Swift (SharePlay), ibtool nibs and the Metal compiler.
+* **How far the hand-written declarations can be trusted**: they are written from documentation, not machine-converted, so a wrong argument or return type is a wrong call that the build does not catch.  The check that exists: `common/tools/compare-macho.py MAC_BUILT FREEBSD_BUILT` compares the selectors, the type encodings of the program's own methods and the imported symbols of the same application built on a Mac with Apple's SDK and here.  It was NOT run against Mac builds (the Mac VM was not started for this); it ran only on a FreeBSD binary against itself.  It cannot see a wrong type in a call to a framework method; only a run, or `otool -tV` of the two call sites, shows that.
 
 | app | builds on FreeBSD | where in the image / blocker |
 |---|---|---|
 | accessibilitytutorial | yes | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources/Accessibility Tutorial.app |
 | activitymonitor | yes | /System/Applications/Utilities/Activity Monitor.app |
-| addprinter | no | no CUPS header (cups/cups.h; CUPS is Apache-2.0, the Mac's libcups.2.dylib has the same API) |
+| addprinter | yes | /System/Library/CoreServices/AddPrinter.app |
 | airportutility | yes | /System/Applications/Utilities/AirPort Utility.app |
 | applediagnostics | yes | /System/Library/CoreServices/Apple Diagnostics.app |
 | appstore | yes | /System/Applications/Pear Store.app |
 | archiveutility | yes | /System/Library/CoreServices/Applications/Archive Utility.app |
-| audiomidisetup | no | no CoreAudio / CoreMIDI headers (the CoreAudio repository has the daemon, not public headers wired into the Mach-O tree) |
-| automator | no | no Automator framework headers |
+| audiomidisetup | yes | /System/Applications/Utilities/Audio MIDI Setup.app |
+| automator | yes | /System/Applications/Automator.app |
 | automatorinstaller | yes | /System/Library/CoreServices/Automator Installer.app |
 | automatorstub | yes | /System/Library/CoreServices/Automator Application Stub.app |
 | batteries | yes | /System/Library/CoreServices/Batteries.app |
@@ -101,21 +102,21 @@ The applications are written for Apple's SDK (`build.sh`, Mac VM).  The image ca
 | calculator | yes | /System/Applications/Calculator.app |
 | calendar | yes | /System/Applications/Calendar.app |
 | calibrationassistant | yes | /System/Library/PrivateFrameworks/AmbientDisplay.framework/Versions/A/Resources/Calibration Assistant.app |
-| captivenetworkassistant | no | no WebKit framework headers (WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKDownload ...) |
-| certificateassistant | no | no Security framework headers (the tree has only the ELF include_next stub) |
-| characterpalette | no | CoreText prototypes incomplete (CTFontCreateForString) |
+| captivenetworkassistant | yes | /System/Library/CoreServices/Captive Network Assistant.app |
+| certificateassistant | yes | /System/Library/CoreServices/Certificate Assistant.app |
+| characterpalette | yes | /System/Library/Input Methods/CharacterPalette.app |
 | chess | no | Swift (SharePlay), ibtool nibs and the Metal compiler: a build with Apple's toolchain only, no FreeBSD build |
 | cinematicframingonboarding | yes | /System/Library/Frameworks/CoreMediaIO.framework/Versions/A/Resources/CinematicFramingOnboardingUI.app |
 | clock | yes | /System/Applications/Clock.app |
-| colorsyncutility | no | no ColorSync headers (ApplicationServices/ColorSync), and the compat ApplicationServices.h of controlcenter-cocoa clashes |
+| colorsyncutility | yes | /System/Applications/Utilities/ColorPink Utility.app |
 | console | yes | /System/Applications/Utilities/Console.app |
 | contacts | yes | /System/Applications/Contacts.app |
 | continuitycaptureonboarding | yes | /System/Library/Frameworks/CoreMediaIO.framework/Versions/A/Resources/ContinuityCaptureOnboardingUI.app |
 | coreservicesuiagent | yes | /System/Library/CoreServices/CoreServicesUIAgent.app |
 | deskview | yes | /System/Library/CoreServices/Applications/Desk View.app |
-| dictionary | no | dictionary/src/main.m:8:41: error: a parameter list without types is only allowed in a function definition |
+| dictionary | yes | /System/Applications/Dictionary.app |
 | digitalcolormeter | yes | /System/Applications/Utilities/Digital Color Meter.app |
-| directoryutility | no | no OpenDirectory framework headers |
+| directoryutility | yes | /System/Library/CoreServices/Applications/Directory Utility.app |
 | diskimagemounter | yes | /System/Library/CoreServices/DiskImageMounter.app |
 | diskutility | yes | /System/Applications/Utilities/Disk Utility.app |
 | displaycalibrator | yes | /System/Library/ColorSync/Calibrators/Display Calibrator.app |
@@ -126,7 +127,7 @@ The applications are written for Apple's SDK (`build.sh`, Mac VM).  The image ca
 | faketime | yes | /System/Applications/FakeTime.app |
 | feedbackassistant | yes | /System/Library/CoreServices/Applications/Feedback Assistant.app |
 | findinputcode | yes | /System/Library/PrivateFrameworks/CoreChineseEngine.framework/Versions/A/SharedSupport/CIMFindInputCodeTool.app |
-| findmy | no | no MapKit (and CoreLocation) framework headers |
+| findmy | yes | /System/Applications/FindIt.app |
 | folderactionssetup | yes | /System/Library/CoreServices/Applications/Folder Actions Setup.app |
 | fontbook | yes | /System/Applications/Font Book.app |
 | freeform | yes | /System/Applications/Peeform.app |
@@ -134,14 +135,14 @@ The applications are written for Apple's SDK (`build.sh`, Mac VM).  The image ca
 | grapher | yes | /System/Applications/Utilities/Grapher.app |
 | hanjatool | yes | /System/Library/Input Methods/KoreanIM.app/Contents/PlugIns/KIM_Extension.appex/Contents/Resources/HanjaTool.app |
 | home | yes | /System/Applications/Home.app |
-| imagecapture | no | no ImageCaptureCore framework headers |
-| inputmethods | no | nine bundles made from one container program with a here-document; no manifest yet (the container program itself needs Cocoa headers only) |
-| installer | no | no Security framework headers (the tree has only the ELF include_next stub) |
+| imagecapture | yes | /System/Applications/Image Capture.app |
+| inputmethods | yes | /System/Library/Input Methods/*.app |
+| installer | yes | /System/Library/CoreServices/Installer.app |
 | journal | yes | /System/Applications/Journal.app |
 | kanapalette | yes | /System/Library/Input Methods/50onPaletteServer.app |
 | kerberosmenuextra | yes | /System/Library/PrivateFrameworks/AppSSOKerberos.framework/Support/KerberosMenuExtra.app |
-| keychainaccess | no | no Security framework headers (the tree has only the ELF include_next stub) |
-| magnifier | no | no AVFoundation (AVKit, CoreMedia) framework headers |
+| keychainaccess | yes | /System/Library/CoreServices/Applications/Keychain Access.app |
+| magnifier | yes | /System/Applications/Utilities/Magnifier.app |
 | mail | yes | /System/Applications/Mail.app |
 | maps | yes | /System/Applications/Maps.app |
 | memoryslotutility | yes | /System/Library/CoreServices/Memory Slot Utility.app |
@@ -150,29 +151,29 @@ The applications are written for Apple's SDK (`build.sh`, Mac VM).  The image ca
 | music | yes | /System/Applications/Music.app |
 | netauthagent | yes | /System/Library/CoreServices/NetAuthAgent.app |
 | news | yes | /System/Applications/News.app |
-| notes | no | AppKit text tables (NSTextTable, NSTextTableBlock) not declared yet |
-| pafari | no | no WebKit framework headers (WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKDownload ...) |
+| notes | yes | /System/Applications/Notes.app |
+| pafari | yes | /Applications/Pafari.app |
 | paireddevices | yes | /System/Library/CoreServices/Paired Devices.app |
 | paneleditor | yes | /System/Library/Input Methods/Assistive Control.app/Contents/Resources/Panel Editor.app |
 | passwords | yes | /System/Applications/Passwords.app |
 | pearscriptutility | yes | /System/Library/CoreServices/PearScript Utility.app |
 | phone | yes | /System/Applications/Phone.app |
 | phonemirroring | yes | /System/Applications/Phone Mirroring.app |
-| photobooth | no | no AVFoundation (AVKit, CoreMedia) framework headers |
-| photos | no | no ImageIO property key headers; NSCollectionViewElement / DelegateFlowLayout not declared |
+| photobooth | yes | /System/Applications/Photo Booth.app |
+| photos | yes | /System/Applications/Photos.app |
 | podcasts | yes | /System/Applications/Podcasts.app |
-| powerchime | no | no IOKit user headers in the Mach-O tree (IOKitLib.h, ps/, pwr_mgt/; the IOKit repository has upstream/IOKitUser only) |
+| powerchime | yes | /usr/libexec/pearos/PowerChime.app |
 | previewshell | yes | /System/Library/CoreServices/PreviewShell.app |
 | printcenter | yes | /System/Applications/Utilities/Print Center.app |
 | problemreporter | yes | /System/Library/CoreServices/Problem Reporter.app |
-| prodisplaycalibrator | no | no IOKit user headers in the Mach-O tree (IOKitLib.h, ps/, pwr_mgt/; the IOKit repository has upstream/IOKitUser only) |
-| quicklooksimulator | no | QuickLookUI headers incomplete (QLPreviewView) |
-| quicktimeplayer | no | no AVFoundation (AVKit, CoreMedia) framework headers |
+| prodisplaycalibrator | yes | /System/Library/CoreServices/Pro Display Calibrator.app |
+| quicklooksimulator | yes | /System/Library/Frameworks/QuickLookUI.framework/Versions/A/Resources/Quick Look Simulator.app |
+| quicktimeplayer | yes | /System/Applications/QuickTime Player.app |
 | reminders | yes | /System/Applications/Reminders.app |
 | screencaptureui | yes | /System/Library/CoreServices/screencaptureui.app |
 | screensharing | yes | /System/Applications/Utilities/Screen Sharing.app |
 | screentime | yes | /System/Library/CoreServices/Screen Time.app |
-| scripteditor | no | no OSAKit framework headers |
+| scripteditor | yes | /System/Applications/Utilities/Script Editor.app |
 | setupassistant | yes | /System/Library/CoreServices/Setup Assistant.app |
 | shortcuts | yes | /System/Applications/Shortcuts.app |
 | stagemanageronboarding | yes | /System/Library/CoreServices/StageManagerOnboarding.app |
@@ -180,23 +181,21 @@ The applications are written for Apple's SDK (`build.sh`, Mac VM).  The image ca
 | stocks | yes | /System/Applications/Stocks.app |
 | summaryservice | yes | /System/Library/Services/Summary Service.app |
 | systeminformation | yes | /System/Applications/Utilities/System Information.app |
-| terminal | no | libproc.h of xnu missing the constants and structs of proc_info.h in the open tree |
+| terminal | yes | /System/Applications/Utilities/Terminal.app |
 | textedit-mac | yes | /System/Applications/TextEdit.app |
-| textinputmenuagent | no | no Carbon HIToolbox TextInputSources headers (TIS*) |
+| textinputmenuagent | yes | /System/Library/CoreServices/TextInputMenuAgent.app |
 | ticketviewer | yes | /System/Library/CoreServices/Applications/Ticket Viewer.app |
 | tips | yes | /System/Applications/Tips.app |
 | tv | yes | /System/Applications/TV.app |
 | universalaccessauthwarn | yes | /System/Library/PrivateFrameworks/UniversalAccess.framework/Versions/A/Resources/universalAccessAuthWarn.app |
-| unmountassistantagent | no | no DiskArbitration headers (the tree has only the ELF include_next stub) |
+| unmountassistantagent | yes | /System/Library/CoreServices/UnmountAssistantAgent.app |
 | usernotificationcenter | yes | /usr/libexec/pearos/UserNotificationCenter.app |
-| voicememos | no | no AVFoundation (AVKit, CoreMedia) framework headers |
+| voicememos | yes | /System/Applications/VoiceMemos.app |
 | voiceoverquickstart | yes | /System/Library/PrivateFrameworks/ScreenReader.framework/Versions/A/Resources/VoiceOver Quickstart.app |
 | weather | yes | /System/Applications/Weather.app |
 | widgetkitsimulator | yes | /System/Library/CoreServices/WidgetKit Simulator.app |
-| wifiagent | no | CoreWLAN headers of the SDK repository declare CWWiFiClient.interface as id |
+| wifiagent | yes | /System/Library/CoreServices/WiFiAgent.app |
 | workoutalert | yes | /System/Library/CoreServices/WorkoutAlert-Mac.app |
-
-Missing and not written (listed, not faked): WebKit, MapKit, AVFoundation/AVKit/CoreMedia, CoreAudio/CoreMIDI, Security, OpenDirectory, ImageCaptureCore, Automator, OSAKit, IOKit user headers, DiskArbitration, ColorSync, DictionaryServices, Carbon TextInputSources, CUPS, ImageIO property keys, the rest of libproc.  Chess needs Swift, ibtool and the Metal compiler; `inputmethods` needs its own manifest (nine bundles from one program).
 
 ## Not verified
 Launch through Launch Services, the Dock or the Finder; behaviour (clicks, typing, menus) of any app except Stickies (typing); any app after a second start; the e2e scenarios (no WindowServer, SkyLight, darwinator, d or iso code was changed tonight).
