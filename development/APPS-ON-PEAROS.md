@@ -480,3 +480,26 @@ Safari's own plist on the Mac (`/System/Cryptexes/App/System/Applications/Safari
 
 ## Services menu (e2e s37 on ISO 45, 2026-12-19)
 s37 failed 3 of 14: pbs listed no "New TextEdit Window Containing Selection" and no "New Terminal at Folder" because the Mach-O TextEdit and Terminal that replaced the GNUstep ones had no `NSServices` in their Info.plist.  Apple's NSServices were read from the cache disk's own bundles (`mcopy -n -i cache6.img ::System/Applications/...Info.plist`): TextEdit 2 (openSelection, openFile), Terminal 4 (newTerminalAtFolder x2 with NSUserData "New Tab", openManPage, searchManPages), Mail 2 (mailSelection, mailTo), Dictionary 1 (doLookupService), Preview 1 (serviceOpenImage), Stickies 1 (already ours), Script Editor 3, Automator 2.  Done in apps branch `feat/nsservices` e8f82be (plists + handlers `-name:userData:error:` + `NSApp.servicesProvider`) for TextEdit, Terminal, Mail, Dictionary; NOT done: Preview (class built with the runtime API, no header), Script Editor, Automator.  The branch is NOT compiled and not run (no build VM yet): rebuild of apps (textedit-mac, terminal, mail, dictionary) and a check of `pbs -dump` + s37 needed before merging.
+
+## The 39 "Mac only" rows of the site table checked on ISO 46 (dv26.iso + cache6.img, own VM ssh 2224, 2026-12-19/20)
+Method: each bundle found in the image (`apps-built.txt`, find), started as `alex` at its installed path (`su alex -c exe &`, wait up to 14 s for a new window > 60 px, 5 s more), window list + `wsshot`, kill.  Pictures `~/.pear/pics/apps/<app>-pearos.png` (+ `-full`).  The 7 RUNS rows moved into `ON_PEAROS` of the site generator (web 927b5d5b): 112 Runs on pearOS, 32 Mac only, 189 Not yet.
+
+| row | verdict | evidence |
+|---|---|---|
+| Safari (Pafari) | RUNS | window 1240 x 697, Start Page |
+| Automator | RUNS | window 1000 x 699 + document chooser 536 x 481, alive after 18 s (no SIGILL this time) |
+| Screenshot | RUNS | exits at once and starts `screencapture -uUpi`: the capture toolbar and selection show |
+| CoreLocationAgent | RUNS | alert 260 x 192 ("App" would like to use your current location), started without a client request, placeholder name |
+| KerberosMenuExtra, PasswordsMenuBarExtra, WeatherMenu | RUNS | status item in the menu bar (weather shows `--°`: no location) |
+| Apps, Mission Control (Pear Control), Siri (Piri), Time Machine (Pime Machine), About This Mac | STARTS-BUT-BROKEN | exit 0 in 2 to 6 s, nothing happens: the Dock has no `com.apple.launchpad.toggle` / expose handler, no `com.apple.systemprofiler` service, Siri/Time Machine targets missing |
+| Installer, QuickTime Player, Quick Look Simulator | STARTS-BUT-BROKEN | alive, no window (Dock tile only; they open the open panel first, which does not work) |
+| KoreanIM | STARTS-BUT-BROKEN | blank white window "KIM_Container" 480 x 392; a Mac input method container has none |
+| Archive Utility, TextInputMenuAgent, CharacterPalette, screencaptureui | NO WINDOW BY DESIGN | alive, no window, no crash (Character Palette opens from Edit > Emoji & Symbols) |
+| UnmountAssistantAgent, NetAuthAgent, WiFiAgent, CoreServicesUIAgent, FileSystemUIAgent | NO WINDOW BY DESIGN | print a usage line and exit: need launch arguments |
+| Automator Installer, DiskImageMounter | NO WINDOW BY DESIGN | exit 0, nothing to show without a disk image / workflow argument |
+| UserNotificationCenter | NOT STARTABLE | `/System/Library/CoreServices/UserNotificationCenter.app` has no program; ours is the launchd job `/usr/libexec/pearos/UserNotificationCenter.app` (not tried by hand) |
+| AirDrop, All My Files, Computer, Network, Recents, iCloud Drive | NOT IN IMAGE | `Finder.app/Contents/Applications` does not exist: the launchers are not built into the image |
+| Chess | NOT IN IMAGE | `apps-built.txt`: failed (no build); the bundle has no program |
+| BackgroundTaskManagementAgent, DiskImages UI Agent | NOT IN IMAGE | bundle without a program (first) / no bundle (second) |
+
+Not verified: the Dock / `open` path (programs started directly), the effect of the launchers once a handler exists, and the open-panel apps' own windows.
