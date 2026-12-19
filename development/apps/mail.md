@@ -28,3 +28,6 @@ Our `Mail.app` (`com.apple.mail`, executable `Mail`, version 16.0 / 3864.700.51.
 * The original lists only Favorites and Smart Mailboxes without an account; ours also lists the local "On My Mac" mailboxes.
 * `.emlx` and mbox are read as ours writes them; reading Apple's own mailbox folders (`~/Library/Mail/V10/<account>`) and their `.emlx` part files, `Envelope Index` and attachments folders is not done.
 * CI: `apps/.github/workflows/mail.yml` builds on a hosted macOS runner (waits for one); build and runs were done on the Mac VM.
+
+## Services (NSServices)
+Info.plist declares "New Email With Selection" (mailSelection) and "New Email To Address" (mailTo) as the original does; both open the compose window (body = the selected text, or To = the selected address).  Not yet compiled or run (branch feat/nsservices of apps).
