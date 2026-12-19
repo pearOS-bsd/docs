@@ -373,3 +373,48 @@ Differences seen against the Mac pictures (not fixed): the default (blue) button
 **dv22 sanity (darwinator branch `fix/csops-entitlements-einval`: csops, tmpfs, nullfs):** desktop files listed with their names; a new Finder window (Recents, 19 items) and Documents list correctly; Cmd-Shift-N made `~/Documents/untitled folder` (checked in the guest with `ls`).  No `died of signal` and no panic in dmesg.  One visible problem: in the first screenshot after the boot the type icons were blank (folders, Archive.zip, Report.pdf, .md/.css/.html, the last Dock items and the trash); with the IconServices store emptied and `iconservicesd`/Finder restarted they were all there, so it is a stale negative cache (the same effect as in dv20), not the file system; whether the kernel branch makes the race likelier is not known (dv20 did not show it at first boot).
 
 **Open panel on dv22:** `openpanel2` (tests/webkit/calayerhost) still gets `nil` from `+[NSOpenPanel openPanel]`.  The two csops lines ("Unable to obtain entitlements", "missing the User Selected File Read entitlement") are gone, the refusal is now `Unable to display open panel (NSXPCSharedListenerErrorDomain Code=2)` plus `failed to lookup endpoint for mach service com.apple.windowserver.remote-view-events` and `BKHIDEventDeliveryManager`: the jobs for `com.apple.appkit.xpc.openAndSavePanelService` and `hid-services` (`d` branches `feat/openpanel-service`, `feat/hid-services`) are not in the image (the jobs directory has only `com.apple.ViewBridgeAuxiliary`).  Installer, QuickTime Player, Preview: still no window (Installer exits, `com.apple.view-bridge` "Connection invalid").
+
+## Dock tiles and launch paths on ISO 43 (dv23.iso + cache5.img, own VM ssh 2226, 2026-12-19)
+Real clicks over VNC on every tile of the default Dock (pictures and logs in `~/.pear/apps39/dock43`, scripts `tile.sh`, `alltiles.sh`).  The Dock opens a tile with `LSOpenCFURLRef` (Apple's LaunchServices in the cache) -> the request goes to our `runningboardd`, which forks the program (`spawn_application`, parent pid = runningboardd); the Dock then posts `com.wsbsd.dock.reopen` for the Finder.  The old GNUstep `open` script is NOT on this path (it never refused a Dock click).
+
+| tile | starts | window after | running dot | notes |
+|---|---|---|---|---|
+| Finder | running | - | yes | |
+| Apps | no | - | no | `Apps.app` is the LSUIElement launcher: it exits at once (launchers README: not effective on pearOS) |
+| Messages | yes | 8-15 s | yes | |
+| Mail | yes | 3-8 s | yes | |
+| Maps | yes | 3-8 s | yes | |
+| Photos | yes | 3-8 s | yes | |
+| FaceTime | NO | - | no | `/System/Applications/FaceTime.app` is the Mac's skeleton without a program (the app we ship is `FakeTime.app`, id com.apple.FaceTime); bounce 30 s.  Fix: apps feat/open-tool 16312e8 (tile path = FakeTime.app); launching FakeTime.app through Launch Services works |
+| Phone | yes (second click; the first came while the Dock restarted) | < 3 s | yes | |
+| Calendar | yes | < 3 s | yes | |
+| Contacts | yes | < 3 s | yes | |
+| Reminders | yes | < 3 s | yes | |
+| Notes | yes | < 3 s | yes | |
+| TV | yes | < 3 s | yes | |
+| Music | yes | < 3 s | yes | |
+| Games | NO | - | no | skeleton again; we ship `Pames.app` (com.apple.games): same fix |
+| App Store | NO | - | no | skeleton; we ship `Pear Store.app` (com.apple.AppStore): same fix |
+| System Settings | NO | - | no | the skeleton has an empty `Contents/MacOS`; `Settings.app` (`/usr/libexec/pearos/Settings.app`, its own section of iso/build.sh) is `absent` in apps-built.txt of this image: not built in ISO 43 |
+| folder, Trash | tiles only (they open Finder windows) | | | not clicked |
+| Safari | no tile | | | the default plist names `/System/Cryptexes/App/System/Applications/Safari.app`; that path does not exist, so the Dock draws no tile (19 tiles + the 2 stacks; the Dock log says 20).  Pafari (id com.apple.Safari) makes a tile with a BLANK icon while it runs |
+
+**Second click** on a running tile starts nothing new (one process) but does NOT bring its window to the front (Messages under Music stayed behind; the Finder reopen notification only helps the Finder).  The menu bar kept saying Finder after Dock launches (it changes only for a program started with `open`).  **Dock restart:** after FaceTime's second click the Dock logged `no icon from IconServices for 20 s ... restarting (1 of 3)` and came back with blank tiles for Reminders..Settings (stale negative IconServices answers, as in dv20/22); iconservicesagent itself never died (pid unchanged).  `pkill -x APP` does not kill these programs (use kill -9).
+
+### `open` and the launch paths
+The image's `/usr/local/bin/open` is the old GNUstep script.  New: `LaunchServices/opentool/open.c` (LaunchServices main 9a93d26, README there), iso fix/dock-open-textedit 4a431fe installs it as `/usr/bin/open` (not merged: needs an ISO build).  Tested on the VM as `alex`:
+
+| call | result |
+|---|---|
+| `open -b com.apple.calculator`, `open -a Calculator`, `open /System/Applications/X.app`, `open -a Pafari` (starts Pafari, window "Start Page", its tile appears), `open -a TextEdit` | the program starts (parent runningboardd) |
+| `open -b com.apple.nonexistent`, `-a Nonexistent`, `/nonexistent.txt` | the Mac's messages, exit 1 |
+| `open file.txt`, `open file.png`, `open https://pearos.xyz/bsd` | -10814: no application knows how to open it |
+| `open -a TextEdit file.txt` | TextEdit starts untitled; the file is not delivered |
+| every launch | the client prints -600 and exits 1 although the program started |
+
+Causes (not fixed): (1) lsd writes Bundle records only: no Claim/Type bindings (`LaunchServices/lsd/apps.m`: "Claims, types and services are not written yet"), so there is no default application for a type or URL scheme; the claim layout is not decoded (research LAUNCHSERVICES-WIRE.md 5.14: fields w0..w9) and needs rea/Ghidra.  A handler preference (`LSHandlers` in com.apple.launchservices.secure.plist) did not change the answer.  (2) the client library returns -600 at once after the launch (0.6 s, the program has not checked in): launchservicesd has no record for a launched pid before its check-in (610/597 pending launch not implemented).  (3) no route for the 'odoc' Apple event (appleeventsd only answers the check-in), so a launch with a document delivers nothing.  Finder double-click on a .txt: Launch Services -10814 and -600, so the Finder's fallback starts the TextEdit executable with the path as argument: TextEdit opens (an untitled window, a 260 x 208 remote-panel placeholder, the file is NOT opened); the first attempt also left a second TextEdit started through runningboardd.  Preview (.png/.pdf) was not double-clicked.
+
+### TextEdit, Keyboard Setup Assistant, desktop
+TextEdit (Mach-O, `/usr/local/bin/TextEdit-gnustep` STILL IN dv23: `iso/build.sh` copies the whole of the build machine's `/usr/local/bin`; stale file; iso 4a431fe/ba18fd6 removes it from the root): window, typing works ("Hello pearOS 123", title "Untitled - Edited"), Cmd-S shows no save panel (open panel agent's work).  Keyboard Setup Assistant: starts, window 800 x 632 at 240,99, but the program in the image is an ELF (the GNUstep build; the Mach-O of apps aa4496a is not in ISO 43); pictures `~/.pear/pics/apps/keyboardsetupassistant-pearos{,-full}.png`, row added to the site.  Boot: no Terminal window, menu bar Finder, Dock icons real; desktop type icons (folders, zip, pdf) were blank in the first screenshot and fine after a while.
+
+ISO/rebuild needs: LaunchServices (open), iso (/usr/bin/open, stale TextEdit-gnustep), apps (dock-cocoa default plist), and Settings.app does not build in the ISO build (section absent).
