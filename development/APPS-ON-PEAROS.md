@@ -218,6 +218,60 @@ Checks that were done for the whole image: `symcheck` (a Mach-O of ours: `dlsym`
 
 ISO rebuild needed for: iso (rc overlay, apps-loop), glyphs, apps (build only: 4 more apps), SDK.
 
+## Second run: ISO 40 (dv20.iso, iso a13e0dc, apps 6ebc096, SDK d5be61e, glyphs f83d773; 2026-12-19)
+Same own VM and method (dv20.iso + cache5.img, ssh 2226), now all 113 programs that can be started by name (126 built, the 9 input method containers and the nine desktop parts are checked separately).  **Window 96 (95 normal + Grapher's alert), no window 17, crashes 1 (Automator: its window 1000 x 699 shows, then SIGILL).**  Desktop: Finder, Dock, ControlCenter, NotificationCenter, Spotlight, SystemUIServer, WindowManager are up, menu bar, widgets, Dock and desktop icons look normal (picture `desk-end.png` in `~/.pear/apps39`); `loginwindow` is not running after the sign-in (expected); a Terminal window is open at the login in dv20 (it was not in dv19: not looked into, something starts it).
+
+| question | result |
+|---|---|
+| the 49 bundles that had no program (AirPort Utility, Audio MIDI Setup, Automator, Pear Store ...) | all start; windows within 4 to 8 s |
+| HanjaTool | starts, window 419 x 310 (the loop merge works) |
+| Character Palette | starts, no abort (the NSSwap import is gone); it has no window at start, as the Mac's: the panel opens from Edit > Emoji & Symbols (or the fn key), measured 320 x 481 |
+| Activity Monitor 960 x 640, Pro Display Calibrator 496 x 636 | start with a window |
+| PowerChime | starts, agent, no window (plays the chime when a charger is connected: powerd's `com.apple.system.powersources.source` notify key) |
+| UnmountAssistantAgent | starts, prints `usage: UnmountAssistantAgent --volume /Volumes/NAME`: needs launch arguments, by design (DiskArbitration raises it when an eject fails) |
+
+New finding and fix of this run: **the Dock showed blank placeholders for Mail, Photos, Contacts and Settings.**  Cause: the image's Info.plist now wins in `/System/Applications`, and it names `AppIcon` where the Mac's names `ApplicationIcon` (Mail), `Contacts` ... or has no icon key at all (Photos); the icon files and Assets.car come from the disk.  Fix: iso main f259ce9 (`fix_app_icons` in `wsbsd_macdeps`: where the image's bundle has no file of the name its plist gives, the disk's `CFBundleIconFile` and `CFBundleIconName` are put into the image's plist).  Verified live on the VM with the same function; the IconServices store had cached the blank answers, so the check needed `iconservicesd` restarted and `/Library/Caches/com.apple.iconservices.store` emptied (a clean boot has no such cache).
+
+**Grapher: root cause found and fixed in the build, not in the app.**  The alert did not come from the Info.plist substitutions (bsd.manifest `PLIST_SUBST=VERSION=2.8` is the same as build.sh's `sed`; document types, principal class and `NSDocumentClass` are the same in both).  It came from the **version numbers of the linked frameworks**: the Mac build records `AppKit 45.0.0 / 2685.60.104`, `Foundation 300.0.0 / 5026.5.4`, `CoreFoundation 150.0.0 / 5026.5.4`, `Cocoa 24.0.0` in its load commands; our `.tbd` stubs said `1.0.0 / 1.0.0`, and AppKit chose its old-program path (untitled NSDocument attempt).  A/B on the VM with the same FreeBSD-built program: the stub versions alone (the load commands rewritten to the Mac's numbers) make the New Graph chooser show and the alert disappear; the SDK version field (26.0 vs 26.5) was tried first and is not the cause.  Fix: apps main 4c8fa40, `build-bsd-generic.sh` writes `current-version` and `compatibility-version` in every stub from a table (`fwver`: the numbers the Mac-built programs of this repository record), `ld64.lld` accepts the stub keys (tested with llvm 18).  Not run through a build (the build VM is down); this changes the link of EVERY application, so the next ISO build is its test: look for a build error in `apps-loop` and for changes in windows.  The earlier workaround branch `fix/apps39` (a delegate method in Grapher) is not merged and is no longer needed.
+
+The programs that show no window, with what raises their window (from each program's header and README, measured on the Mac VM where noted):
+
+| program | state | what raises its UI |
+|---|---|---|
+| CoreServicesUIAgent | exits, usage `--app /path/App.app` | needs launch arguments, by design: the Gatekeeper "App Not Opened" alert (260 x 268); nothing in our LaunchServices or `open` calls it yet (no quarantine check) |
+| NetAuthAgent | exits, usage `--error KEY ... --server NAME` | by design: started by NetFS / `open smb://...` (error alert 260 x 282 measured); needs the NetFS caller |
+| WiFiAgent | exits, usage `--ssid NAME` | by design: joined from the Wi-Fi menu / CoreWLAN (no Wi-Fi hardware in the VM) |
+| UnmountAssistantAgent | exits, usage `--volume /Volumes/NAME` | by design: DiskArbitration when an eject fails |
+| Automator Installer, DiskImageMounter | exit silently without a file | by design (LSUIElement, they work on a `.workflow` / disk image handed by Launch Services or `open FILE`) |
+| Installer, QuickTime Player, Preview | no window, panel | `NSOpenPanel runModal` at start: the open panel is the ViewBridge service (`com.apple.view-bridge`, "Connection invalid"); Preview shows a window when it gets a file argument |
+| Quick Look Simulator | alive, menus only | no window at launch on the Mac either; File > Open (Cmd-O) shows a preview |
+| Archive Utility | alive, no window | by design: expands the archive the Finder hands it (zip, tar ...); its Settings window opens from the menu |
+| Character Palette | alive | Edit > Emoji & Symbols, fn key (input method palette 320 x 481) |
+| KerberosMenuExtra | alive | status item in the menu bar (grey key, 38 x 30): appears with a Kerberos setup; no window |
+| screencaptureui | alive | started by `screencapture -U` or Command-Shift-5: full screen overlay (level 24) |
+| TextInputMenuAgent | alive | its item shows only while two or more input sources are enabled |
+| UserNotificationCenter | alive | any `CFUserNotificationCreate` / `DisplayAlert` caller (disk, power, crash prompts) |
+| PowerChime | alive | a charger being connected (sound only) |
+
+Window sizes against the Mac pictures (script `~/.pear/apps39/cmp39.py`: the window server's frame of the window in the pearOS run against the Mac picture `<app>-window.png` cropped by CROP-RULE minus 80 px; the Mac crops are mostly 16 px larger than the rule, the shadow, so 0 and -16 count as equal; crops clipped by the screen edge compare the width only): **60 compared, 50 equal, 10 different:**
+
+| app | Mac | pearOS | note |
+|---|---|---|---|
+| Folder Actions Setup | 440 x 340 | 480 x 378 | ours is larger by 40 x 38 |
+| Keychain Access | 837 x 533 | 877 x 533 | +40 wide |
+| Pafari | 1200 x 687 | 1240 x 697 | +40 x +10 |
+| Panel Editor | 1050 x 650 | 1100 x 700 | +50 x +50 |
+| Script Editor | 680 x 675 | 700 x 682 | +20 x +7 (document window, cascade position) |
+| Kana Palette | 121 x 575 | 144 x 575 | +23 wide (Mac crop at the screen edge) |
+| Add Printer | 553 x 528 | 547 x 512 | -6 x -16 (Mac crop at the edge) |
+| Automator stub alert | 276 x 243 | 260 x 224 | -16 x -19 |
+| Enhanced Logging | 816 x 647 | 800 x 632 | -16 x -15 (within the shadow difference) |
+| Problem Reporter | (full-screen picture) | 520 x 195 | the Mac picture is not a window crop: not comparable |
+
+Not verified in this run: the Grapher fix and the icon fix as a clean boot of an ISO; every application now links with new stub versions (a build effect, see above); clicks and typing; Launch Services starts; sizes of the 43 programs with no Mac picture of their window.
+
+ISO rebuild needed for: **iso** (f259ce9: icons), **apps** (4c8fa40: stub versions, changes every app's link), **SDK, glyphs** unchanged since ISO 40 (no rebuild needed for them alone).
+
 ## Not verified
 Launch through Launch Services, the Dock or the Finder; behaviour (clicks, typing, menus) of any app except Stickies (typing); any app after a second start; the e2e scenarios (no WindowServer, SkyLight, darwinator, d or iso code was changed tonight).
 
