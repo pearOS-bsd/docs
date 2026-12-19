@@ -27,8 +27,33 @@ Owner ruling 2026-12-19: input methods have a real role and must type. Measured 
 | PluginIM, RegisterPluginIMApp | host and login registrar of plug-in input methods | none | own: scan the Input Methods folders, `TISRegisterInputSource` |
 | Assistive Control | Switch Control | none | lowest priority |
 
+## Found 2026-12-19 (Mac VM, HIToolbox decompiled with rea/Ghidra)
+
+**Why `TISSelectInputSource` of our mode returned -50.**  `TISEnableInputSource` (HIToolbox `_TSMEnableInputSourceWithOptions`) enables a source at once only when its
+property `TISPropertyInputSourceIsFromSystem` is true (or when option bit 2 is given).  For any other source (ours, a cloned copy of Apple's own AinuIM bundle under other
+identifiers, in `~/Library/Input Methods` or `/Library/Input Methods`) it does NOT enable: it opens System Settings > Keyboard (`LSOpenFromURLSpec` with the pane
+`com.apple.Keyboard-Settings.extension` and the flattened source as an Apple event parameter, the "add this input source" flow) and returns 0.  The source then is not in the
+enabled list, `_TSMSelectInputSource_Internal` finds its reference invalid (`_isValidateInputSourceRef`: a ref is an index into the enabled-source list) and returns -50 (`paramErr`).
+Plist keys were NOT the cause (our plist, the mode dict key `com.apple.AinuIM.Ainu` against the source id `com.apple.inputmethod.AinuIM.Ainu`, `TISIntendedLanguage` at the top level, are
+as in Apple's and the clone of Apple's bundle fails the same way).  The preference file alone does not help.
+**Fix for a program that installs an input method (what Settings does for the user):** call the private `TISEnableInputSourceWithOptions(source, 2)` (exported by HIToolbox) for
+the input method and for its mode, take the references again with `TISCreateInputSourceList` (the list is rebuilt), then `TISSelectInputSource`.  Order matters for the mode: the
+parent (`com.apple.inputmethod.Ainu`) is enabled first.  Tool: `apps/ainuim/test/sel2.m`.  The product path for the user is Settings > Keyboard > Input Sources > Edit > +; pearOS Settings must
+offer that and enable with the same call.
+
+**The IMK launch agent** (`/System/Library/Frameworks/InputMethodKit.framework/Resources/imklaunchagent`, job com.apple.imklaunchagent, Mach services
+`com.apple.inputmethodkit.getxpcendpoint`, `.setxpcendpoint`, `.checkinendpoints`): an input method's IMKServer registers its NSXPCListener endpoint under its bundle identifier
+(`setIMKXPCEndpoint:forBundleIdentifier:`; refused when the caller's signing identifier does not match: "pid N (signing-id=...) attempted to register endpoint for ..., rejected"); a client
+(NSTextInputContext in the text field's process) asks `getIMKXPCEndpointForBundle:reply:` and talks to the endpoint; for extension based input methods the agent discovers them with PlugInKit
+(`com.apple.textinputmethod-services`, 11 found on the VM).  So pearOS needs `imklaunchagent` (Apple's runs on the cache disk, dev stage; ours later) and launchd jobs for the IM apps.
+
+**First input method end to end.**  Our AinuIM (apps/ainuim) built as an IMK app, installed in `~/Library/Input Methods` under com.pear.* identifiers, enabled with the call above, selected, and typed
+into TextEdit with key events sent through QMP (no scripting): it types the same text as Apple's own Ainu mode for: a, ka, tu, ci, hu, sa, as, it, ah, en, ow, ay, aw, ur, ir, er, or, us, is, es, os, ik, ek, ok,
+isam, irankarapte, akka, ahpe, "ainu itak" (Apple's mode and ours both drop the space that commits a word).  The harness lags by one string on some pairs (pasteboard read before the commit), so
+the clean pairs only are claimed.  Table facts confirmed: final y and w are small ィ ゥ, final r is ㇻㇼㇽㇾㇿ after a i u e o, final s is ㇲ after u and ㇱ after the others, final h is ㇵ ㇶ ㇷ ㇸ ㇹ, "tu" is トゥ, "ci" is チ.
+
 ## Open
 
-- Why `TISSelectInputSource` of our mode returns -50 (our AinuIM against Apple's, same Info.plist shape).
-- The IMK client side on pearOS (`NSTextInputContext` and the IMKServer lookup through our launchd): not measured.
+- The IMK client side on pearOS (`NSTextInputContext` finding the IMKServer through imklaunchagent and our launchd): not tested (no pearOS VM run in this turn).
+- VietnameseIM (rule based) is the next input method; not written.
 - Engine licences: CoreChineseEngine and CoreJapaneseEngine are Apple's closed frameworks, so they are for the dev stage only.
