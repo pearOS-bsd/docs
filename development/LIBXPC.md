@@ -1,4 +1,4 @@
-# libxpc: our own `/usr/lib/system/libxpc.dylib` (2026-12-15)
+# libxpc: our own `/usr/lib/system/libxpc.dylib` (2026-12-15, names raised 2026-12-20)
 
 Repository: `pearOS-bsd/libxpc`, branch `feat/macho-dylib` (not merged).  Source: ours, written from the public headers and from the
 behaviour of Apple's library; Apple's is closed.  Wire protocol and launchd routines: `libxpc/docs/WIRE.md`.
@@ -8,7 +8,7 @@ Ours must take the place of Apple's on the Mac and nobody notices: same exports 
 exported), same classes (`OS_xpc_*` below libdispatch's `OS_object`; an `XPC_TYPE_*` pointer is the class), same wire.
 
 ## Done (measured)
-* **Real: 197 of the 800 exported names** (the 603 others exist so that every program binds and answer 0; they are listed in the
+* **2026-12-20: real 249 of the 800** (branch `feat/xpc-real-names`, see "Real names, round 2" below).  Before: **197 of the 800 exported names** (the 603 others exist so that every program binds and answer 0; they are listed in the
   build's `stubs.txt`; `PEAR_XPC_TRACE=1` names the ones a program calls).  The 197 include about 30 class and type symbols.
   Against what programs import (NO-MAC-INVENTORY, measured with the symbol tables): our own programs **87 of 87** real; Apple's programs
   we run from the disk 39 of 39; the 14 applications 21 of 23 (`__xpc_runtime_is_app_sandboxed`,
@@ -48,3 +48,40 @@ SPI, peer requirements, `xpc_connection_copy_invalidation_reason`; transactions 
 answers 0 (no sandbox here).  Not run: on our own libSystem, libobjc and libdispatch (none is in one root yet); on the Mac VM (its
 lock was held by another run; the macOS 26.7.3 CI runner stands in).  Under darwinator with the Mac's cache, `DYLD_LIBRARY_PATH`
 does not replace the cached libxpc (the dyld there loads Apple's), so the in-place test is on macOS only.
+
+
+## Real names, round 2 (2026-12-20): 197 -> 249 (stubs 603 -> 551)
+Method: (1) which stubs real programs call: `dyld_info -all_dyld_cache -imports` on the Mac VM over all images of the macOS 26.7.2 cache,
+filtered to the xpc/launch/vproc/bootstrap/os_transaction families: 464 distinct names, 253 of them were stubs; ranked by number of importing images
+(`xpc_activity_register` 87, `xpc_set_event_stream_handler` 85, `xpc_activity_get_state` 84, `xpc_transaction_exit_clean` 47, `xpc_dictionary_send_reply` 25,
+`xpc_connection_copy_invalidation_reason` 24, `xpc_main` 17, `xpc_dictionary_expects_reply` 14, `xpc_strerror` 12 ...).  After this round 202 imported names are
+stubs (import references to stubs 1410 -> 1138).  A scan of the executables on the disk (`nm -u`) was started and did not finish in the time of the run.
+(2) Apple's open source has no libxpc; `launchd-842` liblaunch (Apache 2.0, in `upstream/PureDarwin-XPC`) shows `launch_data_*` over XPC objects; read only,
+our `names.c` is written from what Apple's library does (measured).  (3) Each name: decompiled in Apple's libxpc (REA/Ghidra, `~/.pear/extracted/xpc/libxpc.dylib`,
+sha256 33047597...70cac) and **measured by running `test/names_test.c` with Apple's library and with ours** (identical output, 3 runs, macOS 26.7.2 Mac VM).
+
+| names | what Apple does (evidence) | ours |
+|---|---|---|
+| `xpc_transaction_begin/end/exit_clean/try_exit_clean/interrupt_clean_exit`, `xpc_transactions_enable` | one counter under a lock (`_xpc_transaction_begin_impl`, `_xpc_transaction_end_impl`, `_xpc_transaction_exit_clean`...); `proc_track_dirty` once and `proc_set_dirty(pid, 1/0)` on 0 -> 1 and 1 -> 0 while enabled; exit_clean ends the process (`_exit(0)`) at once when the count is 0, else when it returns to 0 with transactions enabled (measured: not enabled -> keeps running); an end below 0 is logged and the process goes on (measured) | `src/transaction.c` |
+| `os_transaction_create`, `_get_description`, `_copy_description`, `_get_timestamp`, `_needs_more_time` | object = one count; the last release gives it back (`__os_transaction_xref_dispose`); timestamp `clock_gettime_nsec_np(5)`; `needs_more_time` returns 0 | `src/transaction.c` |
+| `xpc_strerror` | launchd errors 107...165 have texts (`_xpc_strerror` table), else `strerror`; the 59 texts were read by calling Apple's function | `src/names.c` |
+| `xpc_dictionary_send_reply`, `xpc_dictionary_expects_reply` | decompiled; measured: a received message expects a reply, the request does not any more after `create_reply`, the reply does | `src/names.c` |
+| `xpc_connection_copy_invalidation_reason` | NULL while valid; text per cause (`__xpc_connection_cancelation_get_description`); measured: `xpc_connection_cancel()`, `Connection init failed at lookup with error 3 - No such process` | `src/connection.c` (only these two causes) |
+| `xpc_date_get_value_absolute`, `xpc_string_create_no_copy`, `xpc_endpoint_compare`, `_xpc_runtime_is_app_sandboxed`, `_xpc_bool_create_distinct` | decompiled and measured; sandboxed = `sandbox_container_path_for_pid` gives a path | `src/names.c` |
+| 37 `launch_data_*` (alloc, new_*, get_*, set_*, dict_*, array_*, copy, free, get_type) | objects of XPC (type map measured: dictionary 1, array 2, fd 3, int64 4, double 5, bool 6, string 7, data 8, uint64 = errno 9, mach receive right 10); measured quirks kept: `set_integer` always crashes, `set_bool` crashes on the constants true/false, `set_errno` does nothing, `set_opaque` only on an empty one, `copy` is a deep copy, `alloc(FD)` crashes | `src/names.c` |
+
+Also: `xpc_array_set_value` at the index of the end appends (Apple's `launch_data_array_set_index` relies on it).
+
+**Found but not done** (the real behaviour could not be found in the time): `xpc_set_event_stream_handler` (85 images): decompiled, it makes a listener connection
+named after the stream, marks it as event channel (`xpc_connection_set_event_channel`) and passes each dictionary of each peer to the block; the
+version we wrote (listener + peers) checked in with launchd (routine `0x325` ok) but received no event from a `LaunchEvents` job on the Mac, because the channel mark
+changes the check-in (the strings `Channel returned listener port` and `__xpc_channel_hooks` point to another path); removed, stays a stub.  `xpc_activity_*` (about 15 names,
+87 images): talks to `dasd` through a control channel (`__xpc_activity_create_control_channel`), not decompiled.  `xpc_main`/`xpc_bundle_*`/services, sessions,
+`xpc_set_event`/`xpc_copy_event`, `_xpc_event_key_name`, `xpc_connection_set_instance`/`_oneshot_instance`/`_non_launching`/`_privileged` (flags decompiled, but their effect
+on the lookup request is not known), `xpc_connection_copy_bundle_id` (needs `_xpc_connection_copy_attrs`), `launch_data_pack/unpack`, `launch_msg`, `vproc_*`,
+`bootstrap_register*`, `xpc_dictionary_handoff_reply`: stubs.
+
+Verified where: Mac VM (macOS 26.7.2, `snapshot=on`, closed afterwards): `names_test` identical to Apple's (3 runs), the 139-check `xpc_test`, the four client/server pairs, `foundation_test`.
+Not verified: `tools.sh` (Apple's `defaults write` is killed with signal 9 under our library on this VM, with `main` too, so older than this round; macOS 26.7.2 against the 26.7.3 of CI;
+not looked into); under darwinator (the lab VM's dyld could not map the cache: `syscall to map cache into shared region failed`; the module may need `dzreload.sh`, which was not
+used because the VM was shared; the FreeBSD build of the library compiled and linked there, 551 stubs, as on the Mac).  CI: `libxpc.dylib on macOS` runs `names_test` through `run-mac.sh` on macOS 26 and 15 and with the FreeBSD build.
