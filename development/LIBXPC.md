@@ -8,7 +8,7 @@ Ours must take the place of Apple's on the Mac and nobody notices: same exports 
 exported), same classes (`OS_xpc_*` below libdispatch's `OS_object`; an `XPC_TYPE_*` pointer is the class), same wire.
 
 ## Done (measured)
-* **2026-12-20: real 249 of the 800** (branch `feat/xpc-real-names`, see "Real names, round 2" below).  Before: **197 of the 800 exported names** (the 603 others exist so that every program binds and answer 0; they are listed in the
+* **2026-12-20 (round 2): real 366 of the 800** (197 -> 249 -> 366, see the two sections below).  Round 1: **249 of the 800** (branch `feat/xpc-real-names`, see "Real names, round 2" below).  Before: **197 of the 800 exported names** (the 603 others exist so that every program binds and answer 0; they are listed in the
   build's `stubs.txt`; `PEAR_XPC_TRACE=1` names the ones a program calls).  The 197 include about 30 class and type symbols.
   Against what programs import (NO-MAC-INVENTORY, measured with the symbol tables): our own programs **87 of 87** real; Apple's programs
   we run from the disk 39 of 39; the 14 applications 21 of 23 (`__xpc_runtime_is_app_sandboxed`,
@@ -85,3 +85,46 @@ Verified where: Mac VM (macOS 26.7.2, `snapshot=on`, closed afterwards): `names_
 Not verified: `tools.sh` (Apple's `defaults write` is killed with signal 9 under our library on this VM, with `main` too, so older than this round; macOS 26.7.2 against the 26.7.3 of CI;
 not looked into); under darwinator (the lab VM's dyld could not map the cache: `syscall to map cache into shared region failed`; the module may need `dzreload.sh`, which was not
 used because the VM was shared; the FreeBSD build of the library compiled and linked there, 551 stubs, as on the Mac).  CI: `libxpc.dylib on macOS` runs `names_test` through `run-mac.sh` on macOS 26 and 15 and with the FreeBSD build.
+
+
+## Real names, round 3 (2026-12-20, branch `feat/xpc-real-names-2`): 249 -> 366 (stubs 551 -> 434)
+Stubs left among the 464 names the cache images import: 164 (253 at the start of round 1); import references to stubs 1410 -> 836.
+
+**The `defaults write` kill is solved: it was our library, not the harness.**  The kernel log said `FATAL exception: type=0xc reason=0x17` (EXC_GUARD, Mach port
+guard `kGUARD_EXC_REQUIRE_REPLY_PORT_SEMANTICS`): launchd (and other hardened receivers) kill a sender whose reply port was made with `mach_port_allocate`; Apple's
+library makes reply ports with `mach_port_construct(MPO_REPLY_PORT)`.  `xpc_new_reply_port()` does the same (falls back to allocate when the kernel refuses), used for the
+launchd routines and for the reply of a message.  Found with `PEAR_XPC_TRACE=2` (died after `bootstrap_look_up(com.apple.system.notification_center)`) and `dmesg`.
+`tools.sh` (defaults, plutil, curl, sips) is identical to Apple's on the Mac VM 26.7.2 now.
+
+**Tool: a spy on `mach_msg`** (`test/probe/spy.c`, loaded with `DYLD_INSERT_LIBRARIES`) prints id, size and bytes of every message a process sends and receives; with it
+the requests of Apple's library to launchd were read, and `test/lookup-flags.sh` compares them with ours.  (It does not see `mach_msg2`; a program using that path
+crashed with the spy, so `xpc_activity_*` could not be read this way.)
+
+| names | what Apple does (evidence) | ours |
+|---|---|---|
+| `xpc_set_event_stream_handler` (85 images) | decompiled: a listener connection named after the stream, with the event-channel mark; each peer connection gets the caller's queue and passes every dictionary to the block.  **Why no event arrived in round 1:** the check-in of an event channel is routine `0x325` with `flags` = 0x10 and `type` = 6 (ours sent 0 and 7; read with the spy).  With that, a `LaunchEvents` job of the `com.apple.notifyd.matching` stream gets its event: `XPCEventName`, `Notification`, `_State` (3 keys) | `src/events.c`, `xpc_connection_set_event_channel` |
+| `xpc_set_event`, `xpc_set_event_with_flags`, `xpc_copy_event` | routines `0x190` (`stream`, `name`, `flags`, `descriptor`; answer `{token}`, no descriptor = remove; outside a job the answer is error 113) and `0x191` (`stream`, `name`; answer `{event}`, else error 118), sent to the bootstrap port without `handle` and `type`; syslog texts as decompiled.  In a job: set, copy (the descriptor comes back), remove, copy again (gone) | `src/bootstrap.c` |
+| `xpc_connection_set_instance`, `_set_oneshot_instance`, `_get_instance`, `_set_non_launching`, `_set_privileged` | change the flags of the look-up request (`0x324`): instance `flags` 4 + `instance` uuid, one-shot `flags` 0x20 + uuid, non-launching 0x80, privileged 8 and `type` 1 (system domain); misuse (abort with `BUG IN CLIENT OF libxpc`) on a live connection or a listener | `src/connection.c`, `src/bootstrap.c` |
+| `bootstrap_register`, `_register2`, `_check_in2`, `_look_up_per_user`, `_get_root`, `_create_service`, `_create_server`, `_unprivileged`, `_status`, `_info` | routines `0xcc` (name, flags, port, domain-port), `0xce` (flags, name, domain-port), `0xcf` (`handle` = uid, `flags` 0x200, `type` 2), `0xd3` (answer `rootport`), `0xcd`, `0xc8` (answer `{error}` 45 on this macOS); `_unprivileged`, `_status`, `_info` answer 46 without asking.  Answers equal to Apple's in `test/bs_test.c` (check-in of an unknown name works once, then 1103).  `bootstrap_check_in2` with an instance uuid and `bootstrap_subset`, `_check_in3` not measured | `src/bootstrap.c` |
+| `vproc_transaction_begin/end`, `vproc_standby_begin/end`, `vproc_retain/release` | decompiled: a vproc transaction is an XPC transaction, the "handle" is the address of the function; `vproc_retain` returns the object `false` | `src/transaction.c` |
+| 82 string constants | `XPC_ACTIVITY_*` keys and priorities, `XPC_COALITION_INFO_KEY_*`, `_xpc_event_key_name`, `_xpc_event_key_stream_name`, `_launch_extension_property_*`, `_launch_perfcheck_property_*`: each a pointer to a C string; the strings were read from Apple's library by `test/data_test.c` (one string per name) | `src/consts.c` |
+| `xpc_copy_short_description`, `_clean_`, `_debug_` | decompiled (the type's own function); measured on every value type: a value prints as itself, a dictionary as `{ key => value }`, an array as `[<count = N>]` (short) or with its children (clean), debug = full description; fd, shmem, ports and connections not measured | `src/description.c` |
+| `xpc_connection_send_notification` | message with id `0x30000000`, nobody answers; misuse for non-dictionaries and replies | `src/connection.c` |
+| `xpc_mach_send_create_with_disposition`, `xpc_shmem_create_readonly` | disposition 0x11 move, 0x13 copy, 0x14 make (bad name gives a dead name); readonly entry maps read-only | `src/value.c` |
+| `launch_data_pack`, `launch_data_unpack`, `launch_get_fd` | measured: 0, NULL, -1 | `src/names.c` |
+
+**Not done, with what was found**
+* `xpc_activity_*` (87 images): `xpc_activity_register` makes an activity object with a queue `com.apple.xpc.activity.<name>`, stores the criteria and sets them on that queue;
+  scheduling is outside the process (`dasd`, control channel `__xpc_activity_create_control_channel`).  On the Mac an interval-5 activity of a `RunAtLoad` job did not run in
+  20 s.  Registering without a scheduler would be a fake, so the names stay stubs; a start is `xpc_set_event`/the event stream above (activities arrive as events of the
+  `com.apple.xpc.activity` stream) plus the control channel read with a `mach_msg2` spy.
+* `xpc_main` (17): `_xpc_connection_create_service_listener` and the service routines `0x2c7` (copy_bootstrap), `0x2cb` (exit when clean), `0x2ce` (service info) of the
+  `_xpc_service_routine` interface; needs an XPC service started by launchd to be read.
+* `xpc_connection_kill` (routine `0x32c`, `type` 5, `handle` = pid, `name`, `signal`), `xpc_copy_bootstrap`, `launch_msg` (GetJobs returns a dictionary from launchd, CheckIn an errno object),
+  `xpc_event_publisher_*` (13 images), `xpc_dictionary_handoff_reply`, sessions, listeners, rich errors, `xpc_add_bundle`, `xpc_coalition_copy_info`,
+  `xpc_copy_code_signing_identity_for_token`.
+
+Verified: Mac VM (macOS 26.7.2, snapshot, closed afterwards): `run-mac.sh` (xpc_test 139 checks, names_test, bs_test, desc_test, data_test 82 constants, foundation_test, tools.sh, the four
+client/server pairs) identical to Apple's; `events.sh` and `lookup-flags.sh` on the same VM.  CI: see the workflow `libxpc.dylib on macOS` (both macOS versions, FreeBSD build on macOS).
+Not verified: darwinator (the lab VM's dyld cannot map the cache after its last reboot: `syscall to map cache into shared region failed` for any Mach-O program; the module probably
+has to be reloaded with `dzreload.sh`, which was not done on the shared VM, so this needs the owner); `bootstrap_check_in2` with an instance, event streams other than notifyd.
