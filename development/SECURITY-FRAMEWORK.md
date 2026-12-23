@@ -1,7 +1,7 @@
 # Security.framework of our own
 
 Goal (cache removal, point 9): the `Security.framework` built from Apple's open source (Security-61901.120.67) replaces the one in the shared cache of the Mac.
-Repository `Security`, branch `feat/security-framework`, folder `framework/`.
+Repository `Security`, folder `framework/` (in `main`).
 
 **State (2026-12-23): not a replacement yet.**  It builds and links, certificates and trust evaluation answer as the Mac's for the cases below, and it can
 NOT be put in place of the cache's (`DYLD_FRAMEWORK_PATH`): 657 of the names that other cached libraries bind are missing and dyld would stop.  No
@@ -15,7 +15,7 @@ image uses it.
 | missing | 1861 |
 | names other libraries of the cache bind (`framework/mac-imported-26.7.2.txt`, 642 images) | 1449 |
 | of them missing | 657 |
-| source files compiled / not compiling | 669 / 107 |
+| source files / not compiling | 776 / 110 |
 
 A name that is defined is **not** proof of behaviour; only the names in the tests below are proven.  Some files that define names compile against
 declarations of ours whose values were not checked at run time.
@@ -77,4 +77,4 @@ exports the Mac's names that exist and writes `missing.txt`.  Upstream stays unm
 | no `SystemKeychain` feature flag | `/System/Library/FeatureFlags/Domain/Security.plist` |
 
 ## CI
-`.github/workflows/security-framework.yml`: FreeBSD build, fails when fewer than 2700 of the Mac's names compile or the dylib does not link.
+`.github/workflows/security-framework.yml`: FreeBSD build (green), fails when fewer than 2700 of the Mac's names compile or the dylib does not link.
