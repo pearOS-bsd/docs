@@ -28,7 +28,7 @@ What happens (log of the daemon, `-v -d`):
 ## What is needed, in order (the missing pieces of (A) first)
 
 1. **IOKit registry nodes of the interfaces** in darwinator (point 4 above), plus the notifications (`IOServiceAddMatchingNotification` when an interface arrives; the kernel events of `net_xnu_kev.c` are the source).  Layer 0.  Evidence: `ifnamer.c`, the registry of the Mac VM (`ioreg -c IONetworkInterface -l`).
-2. **Interface names** `en0`... ([NET-XNU.md](NET-XNU.md), "Interface names"): configd's InterfaceNamer decides names from `NetworkInterfaces.plist`; with step 1 it can rename (`SIOCSIFNAME` is not translated yet).
+2. **Interface names**: done in the kernel ([NET-XNU.md](NET-XNU.md), "Interface names"); what remains is the `IONetworkStackUserClient` and `NetworkInterfaces.plist` persistence.
 3. **BPF** for the DHCP client: the `IPConfiguration` bundle of Apple (bootp, `IPConfiguration.bproj`: DHCP, ARP probes, DHCPv6, RA) uses `/dev/bpf` (structures differ).  Alternative that is not Apple's: FreeBSD's `dhclient` publishing `State:/Network/Service/.../IPv4` itself: that is a protocol of our own as a shortcut, to avoid (rule 8a).
 4. `sysctl` names that configd, SystemConfiguration and IPConfiguration ask (find them with the trace; `net.inet.ip.*`, `net.inet6.*`, `kern.*` ...), `net.inet*.stats` structures (netstat -s).
 5. **Scoped routes** (`RTF_IFSCOPE`): IPMonitor installs a default route per interface with `rtm_index`; FreeBSD has no scoped routes.
