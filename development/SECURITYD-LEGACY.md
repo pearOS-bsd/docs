@@ -100,5 +100,6 @@ Ours (lab VM, securityd as the image's job `-i`, repeated until the launchd cont
 * `concurrent`: identical to the Mac (`children failed: 0`, `items found: 40 of 40`).
 * `acl` (a copy of the program at another path): identical to the Mac (`read acl: 0`).  `acl` with a second program: ACL path identical, the client dies instead of -25308 (see the SecurityAgent row).  With code-signed programs: blocked by `csops` (signed-app row).
 * `domains` on an account without a login keychain (root of the lab VM): `default: error -25307`, `login: error -25294`, user domain empty; system and common domain: `System.keychain` listed (the file does not exist: `system status -25294`).  The Mac's account has `login.keychain-db`; making it for a new account is `SecKeychainLogin` of the login window (scenario `login`).
+* `login` (`SecKeychainLogin`, the login window's first-login call): the call did not return within 70 s on the lab VM and securityd saw no request: not verified.
 * `system`: `System.keychain` named, no file, status -25294 (the Mac: file there, locked, version 256).
 
