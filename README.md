@@ -8,6 +8,7 @@ Start here:
 | [Run a Mac app](run-a-mac-app.md) | `open Notes.app` and what to expect |
 | [How the pieces fit](architecture.md) | the picture, one line per repository |
 | [Build the image](build-the-image.md) | from the sources to a bootable ISO |
+| [Running without the cache disk](development/CACHE-FREE.md) | status list of the plan (items 1 to 7), ICU data and feature flags: what the Mac's programs read and how we checked ours |
 | [Roadmap: no Mac needed](development/NO-MAC-ROADMAP.md) | what still comes from a Mac and the steps to replace it |
 | [System Settings](development/SYSTEM-SETTINGS.md) | how Apple's works, where our SwiftUI and ExtensionKit stand, the plan |
 | [System Integrity Protection](development/SIP.md) | what macOS protects, how pearOS does it, and its limits |
