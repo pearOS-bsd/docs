@@ -18,7 +18,7 @@ Installed by `install.sh`: `/usr/libexec/authd`, `/System/Library/Security/autho
 
 ## 3. The database
 
-authd makes `/var/db/auth.db` (the Mac's path and schema) at the first start from `/System/Library/Security/authorization.plist`.  Checked against the Mac's own `/var/db/auth.db` (macOS 26.7.2, read with `sqlite3` after `sudo cp`, run through `evidence`: tables `rules`, `delegates_map`, `mechanisms`, `mechanisms_map`, `prompts`, `buttons`, `config`, `rules_history`, the same `CREATE TABLE` text):
+authd makes `/var/db/auth.db` (the Mac's path and schema) at the first start from `/System/Library/Security/authorization.plist`.  Checked against the Mac's own `/var/db/auth.db` (macOS 26.7.2, read with `sqlite3` after `sudo cp`: tables `rules`, `delegates_map`, `mechanisms`, `mechanisms_map`, `prompts`, `buttons`, `config`, `rules_history`, the same `CREATE TABLE` text):
 
 | item | Mac | pearOS |
 |---|---|---|
@@ -32,7 +32,7 @@ The values are facts of the Mac's file, not our design.
 
 ## 4. Verified both ways with Apple's real client
 
-`tests/authd/authtest.c`: the same source built on the Mac VM and as a Mach-O on pearOS; one line per call; output of the Mac in `ev/mac-root.txt`, `ev/mac-user.txt` (the clean checks are in `tests/authd/`: `sh tests/authd/run.sh LAUNCHD OUTDIR WORKDIR USER`, `compare.sh`).  Run on a private pearOS VM (darwinator with the change of section 6, Apple's Security.framework from the cache, our launchd with the job, our authd), as root and as the user `alex` (501):
+`tests/authd/authtest.c`: the same source built on the Mac VM and as a Mach-O on pearOS; one line per call; output of the Mac in `ev/mac-root.txt`, `ev/mac-user.txt` (`sh tests/authd/run.sh LAUNCHD OUTDIR WORKDIR USER`, `compare.sh`).  Run on a private pearOS VM (darwinator with the change of section 6, Apple's Security.framework from the cache, our launchd with the job, our authd), as root and as the user `alex` (501):
 
 | call | root, Mac | root, pearOS | user, Mac | user, pearOS |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ authd decides `session-owner` / `is-root` rules from the owner of the audit sess
 
 | item | state |
 |---|---|
-| Authentication with a password (`authenticate-admin` with `kAuthorizationEnvironmentUsername/Password`) | NOT working: authd calls `checkpw`, which is PAM (stack `checkpw`, Apple's `pam_opendirectory.so` -> OpenDirectory.framework -> opendirectoryd); pearOS has no such PAM module, `checkpw()` returns -3 and the call answers -60008 (Mac: wrong password -60005, right password 0; the three results are in `tests/authd/authcred.c`, Mac output in the run notes).  Needs a PAM module for the accounts of pearOS (FreeBSD master.passwd hashes) or password verification in our opendirectoryd with the same OD wire |
+| Authentication with a password (`authenticate-admin` with `kAuthorizationEnvironmentUsername/Password`) | NOT working: authd calls `checkpw`, which is PAM (stack `checkpw`, Apple's `pam_opendirectory.so` -> OpenDirectory.framework -> opendirectoryd); pearOS has no such PAM module, `checkpw()` returns -3 and the call answers -60008 (Mac: wrong password -60005, right password 0; the three results are in `tests/authd/authcred.c`, Mac output: `AuthorizationCreate 0`, no credentials -60007, wrong password -60005, the password 0, again without credentials 0, from the external form 0).  Needs a PAM module for the accounts of pearOS (FreeBSD master.passwd hashes) or password verification in our opendirectoryd with the same OD wire |
 | SecurityAgent (`com.apple.security.agent`) and `authorizationhost` (`com.apple.security.authhost`) | not present: authd's mechanisms (`builtin:authenticate`, the sheets) need them; "Error creating mechanism agent" -> -60008.  Apple's SecurityAgent is not in the open Security tag subset we copied; not started |
 | `/dev/auditsessions` monitor (credentials of a session are dropped when it ends) | the device does not exist: sessions are never reported as ended (authd logs `could not open /dev/auditsessions`) |
 | audit trail (`au_close()` fails: "record not committed") | no audit subsystem; harmless |

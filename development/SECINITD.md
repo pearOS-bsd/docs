@@ -138,7 +138,7 @@ The shared lab VM never had a quiet moment (other agents ran stacks in a loop fo
 
 ## 9. authd
 
-`AuthorizationCreate` and `AuthorizationCopyRights` of Apple's Security.framework talk to `com.apple.authd`, the XPC service `Security.framework/Versions/A/XPCServices/authd.xpc` (a Mach service of the system, launchctl shows `com.apple.authd`); its rights live in `/var/db/auth.db` (SQLite) and the rules include `com.apple.app-sandbox.{create-symlink,replace-file,set-attributes}`.  pearOS has **no authd**: the service name is not provided, so every Authorization call fails (fileoperations answers "Authorization failure.", as for a user without the right).  The source is Apple's (APSL; `Security/upstream/ravynos-Security/OSX/authd` has authdb.c, the connection and the rules engine; the open `Security` tree builds it as `authd`), and it needs `auth.db` (Apple's database: our own with the rights of the Mac as facts), securityd's `com.apple.security.agent` for credentials and `opendirectoryd` for group membership.  It is its own item: not started.
+Done 2026-12-23, see `AUTHD.md`: Apple's authd (`Security/upstream/apple-Security/OSX/authd`) is built for pearOS and runs as the job `com.apple.authd`; `AuthorizationCreate` / `CopyRights` / `RightGet/Set` give the same answers as the Mac's (root and user, byte equal), and the success path of `com.apple.secinitd.fileoperations` works (mode of a file changed after the right is allowed; default rules answer `Authorization failure.` -60007 for root without a password and for a user, as the Mac).  Open: the password path (PAM `checkpw` -> OpenDirectory) and SecurityAgent, so `authenticate-admin` rights cannot be satisfied yet.
 
 ## 8. How to repeat
 
