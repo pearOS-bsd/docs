@@ -129,3 +129,18 @@ CI `parity` (run 51412813343): all four jobs green, 1,211 of 1,318 lines in both
 * **Tagged pointer strings** (`_CFStringCreateTaggedPointerString` is a stub; Foundation falls back to heap strings).
 * **CFBundle localisation**, the other stubs (442), and most classes of Apple's CF that no tested program needed yet: NSOrderedSet, NSDateComponents, NSCalendar, most of NSTimeZone and NSURL.
 * Dock and Finder were not run on ours; arm64 not tried.  Not the image's default.
+
+## Round 7 (2026-12-23/24): preferences through cfprefsd
+
+`src/CFPearPreferences.c` replaces the file preferences of the 6.0 base: CFPreferences and what Foundation's NSUserDefaults calls are a client of `cfprefsd` with Apple's messages (research/docs/CFPREFSD-WIRE.md): sources, the shared memory counters, the search list, volatile domains (arguments, registration), suites, key-value observation across processes (delivered through the main queue, as Apple's).
+
+* `tests/notify/kvo.m` gives **the same lines as Apple's CoreFoundation on macOS 26.7.2**, the other process writing with the system's `defaults`.  On darwinator ours also reports the other process's change where Apple's does not (the gap noted in d/darwin/cfprefsd).
+* `defaults` and `foundation_test` give Apple's output on the lab VM.
+* Found by comparing messages on the Mac: for any user Apple sends `CFPreferencesIsByHost` true, and Apple's cfprefsd answers "Domain not found" without it.
+* Foreign strings: `CFStringCreateCopy`, `CFStringGetCString`, `CFStringGetBytes` read a Swift string as a CF string and gave nothing (a domain name from `argv` arrived empty).
+* Seen twice and not explained: on the lab VM a `defaults read` right after a `defaults write` of ours, while another process observes the domain, said the domain does not exist.
+* Not done: managed (MDM) and cloud sources, sandbox containers, the batched multi-message, direct mode.
+
+Stubs: 417.  Methods of Apple's CoreFoundation classes that ours lacks, by name: 2,022 of 2,785 (no class is missing entirely; about 300 of them are the internal classes of Apple's preferences client and daemon, which ours does not use).  The largest: NSOrderedSet/NSMutableOrderedSet 154, NSCalendar 77, NSLocale 61, NSDateComponents 59.
+
+Still open: tagged pointer strings, CFBundle localisation, the classes above, the stubs, Dock and Finder on ours.
