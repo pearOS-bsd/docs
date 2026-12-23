@@ -9,11 +9,11 @@ change can be compared against the Mac's own file.
 
 | # | item | state | branch (2026-12-23) |
 |---|---|---|---|
-| 1 | ICU data and feature flags | **done in code, verified on the lab VM and against the Mac** (details below); not run on a booted image | `feat/cache-free-1` in iso, macdeps, thirdparty, docs, pearos-skill |
-| 2 | `Certificates.bundle` and the Valid database | not started here; trustd work is on `feat/trustd-anchors` | |
+| 1 | ICU data and feature flags | **done, verified on a booted system** ("Booted system" below); merged | `feat/cache-free-1` in iso, macdeps, thirdparty, docs, pearos-skill |
+| 2 | `Certificates.bundle` and the Valid database | **done, verified on a booted system**: open 158 anchors, Valid database and supplementals over https; EV roots stay Apple's | merged |
 | 3 | fonts | plan only: the Bucharest family of the `fonts` repo (OFL fonts renamed); no font files yet | |
 | 4 | our `coreservicesd` in use | **done and default** (`AUTO` runs ours): Dock and Finder behave the same on it as on the Mac's; 10051 and 17036-17039 not served | `feat/cache-free-4` in d, iso, research, docs, pearos-skill |
-| 5 | our `cfprefsd` | not started here | |
+| 5 | our `cfprefsd` | **done**: no fallback to the Mac's anywhere | `feat/rm15` |
 | 6 | Swift runtime | not started here | |
 | 7 | Core Foundation under the real programs | not started here | |
 
@@ -145,3 +145,36 @@ Verification:
 * `thaidict.dict` lacks one word against Apple's file; the other Thai text in `icudiff` is identical.
 * The Mac reference was a read-only look at a Mac VM of another agent (snapshot overlay); the shared Mac VM on port 2229 was off and not started (memory).
 * `/var/db/timezone` (tz update assets), `langid.inv`, and the other items of `system-resources.sh` still come from the cache disk.
+
+## Booted system (2026-12-23)
+
+No ISO was built.  A private QEMU VM booted the ISO of 2026-12-19, its root was copied to a UFS disk, the files of current `main`
+(darwinator module, launchd, the `d/darwin` daemons and jobs, trustd, rc scripts, accounts, entitlements, ICU data, feature flags, time zones)
+were laid over it as `build.sh` installs them, and the machine booted from that disk with the usual cache disk.
+
+| check | result |
+|---|---|
+| desktop | Finder, Dock, menu bar, widgets drawn with glass; feature flags read from the image's `/System/Library/FeatureFlags` |
+| `NSDateFormatter` (en_US, ro_RO, ja_JP, th_TH, zone Europe/Bucharest), 4 flag queries | identical to macOS 26.7.2; `ktrace` shows our `icudt78l.dat`, `/etc/localtime`, `/var/db/timezone` |
+| `mdfind -name` | runs and exits 0; no results: the image has no `mds` |
+| `defaults write` / `read`, CFPreferences probe, `NSUserDefaults` KVO between two processes | our `cfprefsd` (agent and daemon, started on demand); files mode 0600; same KVO output as the Mac |
+| trustd | `com.apple.trustd` and `.agent` started on demand; `com.apple.dnssd.service` (d's mdnsresponder) started |
+| Valid database | fetched from `valid.apple.com`, version 71, generation 7, 72 MB; supplementals asset installed |
+| 8 public chains (SSL policy, and with revocation + details) against macOS 26.7.2 | all lines equal after the first update except ExtendedValidation / OrganizationName of the two EV sites (EV roots are OS-image data) |
+
+Found and fixed: on a UFS root (an installed system) `dyldcheck` hung the boot for good: darwinator's `fsgetpath` looked up an id of the
+msdos cache disk as an inode of the root file system and walked the path of that garbage vnode with the vnode locked (darwinator
+`fix/fsgetpath-ufs`).
+
+### Time zones
+
+`/var/db/timezone` no longer is missing: `iso/tools/tzdata.sh` compiles IANA's tzdata 2026f (public domain) into
+`/usr/share/zoneinfo.default`; `rc.d/wsbsd_overlay` puts it in `/var/db/timezone/tz/2026f.1.0/zoneinfo` with the Mac's `zoneinfo` link, and
+`/etc/localtime` links into it.  Against the Mac's tree: same file names, `zone.tab`, `iso3166.tab`, `leapseconds` byte identical, every zone has
+the same transitions 1970-2040; 209 of 604 files differ in bytes (history before 1970 / encoding).  `icutz` is not provided: the ICU data file
+already holds 2026f.
+
+### Still from the Mac
+
+`/usr/share/langid/langid.inv` (CoreNLP's trained language model, a closed format) has no open source replacement yet.
+

@@ -107,3 +107,25 @@ One implementation for `CFNotificationCenter` and for Foundation's `NSNotificati
 A crash in a Mach-O program on pearOS: `tests/notify/crashbt.c` (inserted library) prints the stack.
 
 CI (`parity`, two variants: ours alone, and built with `PEAR_APPLE_FOUNDATION`) is green on b81f52a: 1,211 of 1,318 lines as Apple's alone, 1,209 in the Foundation variant.  The two lines: `_NSIsNSNumber` and `_NSIsNSValue` answer false in the `spi` program, which does not link Foundation (a probe that loads Foundation gets the right answers); cause not found.  The notification step gives no difference on macOS 15 in both variants.
+
+## Round 6 (2026-12-23/24, CoreFoundation main ea57c97): the classes Foundation programs need
+
+Under darwinator with ours in place of the cache's CoreFoundation, these now give the same output and exit status as with Apple's: `foundation_test` (NSUserDefaults, CFPreferences, an NSXPCConnection round trip), `defaults` (write, read, read-type, array write, export, delete), `plutil` (111 of 112 lines; the one difference is the escaping of an apostrophe in an error text), `tests/notify/notify.c` and `tests/notify/collections.m`.  The last two also match on macOS (26.7.2 by hand, 15 in CI).
+
+| added | how it was found |
+|---|---|
+| methods of NSArray / NSSet / NSDictionary and their mutable classes (`src/CFPearCollections.m`), their `-description` (decompiled) | method names of Apple's metadata |
+| block classes under NSBlock; `-[NSBlock copy]` works | the collection test |
+| tagged NSNumbers: Foundation makes them itself and counts on CF to register tag 3 (`src/CFPearTagged.m`); any message to such a number crashed | the collection test |
+| `-_argInfo:` and the other private methods of NSMethodSignature in Apple's record layout, `-[NSInvocation _addAttachedObject:]`, reply blocks, the NSSecureCoding protocols | `foundation_test` |
+| Foundation linked "upward" as Apple's CF does (without it a CF-only program had no NSNumber class: `_NSIsNSNumber` answered false) | parity `spi` |
+| 314 exported string constants (`tools/gen-constants.py`), the NSException type info, NSDate's methods, `-[NSLocale initWithLocaleIdentifier:]` | `plutil` |
+| dependent notification records hold the address of the name (crashed on real macOS) | CI on the Mac |
+
+CI `parity` (run 51412813343): all four jobs green, 1,211 of 1,318 lines in both variants.
+
+### Still missing
+* **Preferences** are the file code of the 6.0 base, not Apple's `CFPrefs*` client of `cfprefsd` (the server side is done: `d/darwin/cfprefsd`, wire in research/docs/CFPREFSD-WIRE.md).  Programs behave the same in the tests above, but running processes do not see each other's changes and KVO of NSUserDefaults does not fire.
+* **Tagged pointer strings** (`_CFStringCreateTaggedPointerString` is a stub; Foundation falls back to heap strings).
+* **CFBundle localisation**, the other stubs (442), and most classes of Apple's CF that no tested program needed yet: NSOrderedSet, NSDateComponents, NSCalendar, most of NSTimeZone and NSURL.
+* Dock and Finder were not run on ours; arm64 not tried.  Not the image's default.
