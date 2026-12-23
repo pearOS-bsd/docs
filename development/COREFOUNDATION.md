@@ -144,3 +144,9 @@ CI `parity` (run 51412813343): all four jobs green, 1,211 of 1,318 lines in both
 Stubs: 417.  Methods of Apple's CoreFoundation classes that ours lacks, by name: 2,022 of 2,785 (no class is missing entirely; about 300 of them are the internal classes of Apple's preferences client and daemon, which ours does not use).  The largest: NSOrderedSet/NSMutableOrderedSet 154, NSCalendar 77, NSLocale 61, NSDateComponents 59.
 
 Still open: tagged pointer strings, CFBundle localisation, the classes above, the stubs, Dock and Finder on ours.
+
+## Round 8 (2026-12-24, CoreFoundation main 3ad4287)
+
+* The six names Foundation binds on macOS that were missing are there (NSURL's instance variable offsets, `___CFAllocatorRespectsHintZeroWhenAllocating`, `___CFStrConvertBytesToUnicode`); the CI log no longer has a "missing from root" line.
+* The "domain does not exist" sightings of round 7: the test harness left `cfprefsd` daemons of earlier private launchds running (41 found), which could write their old pending changes over the files of the next run.  That is the likely cause, not proven; `tests/notify/pearos-exec.sh` now stops them, and 48 delete/write/read cycles and 6 observer runs after that had no failure.
+* Of the 417 stubs, 81 are imported by Foundation or AppKit (the CFBundle localisation calls, the tagged pointer string calls, security scoped URL calls among them): the order for the next round.
