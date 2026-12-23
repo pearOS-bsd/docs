@@ -67,7 +67,7 @@ In an update (both variables set) the window of the phase replaces 0 to 1024.
 | Esc | | ours: the FreeBSD loader menu, for rescue |
 
 `name=value` words of `boot-args` become kernel environment variables; the whole string is in `kenv boot-args`. On a PC keyboard Cmd is the
-Windows/Super key. Set boot-args from FreeBSD with `efivar -n 7c436110-ab2a-4bbb-a880-fe41995c9f82-boot-args -a 7 -w -f file`.
+Windows/Super key. Set boot-args from FreeBSD with `printf -- '-v' | efivar -w -n 7c436110-ab2a-4bbb-a880-fe41995c9f82-boot-args`.
 
 `pear_boot=NO` in `/efi/freebsd/loader.env` turns the boot screen off.
 
