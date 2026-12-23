@@ -16,7 +16,8 @@ Since 2026-12-23 `iso/build.sh` no longer takes FreeBSD's `base.txz` and `kernel
 |---|---|
 | boot logo of vt(4) is the pear | `patches/0001-vt-pear-boot-logo.patch` (it replaces the binary patch `iso/tools/patch_vt_logo.py`) |
 | disks also have the Mac's names `diskN`, `diskNsM`, `rdiskN` | `patches/0004-geom-mac-disk-names.patch` |
-| kernel `PEAROS` = `GENERIC` + our name (`uname -i`) | `conf/PEAROS` |
+| kernel `PEAROS` = `GENERIC` + our name (`uname -i`), `darwinator` built in, `P1003_1B_SEMAPHORES` | `conf/PEAROS`, `build.sh` |
+| `/boot/kernel.old` = `GENERIC` of the same source, without `darwinator` | `build.sh` |
 | not built: lib32, tests, examples, doc, man pages, clang, lld, lldb, llvm-cov, debug files | `src.conf` |
 
 The rule for `src.conf`: only what the image build deleted anyway. The FreeBSD commands that Apple's will replace are all still there, and so is
@@ -40,6 +41,20 @@ kernel: `darwinator`, `virtio_gpu` and `clevo_dchu` are built against it), `SHA2
 3. Copy `SHA256SUMS` to `iso/data/base.sha256` and the tag to `iso/data/base.tag`.
 
 `freebsd-update` on an installed system would replace our kernel and base files with FreeBSD's; update through a new pearOS base instead.
+
+## darwinator in the kernel
+
+Since `14.5p5-2` Mach-O programs run from the first second: `build.sh` fetches `darwinator` at `DARWINATOR_COMMIT` (`freebsd.conf`), copies `src/` to
+`sys/compat/darwinator` with the file prefix `dw_` (objects are named after sources, and the kernel has its own `syscalls.o`) and writes the file list
+that `conf/PEAROS` includes. The `darwinator` repository still builds the module for development; the image still carries `darwinator.ko`, for
+`kernel.old`. The rc scripts load it only when the kernel does not already have it (`kldstat -q -m darwinator`). **To change darwinator in an image,
+move the pin and publish a new base**: loading a newer `.ko` over the built-in one is not possible.
+
+`kernel.old` has no modules of its own: they are hard links to the ones in `/boot/kernel`. It is chosen at the loader (`boot kernel.old` at the
+loader prompt; `nextboot -k kernel.old` from a running system). The silent boot shows no menu.
+
+On a private VM the static kernel passed `darwinator`'s whole `tests/run.sh` (only `kldunload` fails, as it must), and booting a stock kernel from
+`kernel.old` worked.
 
 ## Disk names
 
@@ -74,3 +89,16 @@ re-plugs), GPT, MBR and `md`.
 
 **Not verified:** no ISO was built with this base; arm64 was never booted; nothing was tried on real hardware (NVMe and SATA names included);
 `virtio_gpu.ko` was built but not loaded; `kernel.old` and an upgrade of an installed system were not tried.
+
+Release `14.5p5-2` (2026-12-24, CI run 51458702544; `iso` uses it): darwinator built in. amd64: base d9c28af1e52b20b3f9d7640e077cb68474f4f9f0050284312eb0eeaf02c66c45
+(54862156 bytes), kernel c2ccb003de9c002a0637ec16c311beca4b127f15d9ff1cc07d2e8f2cd99e8aea (55435984, with kernel.old), src
+684a6f10d7f385c08875824da5eca9cd3f7e0abfaca4bec404e5e4946b4446e1 (90257376). Extra step `buildfallback` 190 s. The CI boot test of that run failed on a
+bug of the test itself (the exit status of the Mach-O file was read too early); the image was rebuilt from the same tarballs with the fixed test and all
+checks passed, a Mach-O file at boot among them. `kernel.old` of this release was not booted; arm64 was not booted.
+
+## Apple's commands at their Mac paths: not done
+
+The plan is Apple's commands (`cmds`) at `/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, with FreeBSD's in `/usr/freebsd`. `darwinator` in the kernel is not
+enough for it: the commands are Mach-O programs that need `dyld` and `libSystem`, which today come from the owner's Mac cache disk. Without that disk,
+or before `rc.d/wsbsd_macdeps` has run, they do not start, so a system with them at `/bin/sh` would have no shell for `rc`'s children and `system(3)`.
+It needs a `libSystem` of our own in the image first, or a switch at boot that puts them over the Mac paths only when they run.
