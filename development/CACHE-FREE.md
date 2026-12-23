@@ -32,25 +32,27 @@ What was mapped (decompiled with Ghidra from CarbonCore 26.7.2, compared on the 
 * files and preferences: **none** written (the Mac's daemon, root, opens only an FSEvents descriptor; `lsof` on a Mac VM); Mach services: only the one above; entitlements `com.apple.private.vfs.fsevents-watcher`,
   `com.apple.system-task-ports.token.control`; it listens to `com.apple.system.kernel.mount/unmount/mountupdate` and to DiskArbitration, and runs in a sandbox.
 
-What ours does now (`d/darwin/coreservicesd`, 13 of the 42 routines): check-in, session uid, FindService, **the whole connection protocol of the universe** (10054, 10052, 10053), the system universe from the mounts and a copied
-universe per uid, volume reference numbers, GetVRefNumForDevice / ForMountPath, InitService, BootGUID.
+What ours does now (`d/darwin/coreservicesd`, 33 of the 42 ids of the 4 subsystems, second round 2026-12-23): check-in, session uid, FindService, the whole connection protocol of the universe (10054, 10052, 10053), the system universe from the mounts and a
+copied universe per uid, volume records with the IOKit and DiskArbitration fields and the FSEvents id, node entries (names, hashes, sorted chains, file ids), FileIDTree 17019-17035 (BootGUID, vref numbers, InitVCBFields, volume flags and attributes, GetByRelativePath, node type and valence), CSSeed
+(KERN_FAILURE as Apple's), "no cacheable" answers for 10011 / 10012.
 
 Checked both ways:
 
-* **Apple's daemon against our tool** (`csd-univ`, our client written from CarbonCore's behaviour): the session root entry, the FileIDTree root entry and the volume record of "/" are byte for byte equal in ours and in Apple's, except the fields
-  that IOKit, DiskArbitration and the first `InitVCBFields` fill (listed in the wire document).  Dumps: `research/docs/csd-universe/`.
-* **Apple's CarbonCore against our daemon** (`csd-capi`, one process, our server in a thread under a service name that `CORESERVICESD_SERVICE_NAME` makes CarbonCore use): the connection and `GetVRefNumForDevice` work; `FSPathMakeRef("/")`
-  then sends `InitVCBFields` (17027), which ours does not answer yet, and fails with -36.  Apple's daemon answers: `FSPathMakeRef` ok, `FSGetVolumeInfo` index 1 = vref -100.
-* the switch: `iso/test/coreservicesd-switch.sh` (CI, `checks.yml`) runs the choice of `rc.d/wsbsd_macstack` for every combination of "the Mac's daemon is on the disk" and "ours is in the image".
+* **Apple's daemon against our tool** (`csd-univ`): the session root entry, the FileIDTree root entry and the volume record of "/" are byte for byte equal in ours and in Apple's after the same requests (InitVCBFields included); the only differing bytes are the free-space counters
+  of the statfs copy (the disk fills between the two runs).  Dumps: `research/docs/csd-universe/`.  The statfs flags of "/" (`0x4480d001`) were measured on a Mac VM and on the lab VM: equal, darwinator needs no change.
+* **Apple's CarbonCore against our daemon** (`csd-capi`, one process): `FSPathMakeRef` and `FSGetCatalogInfo` of 9 paths (real and missing) and `FSGetVolumeInfo` index 1..3 give the same answers as the Mac's coreservicesd (diff of the outputs).
+* GetByRelativePath: the ids of a path (0x10..0x13 below the root) equal Apple's; the node entries themselves (hashes) were compared by code reading only, not byte for byte (the probe sees stale memory on Apple's daemon after a request).
+* the switch: `iso/test/coreservicesd-switch.sh` (CI) and `d/darwin/coreservicesd/test/selftest.sh` (on a pearOS system).
 
-**Not done, so ours is not the default** (`AUTO` still takes the Mac's when the disk has it, and ours when it has not, which is better than the stand-in; `own` forces ours, `mac` the Mac's, `NO` the stand-in):
+**Not done, so ours is not the default** (`AUTO` still takes the Mac's when the disk has it, and ours when it has not; `own` forces ours):
 
-* the node entries behind InitVCBFields 17027 and 17028-17039 (`FSNodeEntry_FindChildByName`, `AddChild`, `GetByRelativePath`, name hashes): without them `FSPathMakeRef`, `FSGetVolumeInfo` and TNode do not work on ours;
-* Cacheable 10011-10018, ServerStatus 10051, CSSeed 13004-13008; mount / unmount notifications, DiskArbitration and IOKit fields (media type, icon strings, the flag 0x4), the FSEvents id;
-* running the Dock and Finder on ours was **not** done: it needs the items above first.
+* Dock and Finder were **not** run on ours (the lab VM has one bootstrap port and other agents' stacks use it; a stack needs WindowServer, notifyd, cfprefsd, lsd ... started without killing theirs).  Without that run AUTO cannot be changed.
+* the Cacheable data routines 10013-10018, ServerStatus 10051 (a diagnostics dump), UpdateDirCache / BeginTransaction / EndTransaction / AddEnumerationCacheEntry (17036-17039);
+* mount / unmount notifications (volumes are read at the start and again when a device or mount path is not found) and the DiskArbitration feed;
+* names with non-ASCII bytes (Apple lower-cases with ICU: hashes differ), directories of more than 16 entries (Apple makes a tree, ours a chain), the 32-bit and big-endian clients;
+* the -43 on other mounts and the -600 of LSOpenCFURLRef (STATE.md) were not re-tested.
 
-**Not verified**: no ISO was built (rule); `build.sh` of the iso was not run end to end (the new lines were checked with `sh -n` and the switch test); on the lab VM the darwinator module was reloaded by another agent while this was
-running, so the last runs were made before that; the f_flags of the statfs copy differ (Apple's process sees read-only + snapshot bits for "/", ours not): not understood, probably a darwinator property of the caller.
+**Not verified**: no ISO was built; `build.sh` of the iso was not run end to end.
 
 ## Item 1: what the Mac's programs read
 
