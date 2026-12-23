@@ -28,6 +28,9 @@ The code is in [pearOS-bsd/base](https://github.com/pearOS-bsd/base): `patches/0
 | folder with a question mark | the firmware: no bootable system on any disk |
 | software update screen | `boot.efi` reads `IASCurrentInstallPhase` and `IASInstallPhaseList` (GUID `4D1EDE05-38C7-4A6A-9CC6-4BCCA8B38C14`), sums `InstallPhasePercentageKey` of the phases before the current one and gives the kernel the window of the bar (`bootProgressMeterStart/End`, `kBootArgsFlagInstallUI`) |
 | "time remaining" text | not drawn by `boot.efi` or xnu (neither has such a string or draws text on this screen): it belongs to the install environment's own window |
+| after a panic | `boot.efi`, at the next start: xnu left `AAPL,PanicInfo0000` in NVRAM; `boot.efi` shows its `PanicDialog` picture until a key or for 10 seconds (a timer of 10^8 x 100 ns), then starts; `-no_panic_dialog` or verbose leave it out; five panics in a short time go to recovery (`panicmedic`) |
+| install and update screen | the install environment's `Installer Progress.app` (`IASPShieldWindow`): the logo centred, `LUIProgressBar` 234 wide in a view 18 high, centred at 6 % of the height plus 34 points above the bottom (the place of the boot bar), one line in the 11 point system font, baseline 24 points under that view; the words are `IASTimeRemainingFormatter`'s ("About %@ remaining…") and OSInstaller's "Estimating time remaining…" |
+| internet recovery (globe, globe with a warning) | the firmware: `boot.efi` has no globe picture |
 | startup sound | the firmware; off with NVRAM `StartupMute`, volume and mute bit in `SystemAudioVolume` |
 
 ## What pearOS does
@@ -37,7 +40,13 @@ The code is in [pearOS-bsd/base](https://github.com/pearOS-bsd/base): `patches/0
 | firmware role | Ploader | startup sound, Option = picker, blinking folder with `?` when there is no system |
 | `boot.efi` role | `loader.efi` | black, pear logo, bar, keys, NVRAM `boot-args`, update phases, prohibitory sign |
 | kernel | vt(4) | the same logo (handed over as the splash picture, no clear of the screen), the bar goes on, prohibitory sign when the root file system cannot be mounted |
+| install and update | vt(4), `sysctl kern.vt.pear_install="DONE-of-1000 [SECONDS-left]"` (empty leaves) | logo, bar and "About 9 minutes remaining…" at the places above, for the installer and software update to drive; they do not exist yet |
+| after a panic | kernel, then `loader.efi` | the panic writes `AAPL,PanicInfo0000`; the loader shows the six-language dialog for 10 seconds or until a key, removes the variable and keeps the text in `kenv pear.panicinfo` |
 | desktop | WindowServer | the same screen; the bar runs through its second half until the desktop is up |
+
+Under the prohibitory sign is `pearos.xyz/bsd` (a Mac has `support.apple.com/mac/startup` there). The pictures of the other screens are
+our own drawings, with the text set in Noto Sans and Noto Sans CJK (SIL OFL 1.1), made by `tools/gen_screens.py`; the French, Spanish, German,
+Japanese and Chinese sentences were not compared word by word with Apple's picture.
 
 The pear is our own artwork, drawn 93 points high (the height of a Mac's logo). The sign and the folder are drawn by code.
 
@@ -68,6 +77,17 @@ UEFI has no audio protocol. Ploader plays our `bootsound.wav` through `EFI_AUDIO
 OpenCorePkg (BSD-3-Clause) is on the ESP and the machine has an Intel HD Audio codec; otherwise two tones on the PC speaker. It runs before
 the loader, which is as early as a Mac. `StartupMute` = 1 or the mute bit of `SystemAudioVolume` silences it.
 
+## Internet recovery: what it would need
+
+pearOS has no internet recovery. The two screens are in `loader.efi` and are shown today only by boot-args `pear.screen=globe` or
+`pear.screen=globe-warning` (then a key continues the start). A recovery needs:
+
+* a trigger in the firmware role: Cmd-Option-R in Ploader (it boots a `PEAROS_IREC` volume today), or no recovery volume on the disk;
+* a network stack before the kernel: UEFI's HTTP boot protocols where the firmware has them (wired only; Wi-Fi needs our own network
+  chooser and drivers, which a Mac's firmware has);
+* a signed recovery image on a server, its verification, and a RAM disk to start it from;
+* the globe with the progress of the download, and on failure the globe with the warning, an error code and the address.
+
 ## Where we differ from a Mac
 
 * The bar moves while the loader reads (a Mac's stays empty until the kernel runs).
@@ -76,7 +96,11 @@ the loader, which is as early as a Mac. `StartupMute` = 1 or the mute bit of `Sy
   pressed only before the firmware started the keyboard is not seen.
 * The prohibitory sign of the kernel comes when mounting the root fails, not after 60 seconds.
 * `AudioDxe` is not yet put on the ESP by the image build, so on the image the sound is the PC speaker's.
-* No "time remaining" text: it is for the update program, which does not exist yet.
+* The install screen is drawn by the kernel, not by a program over the window server, and its font is Noto Sans. The thresholds between
+  "Less than a minute", "About a minute", "About N minutes" and hours are ours (the strings are Apple's).
+* After five panics in a row we do not go to recovery. The panic dialog was tested in QEMU only; on real hardware writing NVRAM during a
+  panic depends on the firmware's runtime services.
+* The panic record is our text, not Apple's binary panic log.
 * `loader.efi` is not yet installed as `/System/Library/CoreServices/boot.efi`.
 * BIOS boot is FreeBSD's: no boot screen keys, only the logo of the kernel.
 
