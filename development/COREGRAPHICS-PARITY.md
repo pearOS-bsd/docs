@@ -92,6 +92,27 @@ Result (x86_64 runner macos-15-intel output of run 49834486374 against ours run 
 
 Open in this round: radial gradients and shading; `K` beyond length 4000 (22 of 25 lengths fitted exactly, the rest only constrained by a 64 pixel window); whether the dither origin follows a clip other than a rectangle; reversed vertical axis; gradient with `CGContextSetBlendMode`.
 
+## Round 5 (2026-12-16 evening): radial gradient fitted, more paths and contexts, CoreText data objects
+Code: `CoreGraphics` branch `feature/cg-slice-geometry-bitmap` (`src/CGBitmapContext.c`, `src/CGPath.c`; test sections `gradprobe7`, `paths2`, `ctx2`), `CoreText` branch `feature/ct-notes` (`src/CTParagraphStyle.c`, `test/ct_test.c`, workflow `ct-diff.yml`).
+
+### Radial gradients (probe `gradprobe6`, Apple output of run 49844746188, macos-15-intel)
+Fitted with a small Python model on the 12 probe shapes (768 pixel rows); ours now equals Apple's in 756 of 768 rows (the other 12 rows: 4 each in `off`, `off0`, `big`, one or two pixels where a cell boundary is within float noise, as for linear gradients).
+
+| question | what Apple does | evidence |
+|---|---|---|
+| colour per pixel | same lookup table as the linear gradient: s of the circle through the pixel centre, `j = floor(s*K - 0.002)`, colour at `(j+0.5)/K`; the exact end colours outside [0,1] (extend options) | g6.* : 0 of 2472 pixels with a wrong cell in `conc` |
+| table size K | `K = 16*ceil((L+2)/16) - 2` with `L` = distance of the centres + the larger radius, in device pixels (scale 2 doubles L). Seen: L 6 -> 14, 28 -> 30, 36 -> 46, 200 -> 206. The alternatives "radius difference" and "end radius" fit the same 12 shapes except `off` (K 46): only `distance + max(r0, r1)` fits all | g6.off (4092 of 4096 pixels at K 46), g6.big |
+| dither matrix | the same 16 x 16 matrix as linear gradients, row = buffer row; column = pixel x, EXCEPT when the start is a point on the end centre (a plain circle): then the column is `(x - ox + 1) >> 1` (read off the 16 x 32 period of the data, 100 % consistent) | g6.conc, big, sm, sc (all pixels) |
+| dither origin | the top left of the painted region: the whole context when an extend option is set, else the box of the union of both circles (floor) | conc0 (4,4), ring0 (8,8), off0 (20,12): all pixels |
+
+Still open for radial: the two uncertainties are probed in `gradprobe7` (21 shapes: radii with the larger one first and last, one extend option only, cones with a start radius, a scaled CTM, far apart centres); results in the next round.
+
+### Paths and contexts added (first model, not yet compared: CI queue)
+`CGPathAddRects`, `CGPathAddRelativeArc`, `CGPathAddArcToPoint`, `CGPathCreateCopyByTransformingPath`, `CGPathCreateMutableCopyByTransformingPath`, `CGPathIsRect`, `CGPathContainsPoint`; `CGContextAddLines/AddRects/AddArcToPoint`, `Convert{Point,Size,Rect}To{Device,User}Space`, `GetUserSpaceToDeviceSpaceTransform`, `SetFillColor/SetStrokeColor` (components), `SetFill/StrokeColorSpace`, `Flush`, `Synchronize`, text matrix, text position, text drawing mode, character spacing, font size (state only: no text is drawn). The model for `ArcToPoint` is the textbook tangent arc; `IsRect` and `ContainsPoint` are guessed from the headers; every one of them is a group in the test output (`q.*`, `x2.*`) to be compared with Apple's before it is believed.
+
+### CoreText: the first two classes
+`CTParagraphStyle` (Create, CreateCopy, GetValueForSpecifier, GetTypeID) and `CTTextTab` (Create, GetAlignment, GetLocation, GetOptions, GetTypeID) as real CF objects. They need no font files, so the font decision does not block them. Defaults are guesses (alignment natural, writing direction natural, rest 0) until the first run of `ct-diff.yml` against Apple's shows the real ones.
+
 ## Facts found by measuring Apple's (for APPLE-DECISIONS.md)
 | question | what Apple does | evidence |
 |---|---|---|
@@ -121,3 +142,41 @@ Open in this round: radial gradients and shading; `K` beyond length 4000 (22 of 
 * Colour management between Generic RGB, sRGB, Display P3 and the device spaces (needs the profiles; the Mac VM has them).
 * `CGAffineTransformDecompose` (macOS 13): the first fit failed.
 * Run the same test on the Mac VM (x86_64, no fused multiply-add) once the lock and memory allow: the arm64 results above use fused multiply-adds that Apple's x86_64 code does not.
+
+## Round 3: first real Apple diff (macos-15-intel, run 49885357780)
+
+First time Apple's output exists: apple.txt 25110 lines vs ours 25107 (x86_64 macOS 15 runner, static link of ours).
+Result before fixes: 23933 of 25091 compared lines equal (95.4%), 24164 within 1e-12 relative.
+Fixed from the diff (commit ea324aa in CoreGraphics):
+- GetUserSpaceToDeviceSpaceTransform and all Convert*ToDeviceSpace/UserSpace use the full CTM including the row flip (Apple: d=-1, ty=height in a bitmap context).
+- CGPathIsRect: an outline without close is never a rect.
+- CGPathAddArcToPoint: radius 0 adds line plus degenerate curve; negative radius mirrors the arc; right angles are exact.
+Still different (next): pf/pfellipse/pfrot fill rows, st3/st12/st13 stroke rows, miter rows, rrect element counts (rrect8 has 11 elements, ours 10), arcs (ULP and control points), relative arcs (control points), ContainsPoint on open paths (Apple closes implicitly differently), gradient radial groups (g#.r, cone), dash rows, clip.
+macos-latest (arm64) job and the CoreText run were still queued at the end of the round.
+
+## Round 4 (2026-12-16, evening)
+
+State of the CI: the macOS runners were backed up all round (runs for ea324aa, 8ea3bb1, aaa4bff, 0666c5f still queued when this was written); no new Apple output arrived. Everything below was found with the Apple output of run 49885357780 (art1) and a local build of ours (no CF locally, so CF lines are not comparable).
+
+Radial gradient table size (CoreGraphics commit "table size from distance + |r1 - r0|"): gradprobe7 (concentric rings 20/24, 10/15, in both directions) fits only `L = |centre distance| + |r1 - r0|` (K 14 for ring 20/24, 4 px wide). The earlier rule `distance + max(r0, r1)` agreed on gradprobe6 only because every start radius there was 0. Result on the Apple data: `g#.r#_#` rows 228/384 -> 384/384; all `g7.*` shapes now match except 1-LSB float-noise rows in `cone_d0` (32 rows of 64, one pixel each at 0xfc/0xfd) and `off1/off2` (4 rows each). Not yet confirmed on a runner.
+
+Miter and dash rows (looked at, not changed): the miter differences do not depend on the limit (all 8 limits show the same rows); they are the tip pixels of the stroke outline (Apple's apex is slightly shorter) plus 1-LSB coverage differences along the edges (0x7f vs 0x80, 0xfe vs 0xff). Dash rows are the same kind (coverage at the cap joins). These need the stroke outline as one polygon like Apple's; deferred.
+
+New: CGEvent and CGEventSource data model (`src/CGEvent.c`, 33 functions: source create/state/keyboard type/pixels per line/user data/suppression, event create/mouse/keyboard/scroll2/copy/source/type/flags/location/timestamp/integer and double fields/unicode string). Everything that needs the window server is NOT implemented: Post, taps, CreateData/FromData, GetUnflippedLocation, HID state queries (they answer "nothing down"). Field defaults and the scroll field set are guesses; the differential section `events` dumps every integer/double field 0..199 of fresh events of every kind, so the next Apple output gives the real table. It runs as its own CI step (not in `all`) so that a crash on a headless runner cannot lose the rest of the diff. The same commit fixed a latent bug: the object class table of the CF build had room for 6 classes but 7 existed (CGGradient overflowed `fins[]`); it now covers all 9.
+
+CoreText (`feature/ct-notes`): CTRunDelegate (Create, GetRefCon, GetTypeID, dealloc callback on release) and CTRubyAnnotation (Create, CreateCopy, alignment, overhang, size factor, text per position) added with probes for invalid enums, versions and equality. Not compiled locally (needs the Apple headers): the macOS runner is the first compile. 9 + 10 = 19 CoreText functions of about 200; still 0 that need fonts.
+
+Honest numbers: CoreGraphics real implementations about 220 + 33 (events, data model only) of 727 declarations; CoreText 19 of about 200.
+
+### Round 4, later additions (found by fitting against Apple's output of run 49885357780)
+| question | what Apple does | evidence |
+|---|---|---|
+| bounding box of a cubic (`CGPathGetPathBoundingBox`) | roots of the derivative by the stable quadratic formula (`q = -(B + sign(B) sqrt(D))/2`, roots `q/A` and `C/q`), value by Horner's rule in the power basis; Bernstein form and plain `(-B +- sqrt D)/2A` do not reproduce its low bits | p.mixed (0x1.f46b1348b68p-7) and p.xf0 (0x1.499ef89797754p+2) both fit; all `p.xf#`, `p.mixed`, `p.closed*` pathbbox rows now equal |
+| `CGPathAddArc` pieces | quarter turns from the start angle, the remainder last (not equal division): an arc of 4.28 rad = 90, 90, 71 degrees; quarter pieces use kappa 0.5522847498 | p.arc9, p.arc10, p.arc15: control points equal in all untransformed cases (el rows 63 -> 68 of 92, arcm 77 -> 80 of 114) |
+| `CGPathAddArc` with a matrix, small angle (0.001 rad) | differs from ours by about 1e-12 relative in the control points (Apple: `0x1.e80a3d70a75c4p+5`, ours `...76b5`); the formula `4/3 (1-cos(d/2))/sin(d/2)` reproduces it but breaks the untransformed arcs, so the transformed path of Apple is computed differently: open | arcm13 |
+
+Caveat for local fits: the local build uses glibc `sin`/`cos`; Apple's libm differs in the last bit, so ULP-level lines can differ locally and on the runner. Only conclusions from arithmetic (no libm) are safe: the bounding box fits are.
+
+Also added: CGFunction and CGDataConsumer (objects with release callbacks; 7 functions), section `objs`; its Apple-only part draws axial and radial shadings through a function (6 shapes, with the number of evaluate calls) so that the next round can fit how Apple samples the function before CGShading is written.
+
+Local count of equal lines against Apple's output (no CF lines): ea324aa 23619 of 25046, now 23827 (+208).
