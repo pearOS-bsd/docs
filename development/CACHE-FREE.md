@@ -12,12 +12,58 @@ change can be compared against the Mac's own file.
 | 1 | ICU data and feature flags | **done in code, verified on the lab VM and against the Mac** (details below); not run on a booted image | `feat/cache-free-1` in iso, macdeps, thirdparty, docs, pearos-skill |
 | 2 | `Certificates.bundle` and the Valid database | not started here; trustd work is on `feat/trustd-anchors` | |
 | 3 | fonts | plan only: the Bucharest family of the `fonts` repo (OFL fonts renamed); no font files yet | |
-| 4 | our `coreservicesd` in use | not started here | |
+| 4 | our `coreservicesd` in use | **done and default** (`AUTO` runs ours): Dock and Finder behave the same on it as on the Mac's; 10051 and 17036-17039 not served | `feat/cache-free-4` in d, iso, research, docs, pearos-skill |
 | 5 | our `cfprefsd` | not started here | |
 | 6 | Swift runtime | not started here | |
 | 7 | Core Foundation under the real programs | not started here | |
 
 Items 2 to 7 are other agents' work; update the table when they report.
+
+## Item 4: our coreservicesd
+
+`coreservicesd` is the CarbonCore server (sessions, the shared FileIDTree "universe" with the volume list and the file ids, the shared cache, seeds), not Launch Services.  The image used the Mac's binary from the
+cache disk, or a stand-in that only holds the service name (then every CarbonCore client aborts: `CARBONCORE__ABORTING_BECAUSE_THIS_PROCESS_COULD_NOT_CHECKIN_WITH_CORESERVICESD`).
+
+What was mapped (decompiled with Ghidra from CarbonCore 26.7.2, compared on the lab VM with the Mac's daemon; full layout and the 42-routine table in `research/docs/CORESERVICESD-WIRE.md`):
+
+* four MIG subsystems on one Mach service (`com.apple.CoreServices.coreservicesd`): SharedCacheSession 10010-10019, SharedCache 10050-10054, CSSeed 13004-13008, FileIDTreeStorageServer 17020-17039;
+* the universe: blocks of 8 / 0x40 / 0x200 / 0x1000 bytes in up to 64 segments per domain, 32-bit references, a per-client segment table, the header page `H`, the session root entry, the FileIDTree root (two node-id trees,
+  volume list, last volume reference number), and one 0x15c-byte volume record per mount (statfs copy, capabilities, supported attributes, UUID, string entries);
+* files and preferences: **none** written (the Mac's daemon, root, opens only an FSEvents descriptor; `lsof` on a Mac VM); Mach services: only the one above; entitlements `com.apple.private.vfs.fsevents-watcher`,
+  `com.apple.system-task-ports.token.control`; it listens to `com.apple.system.kernel.mount/unmount/mountupdate` and to DiskArbitration, and runs in a sandbox.
+
+What ours does now (`d/darwin/coreservicesd`): every routine of the four subsystems except ServerStatus 10051 and UpdateDirCache / BeginTransaction / EndTransaction / AddEnumerationCacheEntry
+(17036-17039): check-in, session uid, FindService, the connection protocol of the universe, the system universe from the mounts and a copied universe per uid, volume records, node entries (names,
+hashes, sorted chains, file ids), FileIDTree 17019-17035, CSSeed, the Cacheable routines (no factory is served, see below), and volumes that follow mounts and unmounts.
+
+Verified:
+
+* **Apple's daemon against ours** (`csd-univ`, lab VM): session root, FileIDTree root and the volume record of "/" byte for byte equal; non-ASCII names (`ÄÖÜȘ`, `İSTANBUL`, `StraßeẞȺx`,
+  `ΟΔΟΣ`) get the same hashes, flags and file ids, also when asked again in another case (CarbonCore lower-cases with `u_strToLower` and compares with `UCCompareTextNoLocale(0x1000008)`;
+  ours calls the same two functions).
+* **The real Finder and Dock** (private VM, ISO 46 + Mac cache disk, our binary put where the Mac's is, a fresh login): same desktop, icons and Dock; a Finder window with the sidebar volume;
+  New Folder, rename and Move to Trash work.  `csd-univ`, `FSPathMakeRef` / `FSGetVolumeInfo` / `FSGetCatalogInfo` of 14 paths (as root and as the user) and `open` of files and
+  applications give the same output with both daemons (only addresses differ).
+* **Mounts**: a memory disk mounted and unmounted appears in and leaves the volume lists of the system universe and of a user's (kernel `EVFILT_FS`).  Apple's daemon is told by the notify
+  keys `com.apple.system.kernel.mount` / `unmount` and by DiskArbitration; nothing posts those keys on pearOS.
+* **CacheableGetData** of a handle that names nothing: the reply is laid out as Apple's (`csd-probe` against both).  Apple's daemon of 26.7.2 exits on some of these requests; ours answers.
+
+**The -43 and -600 of STATE.md**: not caused by the daemon.  `open` of documents and applications returns 0 with either daemon (no -600).  Paths on a tmpfs or nullfs mount give `-50` or `-43`
+with **both** daemons: darwinator leaves those mounts out of `getfsstat`, so no volume record exists for them.  That is darwinator's work, not coreservicesd's.
+
+**Not done:**
+
+* ServerStatus 10051 (a root-only diagnostics dump) and 17036-17039 (the enumeration cache and transaction list).  The Dock and Finder run sent none of them.
+* The three Cacheable factories of Apple's (`ComponentMgr`, `CLVCacheable`, `FSReservation`).  The stack asks for `CLVCacheable`; ours returns no handle, CarbonCore then gets -50 from
+  CacheableGetData and builds the table itself (`ScanForGnomes`, seen in the decompiled client), so the result is the same, computed in each process instead of once.
+* DiskArbitration as a second source of mounts; directories of more than 16 entries (Apple makes a tree, ours a chain); 32-bit and big-endian clients; the storage of a removed volume record
+  is not reused.
+
+Finder end-to-end scenarios with our daemon (`apps/finder-cocoa/test/e2e`, same VM): s01, s02, s04, s05, s07, s13 pass (41/41 checks; s02 failed once because a folder left by the manual
+mount test was on the desktop, and passed on the rerun without it).
+
+**Not verified**: no ISO was built, the full 38-scenario run was not done; after a disk mounted by hand is unmounted the Finder kept an item of it on the desktop (the daemon had removed the
+volume record; not compared with Apple's daemon); the FindService("FileIDTreeStorage") answer of Apple's daemon under a private launchd is -50, under the full stack not measured.
 
 ## Item 1: what the Mac's programs read
 

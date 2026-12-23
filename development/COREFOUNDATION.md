@@ -48,3 +48,62 @@ Mac VM (locked), arm64, macOS 26, any real program (Finder, Dock) on ours; ours 
 ## Foundation: NSNotification isEqual (found with a short probe on both runners)
 
 On macOS 15.8 (macos-15-intel) Apple's `-[NSNotification isEqual:]` answers NO for two notifications with the same name, object and both userInfo nil; on macOS 26.7 (macos-latest, the reference version) it answers YES, as ours.  So it is an OS-version difference, not an architecture one.  The differential test accepts the old answer on macOS before 26 (prints "KNOWN") and still fails on every other difference.  x86_64 job: success at this change.
+
+## Round 4 (2026-12-23, branch `feat/cf-in-use` of CoreFoundation): ours as the CoreFoundation real programs run on
+
+Goal (cache-removal plan, item 7): our CF in place of the cache's under darwinator, 1:1 with Apple's.  **Not reached; this round made the mechanism and the first measurements.**
+
+### How ours takes the place of the cache's
+* Build on the lab VM: `CC=/usr/local/llvm21/bin/clang python3 tools/build.py out --apple-branches --work /root/oss --cflag -DPEAR_APPLE_FOUNDATION` (114 files compile, 3008 exports).
+* Run: `DYLD_FRAMEWORK_PATH=<dir>` holding `CoreFoundation.framework/Versions/A/CoreFoundation` (darwinator default `amfi_dyld_flags` 0x3df; CoreFoundation is not one of the four protected paths, so no extra sysctl).  dyld rebinds Apple's Foundation and the other cached images to ours.
+* `PEAR_CF_TRACE=1` prints `cf-stub: NAME` on the first call of each of the 464 stubs (names of Apple's CF that nothing defines; `stubs/functions.txt`).  A stub returns 0: it is loud, never an invented value.
+
+### What replacing CF alone implies for Apple's Foundation from the cache
+* Foundation is built on CF internals; the two images must agree on classes, layouts and private functions.  Measured:
+  1. **Duplicate classes.**  Our `NSClasses.m` (Foundation-lite of reef-src, BSD-3) defines `NSString`, `NSMutableString`, `NSValue`, `NSNumber`, `NSCharacterSet`, `NSMutableCharacterSet`, `NSError`, `NSConstant{Integer,Float,Double}Number`, `__NSCFCalendar`; Apple's Foundation defines them too (objc: "Class X is implemented in both").  `-DPEAR_APPLE_FOUNDATION` leaves out those 11 implementations (the interfaces stay so `__NSCFString : NSString` etc. subclass Foundation's).  With it the warnings are gone.  Apple's CF itself does define NSArray, NSDictionary, NSSet, NSData, NSDate, NSURL, NSTimeZone, NSLocale, NSRunLoop, NSStream, NSTimer, NSException, NSCache, NSInvocation, NSOrderedSet, NSDateComponents, NSPort, NSMachPort, NSUserDefaults (list from the ObjC metadata): these must be real, not the reef stubs.
+  2. **Classes with Apple's layout**: `NSUserDefaults` (ivars `_kvo_`, `_identifier_`, `_container_`, `_volatileDomainNames`; the 8 methods decompiled: `_setContainer:` stores `CFURLCopyFileSystemPath`, `_setIdentifier:` copies, nil stands for `kCFPreferencesCurrentApplication`) is now Apple's.  Foundation's `-[NSUserDefaults _initWithSuiteName:container:]` calls it: before, the process died with `unrecognized selector _setContainer:`.
+  3. **Private functions Foundation calls at start**: `_CFXNotificationGetTaskCenter` (new notification centre, 32 `_CFX*` names: registrar, tokens, post, suspend, host centre with notifyd), `_CFStringCreateTaggedPointerString`, `_CFNotificationCenterRegisterDependentNotificationList`.  With stubs the process stops (`Illegal instruction`) right after `_CFXNotificationGetTaskCenter` answers 0.  That is the next real piece (registrar from `0x7ff803073603` on, about 3 KB of code, plus the notifyd link).
+* Verdict: **Apple's Foundation can run on our CF only when CF supplies every class and private function listed in Apple's CF metadata with Apple's layout**; the stubs make a missing piece visible, they do not let Foundation run.  Without Foundation (CF-only programs, `xpc_test`, our C tools) our CF already runs (`xpc_test` with ours prints the same lines as with Apple's).  Our own Foundation (Reef, swift-corelibs, ravyn) was not measured this round.
+
+### Measured on the lab VM (darwinator, the Mac's cache)
+| program | with ours in place of the cache's CF |
+|---|---|
+| `xpc_test` (libxpc, CF only) | runs, same first lines |
+| `foundation_test` (NSUserDefaults, CFPreferences, NSXPCConnection) | before: duplicate classes then `-[__NSCFConstantString isEqualToString:]` unrecognised; now: past class loading and `NSUserDefaults`, stops at `_CFXNotificationGetTaskCenter` (stub hit list: `_CFNotificationCenterRegisterDependentNotificationList`, `_CFStringCreateTaggedPointerString`, `_CFXNotificationGetTaskCenter`) |
+| `defaults read` | segmentation fault after the first two stub hits (not analysed) |
+
+Static ranking of stubs by number of cache images that import them (from the dyld cache patch table, 275 stub names used by 449 imports): `__CFMZEnabled` 9, `__CFXPCCreateXPCObjectFromCFObject` / `...CFObjectFromXPCObject` 8, security-scope URL calls 7, `_CFPasteboard*` 5 to 3, `_CFPreferences*WithContainer` 4, `__CFRunLoopCurrentIsMain` 4.  The dynamic order (what real programs hit first) is notification centre, then preferences.
+
+### Not done / needs decisions
+Notification centre (`_CFX*`), CFPreferences over XPC to cfprefsd (ours is the 6.0 file code; Apple's wire is the `CFPrefs*` classes, ~25 ObjC classes in Apple's CF), tagged pointers (`NSTaggedPointerString`), CFBundle localisation SPI, pasteboard (`_CFPasteboard*`), real NSArray/NSDictionary/NSData... for Foundation's categories, CI job for the in-place run.  Nothing here was run on arm64 or the Mac VM.  No ISO was built.
+
+## Round 5 (2026-12-23, `feat/cf-in-use` up to b81f52a): notification centres, and the first Foundation programs
+
+### Notification centres (`src/CFPearNotificationCenter.c`)
+One implementation for `CFNotificationCenter` and for Foundation's `NSNotificationCenter` / `NSDistributedNotificationCenter`, written from Apple's CF of macOS 26 (Ghidra on the owner's copy; the signatures also read at Foundation's call sites).
+* `_CFXNotificationCenterCreate / GetTaskCenter / GetHostCenter / RegisterObserver / Post / RemoveObservers / CancelToken / CenterIsEmpty / CenterCopyDebugInfo / GetSuspended / SetSuspended`, the six configuration constants, `_CFNotificationCenter{Register,Initialize}DependentNotification*`, `__CFNotification`.
+* A registration's handler is two words on the stack; the option bits say what they are: `0x20000` {block, NSOperationQueue}, `0x40000` {selector}, `0x80000` {CF callback}.  A token is `sequence << 32 | slot`.
+* Distributed centre: the XPC messages of `distnoted` (research/docs/OPENDIRECTORY-DISTNOTED-WIRE.md).  Darwin centre: `notify(3)`.
+* Test `tests/notify/notify.c`: on the lab VM, with our notifyd and distnoted (`tests/notify/pearos-run.sh`), **every line is the same as with Apple's CoreFoundation** (local order and filters, removal, Darwin, distributed with userInfo through the daemon).  CI repeats it on a Mac against Apple's daemons (step "Notification centres" of `parity`).
+* Not done: the 17 `_CFXNotificationRegistrar*` functions as separate interface (no image but distnoted uses them), sandbox checks, the "deliver immediately" preference, `_CFXNotificationResetSessionForTask`.  Darwin notifications with an ObjC queue, weak observers and dependent lists are not covered by a test.
+
+### What `defaults` and `foundation_test` needed next
+| symptom | cause | fix |
+|---|---|---|
+| crash in `-initWithFormat:` | Apple added one argument to `_CFStringCreateWithFormatAndArguments{Aux2,ReturningMetadata}` and `_CFStringAppendFormatAndArgumentsAux2` | `src/CFPearFormat.c` |
+| `+[NSURL __unurl]` unrecognised | placeholder URL missing | `src/CFPearFoundationSPI.m` (also `_NSObjectStoreWeak`, `_foundation_swift_nsurl_feature_enabled`) |
+| `defaults` printed its usage | `CFStringReplaceAll` with a Swift string gave NULs, so `-lowercaseString` was empty | `__CFStringReplace` takes the characters of a foreign string (patch) |
+| `+[NSMutableArray array]` unrecognised | factory methods of the collection classes missing | `src/CFPearFactories.m` |
+
+### Where it stands (lab VM, ours in place of the cache's)
+* `defaults write`, `defaults read -g KEY` (same message as Apple's) run.  `defaults read DOMAIN` prints `<__NSCFDictionary: ...>`: `-[NSDictionary description]` (defined by Apple's CF) is missing.
+* `foundation_test`: NSUserDefaults and CFPreferences lines as Apple's; then `+[NSXPCInterface interfaceWithProtocol:]` stops at `-[NSMethodSignature _argInfo:]` (Apple's NSMethodSignature has another layout; ours is the reef one).
+* Preferences are still the file code of the 6.0 base, not `cfprefsd`.
+* The programs' arguments are `NSTaggedPointerString` under Apple's and Swift strings under ours: `_CFStringCreateTaggedPointerString` is still a stub.
+* Stubs: 464 before, 445 now.
+* Size of the class gap, measured by method names against Apple's library: 143 classes and 2,785 methods, ours lacks 96 classes and about 2,349 methods.  Foundation adds categories, so not all are needed to start a program, but this is the bulk of the work, not the 445 C names.
+* Not run: `plutil`, Dock and Finder, arm64, the Mac VM.  Our CF is not the image's default.  No ISO.
+
+A crash in a Mach-O program on pearOS: `tests/notify/crashbt.c` (inserted library) prints the stack.
+
+CI (`parity`, two variants: ours alone, and built with `PEAR_APPLE_FOUNDATION`) is green on b81f52a: 1,211 of 1,318 lines as Apple's alone, 1,209 in the Foundation variant.  The two lines: `_NSIsNSNumber` and `_NSIsNSValue` answer false in the `spi` program, which does not link Foundation (a probe that loads Foundation gets the right answers); cause not found.  The notification step gives no difference on macOS 15 in both variants.
