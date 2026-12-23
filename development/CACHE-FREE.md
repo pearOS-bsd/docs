@@ -59,8 +59,11 @@ with **both** daemons: darwinator leaves those mounts out of `getfsstat`, so no 
 * DiskArbitration as a second source of mounts; directories of more than 16 entries (Apple makes a tree, ours a chain); 32-bit and big-endian clients; the storage of a removed volume record
   is not reused.
 
-**Not verified**: no ISO was built; the full Finder end-to-end run with our daemon (see below for what was run); Finder's sidebar does not show a disk mounted by hand (with either daemon this
-needs DiskArbitration to report it); the FindService("FileIDTreeStorage") answer of Apple's daemon under a private launchd is -50, under the full stack not measured.
+Finder end-to-end scenarios with our daemon (`apps/finder-cocoa/test/e2e`, same VM): s01, s02, s04, s05, s07, s13 pass (41/41 checks; s02 failed once because a folder left by the manual
+mount test was on the desktop, and passed on the rerun without it).
+
+**Not verified**: no ISO was built, the full 38-scenario run was not done; after a disk mounted by hand is unmounted the Finder kept an item of it on the desktop (the daemon had removed the
+volume record; not compared with Apple's daemon); the FindService("FileIDTreeStorage") answer of Apple's daemon under a private launchd is -50, under the full stack not measured.
 
 ## Item 1: what the Mac's programs read
 
