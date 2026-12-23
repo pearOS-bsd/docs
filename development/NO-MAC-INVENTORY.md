@@ -29,7 +29,7 @@ Measured from the files on the laptop: the dyld shared cache of macOS 26.7.2 (3,
 | `cfprefsd` | 29 KB | preferences | **yes** (`d/darwin/cfprefsd`) | delete the fallback |
 | `pboard` | 29 KB | pasteboard | fallback stub; `d/darwin/pboard` exists | finish ours |
 | `libobjc-trampolines.dylib` | small | every AppKit program | no | comes with our objc4 build |
-| `Fonts/` (18: SF, Helvetica, Menlo, Monaco, Lucida, Apple Symbols, Keyboard, LastResort) | 25 MB | CoreText | no | free fonts (Inter, a mono, LastResort from Unicode) under the same names; metrics differ. **Owner decision** |
+| `Fonts/` (18: SF, Helvetica, Menlo, Monaco, Lucida, Apple Symbols, Keyboard, LastResort) | 25 MB | CoreText | no | **done 2026-12-23** ([FONTS.md](FONTS.md)): pearOS-bsd/fonts at the same file and PostScript names; line metrics equal, widths differ; no CJK or emoji |
 | CoreGlyphs (SF Symbols) | in frameworks | every UI | **yes** (`glyphs`, default) | cover more names |
 | `CoreTypes.bundle` (type icons, UTI declarations) | 228 MB | LaunchServices, IconServices, Dock, Finder | partial (`glyphs/artwork`, `uti_table.json`) | own UTI declarations in an Info.plist (about 1,900 types) and more icons |
 | `SystemAppearance.bundle` | 73 MB | AppKit colours and images | no | generate our own `.car` (we read the format, `CoreUI`) |
