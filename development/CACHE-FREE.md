@@ -66,7 +66,12 @@ Verified:
   `ComponentMgr` is the registry of the Component Manager, `FSReservation` answers `FSReservationCreate`; a program that uses them gets an error.
 * Directories of more than 16 entries (Apple makes a tree, ours a chain); 32-bit and big-endian clients; the storage of removed records is not reused.
 
-**Not verified**: no ISO was built; the full 38-scenario Finder run was not done (owner: not now).
+Smoke check of the final daemon (private VM, ISO 46, put at the Mac's path before the first login): desktop, Dock and Finder as before, New Folder and rename work, a mounted memory
+disk enters and leaves the volume list, the daemon did not exit.
+
+**Not verified**: no ISO was built; the full 38-scenario Finder run was not done (owner: not now).  The darwinator change was verified by its CI test (FreeBSD x86-64 and arm64,
+module loaded at run time), not in the pearOS image.  Seen while trying: a darwinator of today's main loaded by the **boot loader** (`load ... darwinator.ko` at the prompt) panics the
+ISO's kernel in `wsbsd_gpu` time (jump to address 0, first process after the GPU driver); the image loads it at run time (rc), so this path is not used; cause not looked for.
 
 ## Item 1: what the Mac's programs read
 
