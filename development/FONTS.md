@@ -31,10 +31,10 @@ The owner's wish: Option-Shift-K on pearOS types a pear.  A new element is added
 
 | code point | what | glyph |
 |---|---|---|
-| **U+E9EA** | the pear of pearOS | drawn by us |
+| **U+E9EA** | the pear of pearOS | the pearOS logo of the site, the owner's artwork (`artwork/pear-logo.svg`) |
 | U+F8FF | what Mac documents use for Apple's logo | a plain apple, drawn by us: stem, leaf, no bite.  **Not** Apple's logo (their trademark) |
 
-* Every Bucharest font has both, all weights, upright and italic, family and compatibility files (not `LastResort.otf`): `scripts/fruit.py` of the fonts repository, reproducible
+* Every Bucharest font has both, all weights, upright and italic, family and compatibility files (not `LastResort.otf`): `scripts/fruit.py` of the fonts repository; the pear has the same outline at every weight, and is slanted only where the italic slants its symbols (UI, UI Display, Universal, Rounded).  Reproducible
   (CI builds twice and compares).  Variable files carry `gvar` deltas, so weights in between are right too.
 * Why U+E9EA: outside Apple's corporate private range (U+F860-U+F8FF) and outside plane 16 (SF Symbols); mapped by none of the upstream fonts; CI on a Mac runner checks
   that no font macOS lists maps it (`tests/ctpear.c scan`) and that none of Apple's keyboard layouts types it (`HIToolbox/keylayout/test/pear-free.sh`).
