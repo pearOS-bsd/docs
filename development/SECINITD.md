@@ -76,7 +76,7 @@ FLAGS    8 hex digits: caller flags & 0x30008 (0x30000 is added by _issue_file_t
 PID, PIDVERSION  8 hex digits (0 for issue_file); CLASSLEN 16 hex digits; DEV 8, FILEID 16 hex digits
 PATH     canonical path, lower case ("/users/alex/library/containers/...", /tmp -> /private/tmp)
 ```
-Flags & 1 gives the string `invalid` (success); PREFIXMATCH (4) gives ENOTSUP (45); a missing file ENOENT; a class that does not exist is accepted.  Consume checks the HMAC (bad token: -1, EINVAL) and gives handle 0 (twice the same on the Mac); release gives 0.  **Built on FreeBSD 14.5 (no warning of ours), CI green, NOT loaded**: other agents ran stacks on the lab VM, so the module was not reloaded.  The daemons ran on the old module (the made-up token was accepted by Apple's libsecinit).
+Flags & 1 gives the string `invalid` (success); PREFIXMATCH (4) gives ENOTSUP (45); a missing file ENOENT; a class that does not exist is accepted.  Consume checks the HMAC (bad token: -1, EINVAL) and gives handle 0 (twice the same on the Mac); release gives 0.  Built on FreeBSD 14.5, CI green, booted in a private VM (below) and merged into main (a0b5ebc).  The first daemon tests ran on the old module of the lab VM (the made-up token was accepted by Apple's libsecinit).
 
 Enforcement: not done (see the list).
 
@@ -105,7 +105,7 @@ The shared lab VM never had a quiet moment (other agents ran stacks in a loop fo
 * Tokens: `c3` (consume / release / bogus / bad HMAC / PREFIXMATCH / missing file) prints exactly what the Mac prints (return values and errno); `c2` (issue_file with the flags 0 to 32, `_to_process`, trailing slash, unknown class) gives the same token layout; the only differences are the volume (device and file id), `/tmp` being a real folder here, and a mixed-case path (the Mac's volume is case insensitive, tmpfs is not).
 * Under our own launchd tree (jobs: secinitd, containermanagerd, then the program), run as the user `alex` (home on a tmpfs): the probes, **Apple's real TextEdit.app and Calculator.app** (the signed x86_64 executables copied from the Mac VM for the test only, never into a repository) and **Apple's QuickLookUIService** (the one on the cache disk) all asked our secinitd (`secinitd: pid N ...: container ~/Library/Containers/com.apple.TextEdit/Data`, `.../com.apple.calculator/Data`, `.../com.apple.quicklook.QuickLookUIService/Data`), got their replies, passed `_libsecinit_initializer` and stayed alive (no `Failed to look up com.apple.secinitd`, the ISO 36 abort).
 * The three containers compared with the Mac's own (`find` + `stat`, type, mode, symlink targets): **identical**; the only lines the Mac has and we do not are the preferences files the applications write later (`com.apple.TextEdit.plist`, `com.apple.calculator.plist`).
-* The PROGRAM ASKED FOR THE ENTITLEMENTS through csops of the new default (entitlements 1): the cache disk's own TextEdit and Calculator are our builds (`apps`, unsigned, no app-sandbox), so they do not ask; only Apple's signed programs do.
+* The TextEdit and Calculator on the cache disk of that ISO are our own builds (`apps`, unsigned, no app-sandbox entitlement), so they never ask secinitd; only Apple's signed programs do (that is why the Apple executables were copied for the test).
 * Found and fixed on the way: a format string of `fail()` with arguments in the wrong order made secinitd crash (SIGSEGV) when the container could not be made (read-only home); the listener now takes only connections.
 
 ## 7. Status
@@ -124,7 +124,7 @@ The shared lab VM never had a quiet moment (other agents ran stacks in a loop fo
 | the profile cache in the container metadata (`SandboxProfileData`...), container ACL / owners prompt, SIP "container ownership" checks, group id validation against the team id, `application-groups` for `$(TeamIdentifierPrefix)` | not done |
 | sandbox profile blob | NOT Seatbelt bytecode: our text form (`(pearos-sandbox-profile 1)`, params and entitlements); accepted by `__mac_syscall("Sandbox", 0)` which does nothing with it |
 | Seatbelt: scheme profile compiler (`/System/Library/Sandbox/Profiles/*.sb`, TinyScheme in libsandbox), bytecode format, the kernel policy engine (`sandbox_check`, mach-lookup, file-*, iokit, sysctl, the extension store), `sandbox_proc_getprofilename`, violation logging | not done; a big item of its own (the Apple profiles are Apple files; the product needs its own sources and a compiler/engine); decision: only the same API results and the same container creation for now, nothing is enforced |
-| sandbox extension tokens in the Mac's format with HMAC (op 5/6) | done in darwinator feat/secinitd 56d88dc; builds, CI green; **not booted** |
+| sandbox extension tokens in the Mac's format with HMAC (op 5/6) | done, booted in a private VM, output equal to the Mac's; **merged into darwinator main a0b5ebc** (CI: build and test green; the `System Integrity Protection` workflow fails on main too) |
 | `sandbox_check`, `sandbox_check_by_audit_token` | answers allowed (op 2 policy query: no policy) |
 | sentinel `security.mac.sandbox.sentinel`, csops entitlement/identity blobs | existed (darwinator main) |
 | signatures: `pcodesign.py`, byte identical with the Mac's codesign for ad-hoc + entitlements XML + DER | done, tested; wired into `iso/build.sh` (not run in an ISO build: ISO only at the end) |
