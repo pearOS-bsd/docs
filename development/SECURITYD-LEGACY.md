@@ -44,7 +44,7 @@ The secret of an item made by another program is refused on both: the item's ACL
 * Reading the secret of an item through the ACL prompt path (SecurityAgent): needs the agent.
 * Concurrency, the notification hub (`SharedMemoryServer`) beyond the calls above, `SecKeychainSetSearchList`/default keychain, the login keychain, CMS/identities, `SecKeychainCopy*` of the system keychain, code-signing ACL subjects with real signed programs.
 * The data protection keychain (`SecItem*`) is secd's job, not this daemon's.
-* Not started at boot: no launchd job in the image yet (`/usr/libexec/pearos/jobs` plist as the Mac's, one change away), no ISO built (rule: one ISO at the end).
+* Started at boot by launchd, as the Mac's job: `launchd/com.apple.securityd.plist`, installed by `install.sh`, built by iso's `build.sh` (SECURITYD.md, section "In the image", 2026-12-23); no ISO built (rule: one ISO at the end).
 * The CI job (`.github/workflows/securityd.yml`) has not run on GitHub; it fetches the extra source trees the way the VM has them.
 * The `TDPROTOVERSION` value (3) is a guess and only goes to a tokend child process that cannot exist here.
 * The darwinator change needs a reload of the module (done once on the lab VM); the branch is not merged.
