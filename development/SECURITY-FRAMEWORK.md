@@ -3,46 +3,30 @@
 Goal (cache removal, point 9): the `Security.framework` built from Apple's open source (Security-61901.120.67) replaces the one in the shared cache of the Mac.
 Repository `Security`, folder `framework/` (in `main`).
 
-**State (2026-12-23): not a replacement yet.**  It builds and links, certificates and trust evaluation answer as the Mac's for the cases below, and it can
-NOT be put in place of the cache's (`DYLD_FRAMEWORK_PATH`): 657 of the names that other cached libraries bind are missing and dyld would stop.  No
-image uses it.
+**State (2026-12-23, second round): not a replacement yet.**  It builds and links, certificates, trust evaluation and RSA / EC keys answer as the Mac's
+for the cases below, and it can NOT be put in place of the cache's (`DYLD_FRAMEWORK_PATH`): 417 of the names that other cached libraries bind are
+missing and dyld would stop.  No image uses it.
 
 ## Numbers (against macOS 26.7.2, x86_64)
 | | count |
 |---|---|
 | exports of the Mac's framework (`framework/mac-exports-26.7.2.txt`) | 4594 |
-| defined by our build | 2733 |
-| missing | 1861 |
+| defined by our build | 3196 |
+| missing | 1398 |
 | names other libraries of the cache bind (`framework/mac-imported-26.7.2.txt`, 642 images) | 1449 |
-| of them missing | 657 |
-| source files / not compiling | 776 / 110 |
+| of them missing | 417 |
+| source files / not compiling | 777 / 67 |
 
-A name that is defined is **not** proof of behaviour; only the names in the tests below are proven.  Some files that define names compile against
-declarations of ours whose values were not checked at run time.
+A name that is defined is **not** proof of behaviour; only the cases below are proven.  The full dylib also imports names that the files which do not
+compile would define (code signing, `AtomicFile`, ML-KEM / ML-DSA keys), so the whole library does not load on its own either: the tests link only
+what a program reaches.
 
-Missing names by area (second column: how many another cached library binds):
-
-| area | missing | bound by the cache |
-|---|---|---|
-| iCloud Keychain clients (SOS, Octagon, CKKS, sharing, escrow) | 597 | 87 |
-| SecureTransport and `sec_protocol` | 333 | 192 |
-| keys (`SecKey`) | 199 | 121 |
-| CSSM | 167 | 67 |
-| code signing, assessment, translocation | 127 | 41 |
-| keychain, identities, import / export | 85 | 42 |
-| certificates, trust, CMS | 33 | 20 |
-| `SecTask` | 15 | 11 |
-| transforms | 2 | 0 |
-| other | 303 | 76 |
-
-Why they are missing:
-* `corecrypto` headers that are not open (`ccec25519`, `ccec448`, `ccdh`, `ccrsa_priv`, `ccecies`, `ccpbkdf2`, `cckem`, `ccmldsa`, `ccmd5`,
-  `ccec_priv`, `ccder_decode_eckey`): `SecKey*`, RSA, EC, DH.  Apple publishes corecrypto only under an evaluation licence: our own declarations are
-  needed, checked against the Mac by differential tests.  This is the next step (keys and signing).
-* Closed headers not yet declared: `CryptoTokenKit_Private` (`SecItem.m`), `AppleFSCompression`, `DiskImages`, `quarantine` (code signing),
-  `msgtracer_client` and the dyld header clash (SecureTransport), `ocspd` MIG headers, `libaks` ACL constants.
-* SOS / Octagon / CKKS / sharing: the client files under `keychain/` are not in the source list yet.
-* Parts that have no open source at all (`sec_protocol` / boringssl glue among them) must be written from the Mac's behaviour.
+What is left, largest first:
+* iCloud Keychain clients (SOS, Octagon, CKKS, sharing, escrow): the client files under `keychain/` are not in the source list.
+* SecureTransport and `sec_protocol`: `sslContext.c` / `sslTransport.c` (dyld header clash, `msgtracer_client.h`); `sec_protocol` has no open source.
+* Code signing: `AppleFSCompression`, `DiskImages`, `quarantine`, TLE, `MessageSecurity`, `syspolicy` codes, `xpc/connection.h`.
+* `corecrypto` still undeclared: ML-KEM, ML-DSA, DH (`ccdh`), ECIES server support (`ccecies`).
+* `AtomicFile.cpp`, `TokenLogin.mm` (smart card: `libaks_smartcard`), `SecXPC*` and telemetry utilities.
 
 ## Proven (lab VM, darwinator + the Mac's cache)
 `framework/test/run.sh` links one program (`framework/test/sfcert.c`) twice, against the Mac's framework and against ours (another install name,
@@ -52,7 +36,13 @@ only what the program reaches, dead-stripped), and compares the output.
 * Trust, client side, Apple's `trustd` built by us under a private launchd: good chain (TRUSTED, result 4, chain 3), wrong host name (-67602),
   expired leaf (-67818), leaf of an unknown root (-25318): each the same with our client library and with the Mac's.
 
-Not tested: `SecItem`, `SecKeychain`, keys and signing, `SecCode`, Authorization, CMS, TLS.  Not tested at all: Apple's programs against our framework.
+* Keys (`framework/test/seckey-vm.sh`; `sfkey.c`): with the same RSA 2048 and P-256 keys 36 lines identical (external representations, block sizes,
+  PKCS#1 v1.5 signatures byte for byte, ECDH secret, error codes of a wrong message); each framework verifies the other's RSA PKCS#1 / PSS and ECDSA
+  signatures and decrypts the other's RSA OAEP / PKCS#1 and ECIES ciphertexts; new RSA 2048 and P-384 keys sign and verify.  This link has only
+  `OSX/sec`, utilities and libDER, and the test program itself defines the six ML-KEM / ML-DSA constructors and one class that do not build
+  (never called): the CDSA / file keychain half is NOT covered.
+
+Not tested: `SecItem`, `SecKeychain`, `SecCode`, Authorization, CMS, TLS.  Not tested at all: Apple's programs against our framework.
 
 ## What replacing the cache's framework implies
 642 images of the cache bind `Security`; most missing names are bound by CFNetwork (114), Network (75), SecurityFoundation (69), EAP8021X (53),
@@ -74,7 +64,11 @@ exports the Mac's names that exist and writes `missing.txt`.  Upstream stays unm
 | `kLAOptionAuthenticationReason` = 2, `kLAOptionCallerName` = 1021, `kLAOptionNotInteractive` = 1000 | `disassemble -n SecItemAuthDoQuery` (lldb, a process with Security loaded): the constants passed to `CFNumberCreate` after the reads of `u_OpPrompt`, `u_CallerName`, `u_AuthUIF` |
 | ACL constraint names `cpo`, `cup`, `cbio`, `ckon`, `cwtch`, `pbioc`, `pbioh`, `pkofn`, `DeviceOwnerAuthentication` | the CFString references in `SecAccessConstraintCreate*`, `SecAccessControlCreateWithFlags` |
 | OID bytes (Ed25519, Ed448, OCSP no-check, QC statements, SHAKE256) | `memory read` of the `DERItem` symbols of the Mac's Security |
+| `TKTokenOperation` decapsulate = 1003, operation status 0 / 1, `LACredentialTypeSmartCardPIN` = -3 | `SecCTKKeyCopyOperationResult` (value table), `-[SecCTKKey shouldRetryOperationForRegisteredSmartcard:]` |
+| libaks ACL keys `acl prp oa ock od dacl odel oe okd osgn` | the CFString constants `kAKSKey*` in the Mac's Security (lldb) |
+| `amfi` constraint result: int code 0..5, 1024 byte message | `SecTaskValidateForLightweightCodeRequirementData` (buffer 0x404, OSStatus table) |
+| `ccec` key context: curve pointer, units from offset 16: x, y, z, k | `framework/test/ccprobe.c` against libcorecrypto, P-256 / 384 / 521 |
 | no `SystemKeychain` feature flag | `/System/Library/FeatureFlags/Domain/Security.plist` |
 
 ## CI
-`.github/workflows/security-framework.yml`: FreeBSD build (green), fails when fewer than 2700 of the Mac's names compile or the dylib does not link.
+`.github/workflows/security-framework.yml`: FreeBSD build (green), fails when fewer than 3100 of the Mac's names compile or the dylib does not link.
