@@ -14,7 +14,7 @@ shared cache** (the client) does `SecItemAdd`, `SecItemCopyMatching`, `SecItemUp
 | the same with `-g other.group` (an access group the program is not entitled for) | every step -34018 | same |
 | the same with `-g pearos.kcycle` (its own group) | as the first row | same |
 | add in one secd, copy in the next secd process, delete, copy | 0, -25299, 0 (value), 0, -25300, -25300 | same |
-| unsigned program (no entitlements) | add/update/delete -34018, **copy -25300** | add/update/delete -34018, **copy -34018** (see below) |
+| unsigned program (no entitlements) | add/update/delete -34018, copy -25300 | same (since the CryptoTokenKit flag, see below) |
 
 `sh tests/secd-e2e.sh LAUNCHD OUTDIR WORKDIR SIGNED_KCYCLE` runs the first four rows and also checks that the secret is not readable in `keychain-2.db`/`-wal`
 (items are encrypted by Apple's V7 code with our key store).  Expected files in `tests/*.expected` are the Mac's output.
@@ -39,11 +39,18 @@ shared cache** (the client) does `SecItemAdd`, `SecItemCopyMatching`, `SecItemUp
   -34018 on every call.  secd of pearOS gives the same, with the signature made on the Mac (the VM has no signing tool; a signing tool of our own is open).
 * Access to the database file is by Unix permissions of the user's home, as on the Mac; secd runs per user (`LimitLoadToSessionType`), the system keychain
   (`securityd_system`, `system-keychain-2.db`) is a second build of the same sources (`SECURITYD_SYSTEM=1`), not done.
-* Difference found: on macOS 26.7.2 `SecItemCopyMatching` of an unentitled program answers -25300 and secd logs no error for it (`log show --predicate 'process == "secd"'`:
-  the -34018 lines are only for delete, add, add, update, delete, delete; none for the four copies).  The open source we build (macOS 15 era) answers -34018 there
-  (`SecServerItemCopyMatchingWithCustomDb`: `SecEntitlementError`).  Newer closed code; not copied.  Decision for the owner: keep Apple's source unmodified (current), or carry
-  a one-line patch to answer errSecItemNotFound.  The decompile of `/usr/libexec/secd` (x86_64 slice, rea/Ghidra) is stripped: the string is at `0x10033f646`, only reached
-  through a CFString table, so the exact check was not located statically.
+* **The -25300 vs -34018 difference: found and closed.**  It was a feature flag, not a different check.  Evidence:
+  * `log show --predicate 'process == "secd"'` on the Mac: -34018 lines for delete, add, add, update, delete, delete; none for the four copies.
+  * rea/Ghidra on the x86_64 slice of `/usr/libexec/secd` of macOS 26.7.2 (sha256 `f0180fb1...fadbb`, stripped, kept outside the repos in `~/.pear/tmp/secd/`):
+    the string `Client has neither %@ entitlements` is at `0x10033f646`, its CFString at `0x1003bc410`, referenced from 5 places (inlined `SecEntitlementError`).  The one at
+    `0x10023ee7d` is in `FUN_10023ed80`, the copy-matching server function (`SecServerItemCopyMatchingWithCustomDb`: kdebug codes `0x2b520060/64`, reports "SecItemCopyMatching").
+    Its condition is the open source's: `client->accessGroups` (`param_3+8`) NULL or empty gives `SecError(-34018 = 0xffff7b1e)`.  So on the Mac the unsigned client's groups were NOT empty.
+  * Open source `OSX/sec/ipc/server_entitlement_helpers.c` (`SecTaskCopyAccessGroups`, TARGET_OS_OSX): unless the client has an application identifier but no valid groups, it appends
+    the read-only group `com.apple.token` when `os_feature_enabled(CryptoTokenKit, UseTokens)`.  `SecurityClientCopyWritableAccessGroups` removes `com.apple.token`, so add/update/delete
+    have no writable group (-34018) and copy has one group and finds nothing (-25300).
+  * The flag: `/System/Library/FeatureFlags/Domain/CryptoTokenKit.plist` of the Mac, `UseTokens` `Enabled = true`.  Our `compat/featureflags/featureflags.h` had every flag off.
+  Fix: that flag on (only that one), a value in our compat header, no change to Apple's source (owner decision: source unmodified).  Result: the unsigned row equals the Mac's, `tests/secd-e2e.sh` has the case.
+  The Security.framework client does not decide this (the request reaches secd as `copy_matching`).  The Mac VM was off at the end of the round, so the compare run on the Mac is the earlier one.
 
 ## Not verified / open
 * A client of ours against Apple's secd: not meaningful (the clients are Apple's framework); the database of Apple's secd is not read by ours (keys differ by design).
