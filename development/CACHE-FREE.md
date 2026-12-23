@@ -12,12 +12,45 @@ change can be compared against the Mac's own file.
 | 1 | ICU data and feature flags | **done in code, verified on the lab VM and against the Mac** (details below); not run on a booted image | `feat/cache-free-1` in iso, macdeps, thirdparty, docs, pearos-skill |
 | 2 | `Certificates.bundle` and the Valid database | not started here; trustd work is on `feat/trustd-anchors` | |
 | 3 | fonts | plan only: the Bucharest family of the `fonts` repo (OFL fonts renamed); no font files yet | |
-| 4 | our `coreservicesd` in use | not started here | |
+| 4 | our `coreservicesd` in use | **partly done, not 1:1 yet; ours is not the default** (details below); builds and installs in the image, switch `wsbsd_coreservicesd_enable` | `feat/cache-free-4` in d, iso, research, docs, pearos-skill |
 | 5 | our `cfprefsd` | not started here | |
 | 6 | Swift runtime | not started here | |
 | 7 | Core Foundation under the real programs | not started here | |
 
 Items 2 to 7 are other agents' work; update the table when they report.
+
+## Item 4: our coreservicesd
+
+`coreservicesd` is the CarbonCore server (sessions, the shared FileIDTree "universe" with the volume list and the file ids, the shared cache, seeds), not Launch Services.  The image used the Mac's binary from the
+cache disk, or a stand-in that only holds the service name (then every CarbonCore client aborts: `CARBONCORE__ABORTING_BECAUSE_THIS_PROCESS_COULD_NOT_CHECKIN_WITH_CORESERVICESD`).
+
+What was mapped (decompiled with Ghidra from CarbonCore 26.7.2, compared on the lab VM with the Mac's daemon; full layout and the 42-routine table in `research/docs/CORESERVICESD-WIRE.md`):
+
+* four MIG subsystems on one Mach service (`com.apple.CoreServices.coreservicesd`): SharedCacheSession 10010-10019, SharedCache 10050-10054, CSSeed 13004-13008, FileIDTreeStorageServer 17020-17039;
+* the universe: blocks of 8 / 0x40 / 0x200 / 0x1000 bytes in up to 64 segments per domain, 32-bit references, a per-client segment table, the header page `H`, the session root entry, the FileIDTree root (two node-id trees,
+  volume list, last volume reference number), and one 0x15c-byte volume record per mount (statfs copy, capabilities, supported attributes, UUID, string entries);
+* files and preferences: **none** written (the Mac's daemon, root, opens only an FSEvents descriptor; `lsof` on a Mac VM); Mach services: only the one above; entitlements `com.apple.private.vfs.fsevents-watcher`,
+  `com.apple.system-task-ports.token.control`; it listens to `com.apple.system.kernel.mount/unmount/mountupdate` and to DiskArbitration, and runs in a sandbox.
+
+What ours does now (`d/darwin/coreservicesd`, 13 of the 42 routines): check-in, session uid, FindService, **the whole connection protocol of the universe** (10054, 10052, 10053), the system universe from the mounts and a copied
+universe per uid, volume reference numbers, GetVRefNumForDevice / ForMountPath, InitService, BootGUID.
+
+Checked both ways:
+
+* **Apple's daemon against our tool** (`csd-univ`, our client written from CarbonCore's behaviour): the session root entry, the FileIDTree root entry and the volume record of "/" are byte for byte equal in ours and in Apple's, except the fields
+  that IOKit, DiskArbitration and the first `InitVCBFields` fill (listed in the wire document).  Dumps: `research/docs/csd-universe/`.
+* **Apple's CarbonCore against our daemon** (`csd-capi`, one process, our server in a thread under a service name that `CORESERVICESD_SERVICE_NAME` makes CarbonCore use): the connection and `GetVRefNumForDevice` work; `FSPathMakeRef("/")`
+  then sends `InitVCBFields` (17027), which ours does not answer yet, and fails with -36.  Apple's daemon answers: `FSPathMakeRef` ok, `FSGetVolumeInfo` index 1 = vref -100.
+* the switch: `iso/test/coreservicesd-switch.sh` (CI, `checks.yml`) runs the choice of `rc.d/wsbsd_macstack` for every combination of "the Mac's daemon is on the disk" and "ours is in the image".
+
+**Not done, so ours is not the default** (`AUTO` still takes the Mac's when the disk has it, and ours when it has not, which is better than the stand-in; `own` forces ours, `mac` the Mac's, `NO` the stand-in):
+
+* the node entries behind InitVCBFields 17027 and 17028-17039 (`FSNodeEntry_FindChildByName`, `AddChild`, `GetByRelativePath`, name hashes): without them `FSPathMakeRef`, `FSGetVolumeInfo` and TNode do not work on ours;
+* Cacheable 10011-10018, ServerStatus 10051, CSSeed 13004-13008; mount / unmount notifications, DiskArbitration and IOKit fields (media type, icon strings, the flag 0x4), the FSEvents id;
+* running the Dock and Finder on ours was **not** done: it needs the items above first.
+
+**Not verified**: no ISO was built (rule); `build.sh` of the iso was not run end to end (the new lines were checked with `sh -n` and the switch test); on the lab VM the darwinator module was reloaded by another agent while this was
+running, so the last runs were made before that; the f_flags of the statfs copy differ (Apple's process sees read-only + snapshot bits for "/", ours not): not understood, probably a darwinator property of the caller.
 
 ## Item 1: what the Mac's programs read
 
