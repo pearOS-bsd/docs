@@ -105,3 +105,5 @@ One implementation for `CFNotificationCenter` and for Foundation's `NSNotificati
 * Not run: `plutil`, Dock and Finder, arm64, the Mac VM.  Our CF is not the image's default.  No ISO.
 
 A crash in a Mach-O program on pearOS: `tests/notify/crashbt.c` (inserted library) prints the stack.
+
+CI (`parity`, two variants: ours alone, and built with `PEAR_APPLE_FOUNDATION`) is green on b81f52a: 1,211 of 1,318 lines as Apple's alone, 1,209 in the Foundation variant.  The two lines: `_NSIsNSNumber` and `_NSIsNSValue` answer false in the `spi` program, which does not link Foundation (a probe that loads Foundation gets the right answers); cause not found.  The notification step gives no difference on macOS 15 in both variants.
