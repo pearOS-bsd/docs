@@ -76,3 +76,32 @@ Static ranking of stubs by number of cache images that import them (from the dyl
 
 ### Not done / needs decisions
 Notification centre (`_CFX*`), CFPreferences over XPC to cfprefsd (ours is the 6.0 file code; Apple's wire is the `CFPrefs*` classes, ~25 ObjC classes in Apple's CF), tagged pointers (`NSTaggedPointerString`), CFBundle localisation SPI, pasteboard (`_CFPasteboard*`), real NSArray/NSDictionary/NSData... for Foundation's categories, CI job for the in-place run.  Nothing here was run on arm64 or the Mac VM.  No ISO was built.
+
+## Round 5 (2026-12-23, `feat/cf-in-use` up to b81f52a): notification centres, and the first Foundation programs
+
+### Notification centres (`src/CFPearNotificationCenter.c`)
+One implementation for `CFNotificationCenter` and for Foundation's `NSNotificationCenter` / `NSDistributedNotificationCenter`, written from Apple's CF of macOS 26 (Ghidra on the owner's copy; the signatures also read at Foundation's call sites).
+* `_CFXNotificationCenterCreate / GetTaskCenter / GetHostCenter / RegisterObserver / Post / RemoveObservers / CancelToken / CenterIsEmpty / CenterCopyDebugInfo / GetSuspended / SetSuspended`, the six configuration constants, `_CFNotificationCenter{Register,Initialize}DependentNotification*`, `__CFNotification`.
+* A registration's handler is two words on the stack; the option bits say what they are: `0x20000` {block, NSOperationQueue}, `0x40000` {selector}, `0x80000` {CF callback}.  A token is `sequence << 32 | slot`.
+* Distributed centre: the XPC messages of `distnoted` (research/docs/OPENDIRECTORY-DISTNOTED-WIRE.md).  Darwin centre: `notify(3)`.
+* Test `tests/notify/notify.c`: on the lab VM, with our notifyd and distnoted (`tests/notify/pearos-run.sh`), **every line is the same as with Apple's CoreFoundation** (local order and filters, removal, Darwin, distributed with userInfo through the daemon).  CI repeats it on a Mac against Apple's daemons (step "Notification centres" of `parity`).
+* Not done: the 17 `_CFXNotificationRegistrar*` functions as separate interface (no image but distnoted uses them), sandbox checks, the "deliver immediately" preference, `_CFXNotificationResetSessionForTask`.  Darwin notifications with an ObjC queue, weak observers and dependent lists are not covered by a test.
+
+### What `defaults` and `foundation_test` needed next
+| symptom | cause | fix |
+|---|---|---|
+| crash in `-initWithFormat:` | Apple added one argument to `_CFStringCreateWithFormatAndArguments{Aux2,ReturningMetadata}` and `_CFStringAppendFormatAndArgumentsAux2` | `src/CFPearFormat.c` |
+| `+[NSURL __unurl]` unrecognised | placeholder URL missing | `src/CFPearFoundationSPI.m` (also `_NSObjectStoreWeak`, `_foundation_swift_nsurl_feature_enabled`) |
+| `defaults` printed its usage | `CFStringReplaceAll` with a Swift string gave NULs, so `-lowercaseString` was empty | `__CFStringReplace` takes the characters of a foreign string (patch) |
+| `+[NSMutableArray array]` unrecognised | factory methods of the collection classes missing | `src/CFPearFactories.m` |
+
+### Where it stands (lab VM, ours in place of the cache's)
+* `defaults write`, `defaults read -g KEY` (same message as Apple's) run.  `defaults read DOMAIN` prints `<__NSCFDictionary: ...>`: `-[NSDictionary description]` (defined by Apple's CF) is missing.
+* `foundation_test`: NSUserDefaults and CFPreferences lines as Apple's; then `+[NSXPCInterface interfaceWithProtocol:]` stops at `-[NSMethodSignature _argInfo:]` (Apple's NSMethodSignature has another layout; ours is the reef one).
+* Preferences are still the file code of the 6.0 base, not `cfprefsd`.
+* The programs' arguments are `NSTaggedPointerString` under Apple's and Swift strings under ours: `_CFStringCreateTaggedPointerString` is still a stub.
+* Stubs: 464 before, 445 now.
+* Size of the class gap, measured by method names against Apple's library: 143 classes and 2,785 methods, ours lacks 96 classes and about 2,349 methods.  Foundation adds categories, so not all are needed to start a program, but this is the bulk of the work, not the 445 C names.
+* Not run: `plutil`, Dock and Finder, arm64, the Mac VM.  Our CF is not the image's default.  No ISO.
+
+A crash in a Mach-O program on pearOS: `tests/notify/crashbt.c` (inserted library) prints the stack.
