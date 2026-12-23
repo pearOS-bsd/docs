@@ -12,13 +12,8 @@ change can be compared against the Mac's own file.
 | 1 | ICU data and feature flags | **done, verified on a booted system** ("Booted system" below); merged | `feat/cache-free-1` in iso, macdeps, thirdparty, docs, pearos-skill |
 | 2 | `Certificates.bundle` and the Valid database | **done, verified on a booted system**: open 158 anchors, Valid database and supplementals over https; EV roots stay Apple's | merged |
 | 3 | fonts | plan only: the Bucharest family of the `fonts` repo (OFL fonts renamed); no font files yet | |
-<<<<<<< Updated upstream
-| 4 | our `coreservicesd` in use | **done and default** (`AUTO` runs ours): Dock and Finder behave the same on it as on the Mac's; 10051 and 17036-17039 not served | `feat/cache-free-4` in d, iso, research, docs, pearos-skill |
-| 5 | our `cfprefsd` | **done**: no fallback to the Mac's anywhere | `feat/rm15` |
-=======
 | 4 | our `coreservicesd` in use | **done and default** (`AUTO` runs ours): Dock and Finder behave the same on it as on the Mac's; 10051 and Apple's three cacheable factories not served | `feat/cache-free-4` in d, iso, research, docs, pearos-skill |
-| 5 | our `cfprefsd` | not started here | |
->>>>>>> Stashed changes
+| 5 | our `cfprefsd` | **done**: no fallback to the Mac's anywhere | `feat/rm15` |
 | 6 | Swift runtime | not started here | |
 | 7 | Core Foundation under the real programs | not started here | |
 
