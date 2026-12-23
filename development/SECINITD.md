@@ -107,8 +107,10 @@ Checked byte for byte against the Mac's `codesign`: six programs (identifier giv
 | group container layout and metadata | done; identical (28 lines) |
 | containermanagerd command 38 (app group by identifier) | done; same reply as Apple's for entitled and not entitled callers |
 | containermanagerd other commands (data/bundle containers by class, delete, query, references, disk usage, flush, persona calls, the `.system` instance) | not done (empty reply) |
-| secinitd root instance (LaunchDaemon, root callers) and `com.apple.secinitd.fileoperations` (symlink, replace file, set attributes; needs authd/Authorization) | not done |
-| `com.apple.ContainerMigrationService` (requires-migration path), the profile cache in the container metadata (`SandboxProfileData`...), container ACL / owners prompt, SIP "container ownership" checks, group id validation against the team id, `application-groups` for `$(TeamIdentifierPrefix)` | not done |
+| `com.apple.secinitd.fileoperations` (types 1 symlink, 2 replace file, 3 set attributes) | done in `secinitd fileoperations` (job `com.apple.secinitd.fileoperations`, root); decompiled from secinitd; tested on the Mac VM only as far as the authorization: our service reaches Apple's authd through Apple's Security.framework and answers `Authorization failure.` (OSStatus -60007) for a user without the right; Apple's own service closes the connection of an ad-hoc signed client that claims `com.apple.developer.security.privileged-file-operations`, so the success path is not compared.  `FILEOP_REPLY_ERROR` (an archived NSError) is not made.  **Needs authd**: see section 9 |
+| secinitd root instance for root callers of `com.apple.secinitd` | not done on purpose: pearOS has one bootstrap namespace and the per-user job owns the name; a root caller is refused with failure 0xe as a foreign euid is on the Mac |
+| `com.apple.ContainerMigrationService`: not needed while secinitd never answers `REQUIRES_MIGRATION` true (no legacy containers exist on pearOS); a service that answers an empty reply would be a fake | not done |
+| the profile cache in the container metadata (`SandboxProfileData`...), container ACL / owners prompt, SIP "container ownership" checks, group id validation against the team id, `application-groups` for `$(TeamIdentifierPrefix)` | not done |
 | sandbox profile blob | NOT Seatbelt bytecode: our text form (`(pearos-sandbox-profile 1)`, params and entitlements); accepted by `__mac_syscall("Sandbox", 0)` which does nothing with it |
 | Seatbelt: scheme profile compiler (`/System/Library/Sandbox/Profiles/*.sb`, TinyScheme in libsandbox), bytecode format, the kernel policy engine (`sandbox_check`, mach-lookup, file-*, iokit, sysctl, the extension store), `sandbox_proc_getprofilename`, violation logging | not done; a big item of its own (the Apple profiles are Apple files; the product needs its own sources and a compiler/engine); decision: only the same API results and the same container creation for now, nothing is enforced |
 | sandbox extension tokens in the Mac's format with HMAC (op 5/6) | done in darwinator feat/secinitd 56d88dc; builds, CI green; **not booted** |
@@ -118,6 +120,14 @@ Checked byte for byte against the Mac's `codesign`: six programs (identifier giv
 | signatures: hardened runtime, CMS/Developer ID, fat Mach-O, bundles with resources | not done |
 | entitlement sets of Apple's daemons in `iso/entitlements` | done for 10 programs |
 | needs the owner | see the report: whether to start the Seatbelt compiler/engine project (and where its profile sources come from), merge of darwinator after a boot test, the ISO run |
+
+## 8b. containermanagerd: what else was measured
+
+`container_create_or_lookup_path_for_current_user(class, id, NULL, create, &existed, &err)` sends `Command` 39 with `ContainerClass`, `Platform` 0, `IdentifiersArray` (or `GroupIdentifiers` for group-like classes), `Flags` 38654705666, `Explicit` (35 / 38), `PrivateFlags` 3, `Transient`, `PersonaKernelID`.  An unentitled client gets `{ReplyErrorExtended {ErrorType 55, ErrorCategory 3, ErrorPOSIXErrno 0}, ReplyCacheable true}` for classes 1, 2 and 7, `ErrorType 72` for class 13.  The entitled paths (data containers of other programs, bundle containers, `container_query_*`, `container_references_*`, delete, disk usage, flush) need the entitlements of Apple's own daemons (`com.apple.private.MobileContainerManager.*`) and were not captured.
+
+## 9. authd
+
+`AuthorizationCreate` and `AuthorizationCopyRights` of Apple's Security.framework talk to `com.apple.authd`, the XPC service `Security.framework/Versions/A/XPCServices/authd.xpc` (a Mach service of the system, launchctl shows `com.apple.authd`); its rights live in `/var/db/auth.db` (SQLite) and the rules include `com.apple.app-sandbox.{create-symlink,replace-file,set-attributes}`.  pearOS has **no authd**: the service name is not provided, so every Authorization call fails (fileoperations answers "Authorization failure.", as for a user without the right).  The source is Apple's (APSL; `Security/upstream/ravynos-Security/OSX/authd` has authdb.c, the connection and the rules engine; the open `Security` tree builds it as `authd`), and it needs `auth.db` (Apple's database: our own with the rights of the Mac as facts), securityd's `com.apple.security.agent` for credentials and `opendirectoryd` for group membership.  It is its own item: not started.
 
 ## 8. How to repeat
 
