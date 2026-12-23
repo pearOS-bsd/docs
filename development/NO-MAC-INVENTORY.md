@@ -37,7 +37,7 @@ Measured from the files on the laptop: the dyld shared cache of macOS 26.7.2 (3,
 | QuartzCore `default.metallib` (glass shaders, translated by `macdeps/glass-shaders.sh`) | 153 MB | window server glass | `Solarium` partial | write our own shader |
 | `Keyboard Layouts` | 1.8 MB | key to character | no | own layout data (xkb already in WindowServer) |
 | `FeatureFlags` | 0.5 MB | `os_feature_enabled` | no | not needed with our libraries, or a few plists of ours |
-| `usr/share/icu`, `langid` | 63 MB | text, language | FreeBSD ICU is in the image | build ICU data from the open ICU |
+| `usr/share/icu`, `langid` | 63 MB | text, language | FreeBSD ICU is in the image | DONE 2026-12-23: ICU data from the open ICU, `langid.inv` trained from open text (CACHE-FREE.md) |
 | Audio components, sounds, `AudioComponentRegistrar`, `systemsoundserverd` | 62 MB | sound | `coreaudiod` yes; client, registrar, system sounds no | own CoreAudio and AudioToolbox client (`CoreAudio`: 61 lines today), own sounds |
 | ViewBridgeAuxiliary, QuickLook daemons and plug-ins | tens of programs | Quick Look, remote views | launchd jobs only | own, late |
 | `Services/`, application `Info.plist` and icons, Safari bundle | 217 MB | pbs, LaunchServices, Dock | our apps have their own | ship only our apps; Safari and Mail simply absent |
