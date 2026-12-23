@@ -97,6 +97,17 @@ Checked byte for byte against the Mac's `codesign`: six programs (identifier giv
 * lab VM (14.5, own launchd tree in `/root/secinitd`, old darwinator, `kern.darwinator.entitlements` 1 for the run, restored to 0): Apple's libsecinit, from the dyld cache, against our secinitd: the sandboxed probe prints `HOME`, `CFFIXED_USER_HOME`, `APP_SANDBOX_CONTAINER_ID`, `TMPDIR` and `cwd` of the container, writes inside it; with `application-groups` the group container is made; Apple's libsystem_containermanager against our containermanagerd gets the path.  A job that starts at once races the daemon (libsecinit gives up after five tries, about 15 ms): the daemon jobs must be up first (RunAtLoad in the test; on demand they start at the first look-up as on the Mac, the timing there is launchd's).
 * `d` CI: `secinitd`, `containermanagerd` (Mach-O build on Linux with ld64.lld, jobs parse, `libSystem.tbd` up to date); `iso` CI: `pcodesign`; darwinator CI (build and test, hygiene).
 
+
+### Kernel test and the real Apple programs (2026-12-23, private VM)
+
+The shared lab VM never had a quiet moment (other agents ran stacks in a loop for more than an hour), so the kernel branch was tested in a **private VM** (`~/.pear/secvm/start.sh`: ISO 46 `dv26.iso` with its MACCACHE disk, own qemu, ssh port 2250, no GL; the desktop processes were killed, `darwinator` unloaded and the branch module loaded; nothing of the lab VM was touched).  Kernel = darwinator main c5219e5 merged with feat/secinitd (`a0b5ebc`), `kern.darwinator.entitlements` 1.
+
+* Tokens: `c3` (consume / release / bogus / bad HMAC / PREFIXMATCH / missing file) prints exactly what the Mac prints (return values and errno); `c2` (issue_file with the flags 0 to 32, `_to_process`, trailing slash, unknown class) gives the same token layout; the only differences are the volume (device and file id), `/tmp` being a real folder here, and a mixed-case path (the Mac's volume is case insensitive, tmpfs is not).
+* Under our own launchd tree (jobs: secinitd, containermanagerd, then the program), run as the user `alex` (home on a tmpfs): the probes, **Apple's real TextEdit.app and Calculator.app** (the signed x86_64 executables copied from the Mac VM for the test only, never into a repository) and **Apple's QuickLookUIService** (the one on the cache disk) all asked our secinitd (`secinitd: pid N ...: container ~/Library/Containers/com.apple.TextEdit/Data`, `.../com.apple.calculator/Data`, `.../com.apple.quicklook.QuickLookUIService/Data`), got their replies, passed `_libsecinit_initializer` and stayed alive (no `Failed to look up com.apple.secinitd`, the ISO 36 abort).
+* The three containers compared with the Mac's own (`find` + `stat`, type, mode, symlink targets): **identical**; the only lines the Mac has and we do not are the preferences files the applications write later (`com.apple.TextEdit.plist`, `com.apple.calculator.plist`).
+* The PROGRAM ASKED FOR THE ENTITLEMENTS through csops of the new default (entitlements 1): the cache disk's own TextEdit and Calculator are our builds (`apps`, unsigned, no app-sandbox), so they do not ask; only Apple's signed programs do.
+* Found and fixed on the way: a format string of `fail()` with arguments in the wrong order made secinitd crash (SIGSEGV) when the container could not be made (read-only home); the listener now takes only connections.
+
 ## 7. Status
 
 | item | state |
