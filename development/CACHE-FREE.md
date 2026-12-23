@@ -87,7 +87,7 @@ against the real macOS 26.7.2 (25G332) VM.  A VM with Apple's files shows what i
 | `/usr/share/icu/icudt78l/*.res` ... | probed first, file by file, and missing on a Mac too: ICU falls back to the `.dat` | no | no |
 | `/var/db/timezone/icutz/icutz44l.dat`, `/var/db/timezone/zoneinfo` | time zone update (a system asset, tz 2026f on this Mac) | yes (symlinks into `/var/db/timezone/tz/2026f.1.0`) | not in the image (not a cache disk file; next step) |
 
-`/usr/share/langid/langid.inv` (27 MB, CoreNLP's language identifier) is also read; it is not ICU and is still taken from the cache disk.
+`/usr/share/langid/langid.inv` (27 MB, CoreNLP's language identifier) is also read; it is not ICU.  Ours since 2026-12-23: section "Language identification".
 
 Compared item by item (`thirdparty/icu/tests/datcompare.py`): 4987 of 4992 items are byte identical.  The five that differ:
 
@@ -152,7 +152,7 @@ Verification:
 * The probe covers the answers of `os_feature_enabled_impl` for `Global`, `Domain` and `Unified/Domain` flags.  `GlobalDisclosures.plist` (read by another API) and the `Unified` API were not probed separately.
 * `thaidict.dict` lacks one word against Apple's file; the other Thai text in `icudiff` is identical.
 * The Mac reference was a read-only look at a Mac VM of another agent (snapshot overlay); the shared Mac VM on port 2229 was off and not started (memory).
-* `/var/db/timezone` (tz update assets), `langid.inv`, and the other items of `system-resources.sh` still come from the cache disk.
+* `/var/db/timezone` (tz update assets) and the other items of `system-resources.sh` still come from the cache disk.
 
 ## Booted system (2026-12-23)
 
@@ -184,5 +184,28 @@ already holds 2026f.
 
 ### Still from the Mac
 
-`/usr/share/langid/langid.inv` (CoreNLP's trained language model, a closed format) has no open source replacement yet.
+`/usr/share/langid/langid.inv`: replaced later the same day, see below (not yet run on a booted system).
 
+
+## Language identification (`langid.inv`)
+
+Reader: `liblangid` (in the shared cache), used by CoreNLP for `CFStringTokenizerCopyBestStringLanguage` and
+`NSLinguisticTagger`.  `NLLanguageRecognizer` uses another model and is not covered.  The format was read from `liblangid`
+with Ghidra: a double array trie over UTF-16LE n-grams, one byte per language per n-gram, the sums are compared
+(`thirdparty/langid/FORMAT.md`).
+
+Ours: `thirdparty/langid` trains the same 36 languages from Tatoeba (CC BY 2.0 FR) and Common Voice sentences (CC0);
+release `langid-1`; the data is CC BY 2.0 FR.  Nothing of Apple's file is used or stored.
+
+| where | own (default) | Mac's file |
+|---|---|---|
+| `iso/build.sh` (`tools/langid.sh`) | `LANGID=own`: real directory, SHA-256 of `langid.inv` pinned | `LANGID=mac`: link to the cache disk |
+| `macdeps/system-resources.sh` | does not copy `langid` | `LANGID_FROM_MAC=1` |
+
+Measured with Apple's reader (macOS 26.7.2, `APPLE_FRAMEWORKS_ROOT`), 10 800 strings of 36 languages in four lengths:
+the same answer as with the Mac's file for **89.2 %** (one word 67.9 %, about 3 words 92.2 %, a sentence 96.8 %, long 99.9 %;
+about 87.9 % without ko, he, el, th, which the script decides).  Right answers: the Mac's file 85.9 %, ours 90.0 %.  The lab
+VM with our file gives the same 10 800 answers as the Mac with our file.  Details: `thirdparty/langid/README.md`.
+
+Not verified: a booted image with our file (Spotlight typing), `copyPossibleLanguageStrings` (the list of several languages),
+text from real user input (the test strings are Tatoeba, Common Voice and UDHR sentences and cuts of them).
