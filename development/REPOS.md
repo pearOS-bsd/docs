@@ -7,6 +7,7 @@ The rule: one repository = one thing that has its own build and its own tests; t
 |---|---|
 | `darwinator` | the kernel module that runs Mach-O programs (+ its tests) |
 | `dyld` | machrun, the cache and framework tools, notes on the real dyld |
+| `cmds` | Apple's open source terminal commands (file, shell, text, system ... cmds, bash, zsh) built as Mach-O, compared with macOS; `APPLE-CMDS.md` |
 | `macdeps` | takes what Apple owns from the user's own Mac (scripts and lists only) |
 | `IOKit` | user-space IOKit: hid-stub, registry data (the kernel half is in darwinator) |
 | `tests` | cross-repository tests: real Mac apps on pearOS, smoke tests, test programs |
