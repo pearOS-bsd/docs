@@ -1,0 +1,82 @@
+# /usr/lib/system, library by library
+
+Measured 2026-12-25 against macOS 26.7.2 (25G332, x86_64 dyld cache), `libsystem` main b5371a7 (default build, without
+`PEAR_EXTERNAL`) plus the libdispatch, libxpc, libunwind and libcompiler_rt of the lab build.  Script:
+[tools/abi-completeness/usr-lib-system.py](../tools/abi-completeness/usr-lib-system.py).  **Names only, not behaviour.**
+
+Columns "need / missing": names of that library that are imported by (a) the 301 Mach-O binaries of `cmds` (CI artifact of
+eee04ec), (b) our early-boot programs launchd, notifyd, distnoted and opendirectoryd, (c) Apple's `libSystem.B` initialiser and
+fork handlers (what a complete start-up calls), and how many of them none of our libraries exports.  Source "closed" means there
+is no usable Apple source: the code has to be decompiled.
+
+| library | source | Apple | ours | missing | commands need / missing | boot need / missing | libSystem init imports / missing |
+|---|---|---|---|---|---|---|---|
+| libsystem_c | open (Libc) | 1338 | 1261 | 77 | 425 / 22 | 1 / 0 | 11 / 0 |
+| libcommonCrypto | open (CommonCrypto; corecrypto under it is not usable) | 245 | 0 | 245 | 18 / 18 | - | - |
+| libsystem_info | open (Libinfo) | 431 | 392 | 39 | 82 / 8 | - | - |
+| libremovefile | open | 14 | 0 | 14 | 6 / 6 | - | - |
+| libsystem_trace | closed | 197 | 0 | 197 | 3 / 3 | - | 2 / 2 |
+| libsystem_coreservices | closed | 18 | 0 | 18 | 2 / 2 | - | 2 / 2 |
+| libcorecrypto | closed (published for review only) | 1088 | 0 | 1088 | - | - | 3 / 3 |
+| libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
+| libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
+| libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
+| libsystem_darwin | closed | 75 | 7 (answers nothing) | 68 | 1 / 1 | - | 3 / 1 |
+| libquarantine | closed | 78 | 12 (answers nothing) | 66 | 5 / 1 | - | - |
+| libsystem_asl | open (syslog) | 219 | 23 | 196 | 3 / 0 | - | 1 / 1 |
+| libsystem_containermanager | closed | 423 | 0 | 423 | - | - | 1 / 1 |
+| libsystem_sandbox | closed | 167 | 4 (answers nothing) | 163 | 1 / 1 | - | - |
+| libsystem_sanitizers | closed | 57 | 0 | 57 | - | - | 1 / 1 |
+| libsystem_secinit | closed | 5 | 0 | 5 | - | - | 1 / 1 |
+| libsystem_featureflags | closed | 2 | 0 | 2 | - | - | 1 / 1 |
+| libsystem_kernel | open (xnu) | 1581 | 1581 | 0 | 239 / 0 | 28 / 0 | 20 / 0 |
+| libxpc | closed (ours is written) | 800 | 800 | 0 | 9 / 0 | 36 / 0 | 4 / 0 |
+| libsystem_m | open (Libm) partly | 846 | 846 | 0 | 41 / 0 | - | - |
+| libsystem_pthread | open (libpthread) | 209 | 209 | 0 | 19 / 0 | - | 18 / 0 |
+| libdyld | open (dyld) | 218 | 150 | 68 | 7 / 0 | 1 / 0 | 12 / 0 |
+| libsystem_malloc | open (libmalloc) | 118 | 118 | 0 | 5 / 0 | 2 / 0 | 11 / 0 |
+| libdispatch | open | 408 | 408 | 0 | 8 / 0 | 2 / 0 | 4 / 0 |
+| libsystem_platform | open (libplatform) | 192 | 192 | 0 | 7 / 0 | - | 1 / 0 |
+| libcopyfile | open | 11 | 11 | 0 | 6 / 0 | - | - |
+| libsystem_blocks | open (libclosure) | 19 | 19 | 0 | 4 / 0 | 2 / 0 | - |
+| libmacho | open (cctools) | 90 | 90 | 0 | 3 / 0 | - | - |
+| libsystem_notify | open (Libnotify) | 23 | 23 | 0 | - | 1 / 0 | 1 / 0 |
+| libunwind | open (LLVM) | 43 | 43 | 0 | 1 / 0 | - | - |
+| libsystem_networkextension | closed | 188 | 0 | 188 | - | - | - |
+| libcache | closed | 34 | 0 | 34 | - | - | - |
+| libsystem_eligibility | closed | 18 | 0 | 18 | - | - | - |
+| libsystem_dnssd | open (mDNSResponder) | 61 | 45 | 16 | - | - | - |
+| libkxld | open (xnu) | 13 | 0 | 13 | - | - | - |
+| libkeymgr | open (keymgr) | 11 | 0 | 11 | - | - | - |
+| libsystem_symptoms | closed | 10 | 0 | 10 | - | - | - |
+| libcompiler_rt | open (LLVM) | 147 | 140 | 7 | - | - | - |
+| libsystem_trial | closed | 6 | 0 | 6 | - | - | - |
+| libsystem_darwindirectory | closed | 3 | 0 | 3 | - | - | - |
+| libunc | closed | 2 | 0 | 2 | - | - | - |
+| liblaunch | partly (launchd-842) | 0 | 0 | 0 | - | - | - |
+| libsystem_collections | open (Libc) | 57 | 57 | 0 | - | - | - |
+| **total** | | 11662 | 6431 | 5231 | | | |
+
+`libcorecrypto_noasm` and `libcorecrypto_trace` are in the cache but are not re-exported by `libSystem.B`: nothing needs them.
+
+## What the commands miss (names, number of programs that import them)
+| library | missing names |
+|---|---|
+| libsystem_c | `acl_*`, `filesec_*`, `*chmodx_np`, utmpx (`getutxent`, `pututxline`, ...), `getlastlogx`: all built with `PEAR_EXTERNAL=1` |
+| libsystem_info | `mbr_*` (built with `PEAR_EXTERNAL=1`), `yp_get_default_domain`, `yp_master`, `yp_match` |
+| libcommonCrypto | `CC_MD5_*`, `CC_SHA1_*`, `CC_SHA224/256/384/512_*`, `CCDigest*` |
+| libremovefile | `removefile`, `removefile_state_*`, `removefile_cancel` |
+| libsystem_trace | `os_log_type_enabled`, `_os_log_default`, `_os_log_error_impl` |
+| libsystem_coreservices | `sysdir_start/get_next_search_path_enumeration` |
+| libsystem_darwin, libsystem_sandbox, libquarantine | `sysexit_np`, `rootless_restricted_environment`, `_qtn_file_apply_to_path` |
+
+Besides libSystem the commands link: libncurses.5.4 (47 programs), libiconv.2 (37, built), libutil (16), libmd (13),
+CoreFoundation (12), libz (12), liblzma (12), libbz2 (12), IOKit (7), libxo (6), libpam.2 (3), OpenDirectory (3), libsbuf (3),
+libsysmon, libresolv.9 (built), libc++ (built), libedit, libarchive, libipsec, libpcap (2 each), libEndpointSecuritySystem,
+SystemConfiguration, libbsm (1 each).
+
+## `libsystem_malloc` on a Mac and with the dyld cache
+Not a defect of our library.  dyld replaces a library of the cache with a file on disk only when
+`ProcessConfig::DyldCache::isOverridablePath()` allows it (`dyld/upstream/dyld/dyld/DyldProcessConfig.cpp`): on a customer cache
+that is `libdispatch.dylib` alone.  pearOS runs the same dyld on the same customer cache, so it keeps Apple's too, as macOS
+does.  Without the cache (`kern.darwinator.use_cache=0`) ours is the one loaded.
