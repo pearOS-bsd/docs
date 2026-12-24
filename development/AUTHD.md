@@ -63,7 +63,7 @@ authd decides `session-owner` / `is-root` rules from the owner of the audit sess
 | item | state |
 |---|---|
 | Authentication with a password | done 2026-12-24, section 8 |
-| SecurityAgent (`com.apple.security.agent`: the password sheets) | not present: a right that needs a window answers -60008. Apple's SecurityAgent is not open; not started. `com.apple.security.authhost` is ours for the two `builtin` mechanisms of the password rules (section 8) |
+| SecurityAgent (`com.apple.security.agent`: the password windows) | ours since 2026-12-24 (section 10): `builtin:authenticate`, `confirm-access-password`, `unlock-keychain`; password change, new-keychain password and third-party plug-ins are not served |
 | `/dev/auditsessions` monitor (credentials of a session are dropped when it ends) | the device does not exist: sessions are never reported as ended (authd logs `could not open /dev/auditsessions`) |
 | audit trail (`au_close()` fails: "record not committed") | no audit subsystem; harmless |
 | `SecCodeCheckValidity` of the client (-67062 for unsigned clients) | logged, not enforced as on the Mac for unsigned programs |
@@ -111,4 +111,18 @@ An unserved call gets error 10000, as an unknown custom call on the Mac.
 * `d/darwin/opendirectoryd/test/mac.sh` (Mac VM and CI): Apple's framework against Apple's opendirectoryd and against ours: identical output (user with a password, root, unknown user, unknown node).
 * `Security/tests/authd/password-run.sh` (pearOS lab VM): `authcred` as root and as a user, administrator / not administrator / unknown user: equal line for line to the Mac's output (`tests/authd/password-mac.txt`): right password 0, wrong -60005, a right password of a non-administrator -60005, unknown user -60007.
 
-Not done: password change (`ODRecordChangePassword`, 10000), password policy (lockout), SecurityAgent. An account with an `expire` date in the past is refused (5302; not measured on a Mac). Not tested in an image (no ISO built).
+Not done: password change (`ODRecordChangePassword`, 10000), password policy (lockout). An account with an `expire` date in the past is refused (5302; not measured on a Mac). Not tested in an image (no ISO built).
+
+## 10. SecurityAgent (2026-12-24)
+
+`apps/securityagent`, ours: Apple's is closed. Its clients are open and are the specification of the wire (`authd/agent.c`, `securityd/src/agentquery.cpp`): one XPC connection per mechanism, `_agent_request_create` / `invoke` / `deactivate` / `interrupt` / `destroy`, items `{_item_name, _item_value, _item_flags, _item_type}`, result 0 allow, 1 deny, 3 canceled. Texts are those of SecurityAgent's `.loctable` files of macOS 26.7.2.
+
+Found while running it, and fixed:
+
+* authd shows a window only in a session with graphic access; darwinator returned no session flags (darwinator 8e67ee6).
+* `builtin:authenticate,privileged` must return `uid` and `gid` as **extractable** items (the Mac's authorizationhost: `_write_credential` calls `setContext:flags:value:` with 1, Ghidra). authd keeps only extractable and volatile items, so without the flag every right password was asked again (Security 7d8b319).
+
+Tried in a VM booted from an image of this month with the new parts copied over it (not an image build): right password `AuthorizationCopyRights` 0, wrong password asks again, Cancel -60006; trust settings of the user domain: set 0, copy 0, `TrustSettings.plist` written. The window geometry and look were **not** compared with a Mac (its test VM drew no new windows that day).
+
+Open: a long-running client of authd (seen with trustd) got -60008 after authd had been killed and started again, until that client was restarted too; cause not examined. The Escape key injected by `wskey` typed a character instead of cancelling (not examined whether a real keyboard does the same).
+
