@@ -129,3 +129,8 @@ not check), and `/Library/Keychains` could not take `System.keychain`.  `rc.d/ws
 `/Library/Keychains` in memory when the root is read-only (test `iso/test/live-keychains.sh`).  After it: `systemkeychain -C` exits 0, `System.keychain` and
 `/var/db/SystemKey` exist, securityd and trustd stay up.  securityd also needs the MDS data of the Mac (`Security.framework/Resources/mdsDirectory.db`,
 `mdsObject.db`, `*.mdsinfo`, macdeps `framework-resources.sh`): with an older cache disk that lacks them it aborts in `Server::loadCssm`.
+
+## Access control items: still not done (checked 2026-12-25)
+Needs, all absent: `com.apple.CoreAuthentication.daemon` (coreauthd, closed) with its LocalAuthentication password window, the ACM calls behind secd (`ACMContext*`,
+AppleCredentialManager), and in the key store the ACL-bound reference keys (`aks_ref_key_*`, the DER access control evaluation, selector 0x2b of darwinator's AppleKeyStore).
+A partial answer (add without UI) would not make the feature complete.

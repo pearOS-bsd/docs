@@ -279,3 +279,19 @@ What the path needs, each found by it failing (all are jobs of the image already
 
 An unsigned root client gets -60007, as on a Mac with SIP on (the Mac VM, SIP off, takes `config.modify.trust-settings` for root instead: `tsettings-admin-unsigned-mac-sipoff.txt`).
 The password window is there since 2026-12-24 (`apps/securityagent`, AUTHD.md section 10): a change of the user domain was authorized with the password in it, `SecTrustSettingsSetTrustSettings` 0 (VM, parts copied over an image; the vault `/private/var/protected/trustd` must be writable).
+
+## 16. Early anchor expiry, catalog signature, SecExperiment (2026-12-25)
+
+* **Early anchor expiry** (section 13 listed it as not done): decompiling trustd of macOS 26.7.2 (x86_64, sha256 `d6b9b7db…ab66`, `FUN_1000390f6`) shows that the check of
+  the open source is reached only when the feature flag is on **and `SecIsInternalRelease()`** is true.  On a customer Mac it is false (observed: 0; the flag is 1), so a
+  Mac never expires an anchor early.  Keeping it off is the Mac's behaviour.  Differential: a CA with 30 of 400 days left is TRUSTED on both, also for the platform binary
+  `/usr/bin/security` on the Mac (`Security/tests/e2e/early-expiry-pki.sh`, `evidence/early-expiry-secexperiment.txt`).  TrustAnalytics (`TAGetAnchorSource`) is only read there and by telemetry.
+* **Signature of the asset catalogs** (was not verified).  MobileAssetDaemon (`_MobileAssetVerifyAssetMapSignature`, `_MAHashDictionary`): the catalog without
+  `Signature`/`SignatureRSA-SHA256`, `Certificate`/`CertificateChain`, `SigningKey` is hashed (strings with their NUL, integers as 4 bytes for -1..12 else 8, data and booleans
+  as bytes; array = H("array") XOR H(element)...; dictionary = H("dictionary") XOR H(H(key)||H(value))...), and that hash is what the RSA PKCS#1 v1.5 signature signs
+  (SHA-1, or SHA-256 for the `-SHA256` key).  The certificate is judged by the open `SecPolicyCreateMobileAsset`; the intermediate "Apple iPhone Certification Authority"
+  comes from the upstream Security sources.  Both live catalogs verify; a catalog that does not is ignored.
+* **SecExperiment asset** (was a stub): downloaded and installed like the supplementals asset (`SupplementalsAssets/SecExperimentAsset/`).  Root client: version 2 and the
+  same dictionary on macOS 26.7.2 and pearOS.  Small difference: a user's agent trustd on the Mac has no asset until the system trustd posts its notification; ours reads it from disk.
+* **CRLite**: `UseCRLite` is off on the Mac (`_os_feature_enabled_impl` returns 0), so nothing is missing there.
+* Public chains: 73 lines equal macOS 26.7.2 run the same hour (with the Mac's `valid.sqlite3` in the vault, as in section 12; the lab VM's own download had not finished).
