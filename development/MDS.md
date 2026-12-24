@@ -94,6 +94,8 @@ Seen there and not fixed: clicking another application does not make Spotlight's
 ### 3.5 Other entry points to map (all **not yet**)
 `MDQueryCreate*`, `MDQuerySetSearchScope`, sort/grouping/`MDQuerySetBatchingParameters`; `MDItemCreate`/`MDItemCopyAttribute(s)` (`_MDItemCopyAttributesBulk_Internal` uses id 10000-series and the channel); `MDItemSetAttribute` (xattr writes via `mdwrite` XPC services `MDPublicXattrServices`, `MDPrivateXattrServices`, `MDLabelServices`); `MDLabel`; `MDImporter*` / `MDImport`; `mdsImportFile`; CoreSpotlight (`CSSearchableIndex`, receivers `com.apple.corespotlight.*`); `kMDQueryScope*` names (Computer, AllIndexed, ComputerIndexed, Home, MyFiles, Network...); `kMDQueryCompletion*` (Spotlight suggestions); `com.apple.metadata.queryrestart`, `exclusions_changed`, `indexing_notification`, `Spotlight.ConfigChangedNotification` notifications (notifyd); `MDSchema*` (schema plist in the framework resources; `mdcheckschema`).
 
+**Booted image, 2026-12-25** (private VM, current main, no ISO): `mdfind` printed nothing for the first minutes after a start, because `FetchAttributes` imported every hit while the client waited.  `mds` now imports on a fetch only when more than the file index is asked for (d `fac7842`): `mdfind` answers at the first try after boot.  Live updates and content search on a new file work; about 500 worker runs, none aborted.  **Open:** an on-demand import (`mdls` on an app) can wait 30-60 s ("session receive" timeouts: a worker never calls in; launchd ignores the job's top-level `MultipleInstances` and starts a job only on a look-up); the PDF importer has no `com.apple.CoreGraphics.CGPDFService`; native FreeBSD programs make no file events.
+
 ## 4. Store and files
 | Item | Apple | Ours |
 |---|---|---|
