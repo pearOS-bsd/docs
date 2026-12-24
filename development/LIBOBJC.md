@@ -61,3 +61,32 @@ Repository `pearOS-bsd/libobjc`, branch `feat/objc4` (not merged).  Built on Fre
   * libdispatch.dylib: 408 of 408 (`libdispatch/tools/libdispatch.exports` is the list read from macOS 26.7.2's library), 0 missing, 0 extra.
   * Caveat: this counts names, not behaviour.  Both are built from real upstream sources (objc4-951.1, libdispatch), so the code behind the names is the real implementation, not stubs; behavioural proof is the A/B test suites (objc4 tests, corelibs-tests: 39 ok with both, 6 not comparable) and the runs of real programs under darwinator.  Behaviour of whole apps on ours is not yet measured.
 * **Mac VM still unavailable.**  `/tmp/macvm.lock` is still held by the libsystem stream's hold loop (since 18:20, a second `flock` waiter queued).  The `launchctl setenv` experiment (`tmp/r5/exp1.sh`) did not run.  Not taking the VM from another agent.  Next step is unchanged.
+
+## In the image, used by default (2026-12-24)
+
+`iso/build.sh` builds libobjc, libdispatch, libc++, libc++abi and libunwind (`tools/runtime-libs.sh`; libc++ links against
+`libcompiler_rt` of `libsystem/tools/compiler-rt.sh`) into `/usr/local/lib/pear-runtime`.  `wsbsd_runtime="own"` (default in
+`rc.conf`; `mac` = the cache's; `RUNTIME=mac` leaves them out of the image) does two things:
+
+* `rc.d/wsbsd_macdeps` moves the ELF stand-ins at the frameworks' paths (copy of `/System/Library` in memory) to `/tmp/big/elf`,
+  known to `ldconfig`.  With any `DYLD_*` path dyld reads the disk before the cache and fails on an ELF file there.
+* `rc.d/wsbsd_macstack` sets `DYLD_LIBRARY_PATH` for its launchd, after `dyldcheck` passes with it.
+
+Tested: a UFS copy of the image of 2026-12-19 with the current darwinator module, rc scripts and these libraries, private VM, no
+ISO built.  Desktop up; Dock, Control Center, Notes and System Settings map ours.
+
+| program that died once at login | with ours | with the cache's (`wsbsd_runtime=mac`) |
+|---|---|---|
+| `lsd` (SIGABRT) | yes | yes |
+| `WindowManager` (SIGILL, "release of a locked queue" state) | yes | seen before |
+| `ControlCenter` (SIGILL, restarted) | yes | yes, same address |
+| `Finder` (SIGBUS, restarted) | yes | yes, same address |
+
+Not covered: programs of the session launchd (`Finder`, `SystemUIServer` started at login) do not get the variable and keep the
+cache's libraries.  The full Finder scenarios were not run on this setup.
+
+### pearOS' dyld and `dyldcheck`
+
+A failed check (pearOS' dyld replaced by the Mac's, empty log) was seen once on a UFS copy by another run.  Not reproduced: the
+image as booted with a module reloaded, a UFS copy with the module loaded by rc and by the loader, and 200 runs of `dyldcheck`
+all pass.  The cause is not known; `wsbsd_macdeps` now logs the exit status (124 = not finished in 20 s).
