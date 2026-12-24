@@ -230,3 +230,34 @@ Not equal to Apple (known, each from the agents' reports): truncated dictionary 
 What the runners do not check (because of AMFI) runs on the Mac VM (`test/run-mac.sh`, everything identical to Apple's).
 
 macOS 15 has an older libxpc: on that runner only, what it does differently is normalised (misuse is SIGILL instead of SIGABRT, three texts) and what it does not have is skipped with the reason printed (peer requirements, string cache, some `launch_*` and service names, `__xpc_vtables` segfaults with Apple's library).  macOS 26 is the reference and runs without these exceptions (except the two AMFI skips).
+
+## In the image, not the default yet (2026-12-24)
+
+`iso/tools/runtime-libs.sh` also builds libxpc; the image carries it in `/usr/local/lib/pear-xpc` with its own switch, `rc.conf wsbsd_libxpc`
+(`mac`, the default = the cache's; `own` = ours).  With `own`, `rc.d/wsbsd_macdeps` puts the folder in the `DYLD_LIBRARY_PATH` of every program of the
+desktop and of the launchd daemons, after `dyldcheck` passes with it (`/var/log/xpccheck.log`).  It needs `kern.darwinator.amfi_dyld_flags` with bit
+0x200 (default 0x3df; base 14.5p5-2 has it built in).
+
+Boot test: private 4 GB VM, UFS copy of dv26.iso with the current darwinator module, rc scripts, runtime libraries, libxpc and runningboardd;
+TextEdit, Calculator, System Settings, Terminal and Notes opened at each boot (no ISO built).
+
+| | `mac` (3 boots) | `own` (7 boots) |
+|---|---|---|
+| programs mapping our libxpc | 0 | all of the desktop and the daemons |
+| stubs called | - | 0 (there are none) |
+| `openAndSavePanelService` | alive | crashed (4 boots), fixed (2 boots after) |
+| menu bar status items (Wi-Fi, Control Center, clock; windows of level 25) | there | **missing in every boot** |
+| `lsd` abort at login (baseline) | 2 of 3 (the third a SIGSEGV) | yes |
+| other deaths | `QuickLookUIHelper` abort (3) | one SIGILL each: `ControlCenter`, `System Settings`, `open` (3 boots of 7) |
+| Dock icons blank | no | 1 boot of 7 (not reproduced) |
+
+**Fixed:** libraries of the cache read the pipe to launchd from libxpc's global data (slot 1 of libplatform's `os_alloc_once` table, offset 0x18;
+Apple's `__libxpc_initializer` / `__xpc_interface_routine`) and call `_xpc_pipe_interface_routine` with it.  Ours left the slot empty, they passed NULL
+(routine 0x32b) and the panel service crashed at address 0x10.  Test `test/globals_test.c`.  Apple's structure has more fields (flags at 0x8 and
+others) which ours does not fill.
+
+**Open (why it is not the default):** Control Center hosts the status items itself (BoardServices, `com.apple.controlcenter.statusitems`).  With ours
+it looks that name up 244 times where Apple's needs 7: the server side answers the client's `connect` of `com.apple.frontboard.workspace-service`
+with `bsxpc invalidate`, and the client connects again for ever (`PEAR_XPC_TRACE=1` in the job's environment shows it).  The check of BoardServices
+that fails is not known.  Next step: log BoardServices' reason, or compare each value it asks of the peer connection (audit token, entitlements) with
+both libraries.
