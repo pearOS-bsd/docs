@@ -119,7 +119,7 @@ Not verified: opening a Mac's System.keychain with its SystemKey (that file hold
 
 | difference | root cause | fix |
 |---|---|---|
-| "locked System.keychain" add answered -25291 | not the locking: securityd **aborted** on the first new item, `SecRequirementCreateWithString("anchor apple")` answered -50.  The requirement parser is `Security.framework/PlugIns/csparser.bundle`, loaded from disk and not in the dyld cache: it was never brought.  Every program on pearOS had the same -50 | macdeps `framework-resources.sh` brings the bundle (85f1d28).  The cache disk must be made again |
+| "locked System.keychain" add answered -25291 | not the locking: securityd **aborted** on the first new item, `SecRequirementCreateWithString("anchor apple")` answered -50.  The requirement parser is `Security.framework/PlugIns/csparser.bundle`, loaded from disk and not in the dyld cache: it was never brought.  Every program on pearOS had the same -50 | since 2026-12-24 we build the bundle ourselves (Security `csparser/`, in the image by default, below); macdeps no longer copies Apple's |
 | a program refused by an item's ACL died with `MachPlusPlus::Error` instead of -25308 | the Mac's libsecurityd frees the empty out-of-line data of an error reply; darwinator answered `vm_deallocate(0, 0)` with an error, XNU with success | darwinator 7cb3c85 (verified on the lab VM with an interposed `vm_deallocate`; the shared VM's module was not reloaded) |
 | `SecKeychainLogin` ended in a Mach error | routine 1106 changed after tag 120.67: the Mac has `changeDbPassphraseAndReturnHandle(db, salt, passphrase) -> handle` (Ghidra on 61901.160.44: handler strings, MIG table argc 17, the only one of 113 routines whose shape differs) | added to `ucsp.defs` and securityd; `changeDbPassphraseWithHandle` is gone as on the Mac |
 | keybag check of the login keychain passphrase was off | the tag returns true (rdar://170642778), the Mac's build checks | checks again |
@@ -128,3 +128,13 @@ Not verified: opening a Mac's System.keychain with its SystemKey (that file hold
 Signed-program ACL subjects, listed above as blocked by `csops`, now work: ad-hoc signed `kcfull`/`kcfull-b` give `CS verify passed` / `-67050` and the Mac's answers.
 
 Still missing (the component is **not** complete): the SecurityAgent (no Allow/Deny or unlock window in a graphical session: Apple's is closed, none of ours yet), lock on sleep (no power messages), the sandbox profile is not applied, the KeychainStasher agent was never run end to end, no image boot.
+
+## csparser.bundle: our own (2026-12-24)
+`Security.framework/Versions/A/PlugIns/csparser.bundle` is built from Apple's open source (Security repository, `csparser/build.sh`): the ANTLR 2 parser of `requirements.grammar`, `Requirement::Maker` and the static helpers, x86_64 Mach-O bundle, one export (`_findAntlrPlugin`), the same four libraries as Apple's (CoreFoundation, Security, libc++, libSystem).  ANTLR 2.7.7 is public domain; the generated parser is the one Apple publishes, checked against the grammar in CI, so the build needs no Java.
+
+Facts from macOS 26.7.2: identifier `com.apple.security.csparser`, universal x86_64 + arm64e, from Security only `_SecAbsoluteTimeFromDateContent` is imported.
+
+Differential test (Security `tests/csparser`): 1690 requirement strings, every entry of the plugin table, Apple's bundle against ours on the Mac, and ours on pearOS: the same blobs and error strings (11830 lines).  `SecRequirementCreateWithString` / `CopyData` / `CopyString` on pearOS with our bundle give the Mac's 5210 lines.  Not tested: an image boot (no ISO built), arm64.
+
+iso `build.sh` builds and installs it; `rc.d/wsbsd_macdeps` does not let an older cache disk lay Apple's bundle over it.
+
