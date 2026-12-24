@@ -62,8 +62,8 @@ authd decides `session-owner` / `is-root` rules from the owner of the audit sess
 
 | item | state |
 |---|---|
-| Authentication with a password (`authenticate-admin` with `kAuthorizationEnvironmentUsername/Password`) | NOT working: authd calls `checkpw`, which is PAM (stack `checkpw`, Apple's `pam_opendirectory.so` -> OpenDirectory.framework -> opendirectoryd); pearOS has no such PAM module, `checkpw()` returns -3 and the call answers -60008 (Mac: wrong password -60005, right password 0; the three results are in `tests/authd/authcred.c`, Mac output: `AuthorizationCreate 0`, no credentials -60007, wrong password -60005, the password 0, again without credentials 0, from the external form 0).  Needs a PAM module for the accounts of pearOS (FreeBSD master.passwd hashes) or password verification in our opendirectoryd with the same OD wire |
-| SecurityAgent (`com.apple.security.agent`) and `authorizationhost` (`com.apple.security.authhost`) | not present: authd's mechanisms (`builtin:authenticate`, the sheets) need them; "Error creating mechanism agent" -> -60008.  Apple's SecurityAgent is not in the open Security tag subset we copied; not started |
+| Authentication with a password | done 2026-12-24, section 8 |
+| SecurityAgent (`com.apple.security.agent`: the password sheets) | not present: a right that needs a window answers -60008. Apple's SecurityAgent is not open; not started. `com.apple.security.authhost` is ours for the two `builtin` mechanisms of the password rules (section 8) |
 | `/dev/auditsessions` monitor (credentials of a session are dropped when it ends) | the device does not exist: sessions are never reported as ended (authd logs `could not open /dev/auditsessions`) |
 | audit trail (`au_close()` fails: "record not committed") | no audit subsystem; harmless |
 | `SecCodeCheckValidity` of the client (-67062 for unsigned clients) | logged, not enforced as on the Mac for unsigned programs |
@@ -78,10 +78,37 @@ authd decides `session-owner` / `is-root` rules from the owner of the audit sess
 * Mac: `clang -framework Security -framework CoreFoundation authtest.c` and run it as the user (root needs `sudo`); `sqlite3 /var/db/auth.db` after `sudo cp` of the db and its `-wal`.
 * CI: Security workflow `authd` (build, install, install-check), darwinator `build and test` (auditsession).
 
-## Password authentication: what the Mac's path needs (read 2026-12-24, not built)
+## 8. Password authentication (2026-12-24)
 
-`checkpw` (`libsecurity_checkpw/lib/checkpw.c`) is PAM, stack `checkpw` (`/etc/pam.d/checkpw` on macOS 26.7.2: `auth required pam_opendirectory.so use_first_pass nullok`, `account required pam_opendirectory.so no_check_home no_check_shell`).
-The module is open (apple-oss-distributions/pam_modules, `modules/pam_opendirectory/pam_opendirectory.m`) and calls only OpenDirectory.framework: `ODNodeCreateWithNodeType`, `ODNodeCopyRecord`, `ODRecordCopyValues`, `ODRecordVerifyPassword`, `ODRecordAuthenticationAllowed`, `ODRecordChangePassword`,
-and membership (`mbr_set_identifier_ttl`).  The framework talks to `opendirectoryd` on its API service, which `d/darwin/opendirectoryd` does not serve yet (it has `libinfo` and `membership` only).  So the work is: the wire of that API (session, node, record query, record values, verify password) measured on the Mac
-and served by our opendirectoryd, password check against FreeBSD's `master.passwd`, then the module built from Apple's source and the two `pam.d` stacks.  The same is needed for the SecurityAgent path (`builtin:authenticate`).
+The Mac's path, built for pearOS:
 
+| step | Mac | pearOS |
+|---|---|---|
+| authd calls `checkpw()` (Security.framework) | PAM stack `checkpw` | the same, `/etc/pam.d/checkpw` with the Mac's two lines (`Security/pam.d`) |
+| `/usr/lib/pam/pam_opendirectory.so.2` | Apple's | Apple's source (`pam_modules` 217.0.1, APSL) built by `Security/build-pam.sh` |
+| `/usr/lib/pam/pam_permit.so.2` | Apple's OpenPAM | the same source. libpam completes a stack from `/etc/pam.d/other`; FreeBSD's names pam_permit, without it `pam_start` answers 4 |
+| OpenDirectory.framework | arguments of each call from `/System/Library/OpenDirectory/request-schema.plist` | the same framework; our schema of the served calls (`d/darwin/opendirectoryd/request-schema.plist`), else every call fails with 4100 before anything is sent |
+| `com.apple.system.opendirectoryd.api` | opendirectoryd | ours (`od_api.c`), passwords against `/etc/master.passwd` (FreeBSD's SHA-crypt), SHA-2 from CommonCrypto loaded at run time |
+| wrong password: authd asks `com.apple.security.authhost` | authorizationhost | ours (`Security/src/authorizationhost`): `builtin:authenticate` and `builtin:reset-password` |
+| group `admin` (gid 80) | yes | made by `iso/build.sh`, before FreeBSD's `www` (same number) |
+
+### The wire of the API service (recorded from the framework on macOS 26.7.2)
+
+XPC connection (flags privileged). Message: `node` (uuid), `request` (binary plist with `funcname`), `reqtype` 0, `session` (uuid), `client_id`. Answers are plain messages on the connection: `data` (binary plist), `error` (uint64, an ODError), `client_id`, `complete`.
+
+| funcname | request keys | answer |
+|---|---|---|
+| `ODNodeCreateWithNameAndOptions` | `node name` | `node` (16 bytes); unknown name: error 2000 and zeros |
+| `ODNodeCopyUnreachableSubnodeNames`, `ODNodeRelease` | | error 0 |
+| `ODQueryCreateWithNode` | `recordlist`, `attribute`, `matchtype` (0x2001), `querylist`, `returnattribs`, `maxresults` | `query`; one `ODQueryResponse` with `result` per record; one without, `complete` |
+| `ODRecordAuthenticationAllowed` | `recordtype`, `recordname` | `boolean` |
+| `ODRecordVerifyPassword` | the same, `password` | error 0, 5000 wrong, 5100 account without a password (root) |
+
+An unserved call gets error 10000, as an unknown custom call on the Mac.
+
+### Verified both ways
+
+* `d/darwin/opendirectoryd/test/mac.sh` (Mac VM and CI): Apple's framework against Apple's opendirectoryd and against ours: identical output (user with a password, root, unknown user, unknown node).
+* `Security/tests/authd/password-run.sh` (pearOS lab VM): `authcred` as root and as a user, administrator / not administrator / unknown user: equal line for line to the Mac's output (`tests/authd/password-mac.txt`): right password 0, wrong -60005, a right password of a non-administrator -60005, unknown user -60007.
+
+Not done: password change (`ODRecordChangePassword`, 10000), password policy (lockout), SecurityAgent. An account with an `expire` date in the past is refused (5302; not measured on a Mac). Not tested in an image (no ISO built).
