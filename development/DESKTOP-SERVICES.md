@@ -17,6 +17,14 @@ Evidence below comes from the shared cache of macOS 26.7.2 (`~/.pear/dsc`, `ipsw
 | 7 | Spotlight index | `mds` (Mach `com.apple.metadata.mds`, legacy `com.apple.metadata.mds.legacy`), `mdworker`, `SpotlightServer`; `Metadata.framework` (MDItem / MDQuery) is the client; store in `/.Spotlight-V100` | `lsd-stub` serves `com.apple.metadata.mds` (empty); our Spotlight UI (`apps/spotlight-cocoa`) searches files itself | none | wire of `mds` from the client side (as done for pboard here) |
 | 8 | Printing | CUPS itself: `/usr/sbin/cupsd`, `/usr/libexec/cups`, `/private/etc/cups`, client `libcups` / `PrintCore` (`com.apple.printingmanager`) over the socket `/private/var/run/cupsd`; PrintingUI | nothing | none | CUPS is Apple's open source (Apache 2.0 with LGPL exception) and FreeBSD has it: run upstream `cupsd` at the Mac paths; the cache disk's `libcups` and `PrintCore` are the clients |
 
+## Pasteboard, corrected with a real client (2026-12-24)
+
+Later measurements with CoreFoundation's `tests/parity/pasteboard.c` against Apple's `pboard` replace what `pbwire` alone suggested below:
+a `refresh-cache` or `request-data` of announced entries (`has-entries`) **does** wait: the server sends the owner `flush-entries`, a message
+that wants a reply (`flushOwnerChangesIfNecessaryInResponseToMessage`); `fulfill-promise` wants a reply too and the reader is answered with the
+data then; `create` returns a new uuid for every CFPasteboardRef and messages to a ref name it; `get-paste-source` is -21 for an unentitled
+client.  `d/darwin/pboard` does all of this now; COREFOUNDATION.md round 10.
+
 ## 1. Pasteboard: the wire (decompiled from CoreFoundation 5026.6.7.5, x86_64h)
 
 Client = `__CFPBXPCSendMessageWithReply(Sync)` (`CFPasteboard`), server = `___CFPBStart` -> `___CFPasteboardStartServicingConnection` -> `-[_CFPasteboardStore handle*:]` (general pasteboard: subclass `_CFGeneralPasteboardStore`, adds paste verification, approval dialogs, Biome).  The server code lives in CoreFoundation itself; `pboard` is a 29 KB program that calls `___CFPBStart`.  CoreFoundation also has `___CFPasteboardStartInProcessServer` (used by tests): our CoreFoundation could use the same daemon code in-process, not planned.

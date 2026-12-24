@@ -161,3 +161,23 @@ Method: the names were counted again from the imports of Apple's Foundation and 
 * Differences: `_CFStringValidateFormat` rejects two pairs Apple accepts (reordered positional arguments, `%ld` for `%d`); preference strings and an array of tagged strings print differently in `CFCopyDescription`; filtered bundle strings read `.strings` only (no `.stringsdict`, no `.loctable`).
 * **Left of what Foundation and AppKit import (78)**: `CFPasteboard*` (35; a client of `pboard`, its own round), CFURL promises, security scope, aliases and file references, `CFServiceController`, `CFVolumeObserver`, run loop options, Mach port records, predicate policy, bidi levels, `NSMessageBuilder`, forwarding prep.
 * Not the image's default; no ISO.
+
+## Round 10 (2026-12-24): CFPasteboard, URL promises and scope, format validation
+
+* `CoreFoundation/src/CFPearPasteboard.c`: the 35 `CFPasteboard*` names, a client of `pboard` on Apple's wire.  Signatures from the call sites
+  in AppKit, behaviour from CoreFoundation of macOS 26.7.2 (headless Ghidra) and from running `tests/parity/pasteboard.c` with Apple's library.
+  Findings: getters return `{OSStatus, generation, value}` through a hidden pointer; errors -2 (current generation not allowed), -5 no daemon,
+  -6 stale, -7 not owner, -8 item, -9 flavor, -11 nothing promised, -19 generation property after entries, -21 not entitled; `flush-entries` and
+  `fulfill-promise` want a reply; `flush-entries` carries the generation as int64 (the other messages uint64); `create` gives every ref its own uuid.
+* `d/darwin/pboard` had four bugs that only a real client showed: one uuid for all refs (a release stopped the invalidations of the other ref),
+  promises answered -11 without waiting, `resolve-*-promises` not done, announced entries (has-entries) never asked for.
+* Measured: the program's 207 lines are the same for all four pairs (Apple or our client, Apple's or our daemon) on macOS 26.7.2; our pair also on
+  darwinator.  Apple's client on darwinator stops at its first `SetData` before it sends anything (not analysed; the same with any daemon build).
+  On macOS 15 (CI) five lines differ: three calls do not exist there.
+* `src/CFPearURLPrivate.c` (`tests/parity/urlspi.c`, same output as macOS 26.7.2): promised files (physical / logical URL, properties of the
+  placeholder), security scope data per path, run loop run options, `CFServiceControllerCanConnect`.
+* `_CFStringValidateFormat`: every pair of conversions measured on macOS; integers of any size are one kind, `%f %g %a` one, positions count.
+* Stubs 368 -> 303; of the 127 names Foundation / AppKit import 33 are left (bidi levels, volume observer, the other service controller calls,
+  alias / bookmark / file id URLs, predicate policy, `NSMessageBuilder`, forwarding prep, Mach port records, preference / bundle leftovers).
+* Not the image's default; no ISO.  Not done: approval dialogs, paste verification, sandbox extensions, detection, universal clipboard,
+  unique promise file names (`unique-promise-file` in `pboard`).
