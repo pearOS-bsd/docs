@@ -1,0 +1,17 @@
+# Smoke test of tools/abi-completeness: the dump of a Mac's cache is read and every library has a total.  No dump is uploaded.
+name: abi-completeness
+on:
+  push:
+    paths: ['tools/abi-completeness/**', '.github/workflows/abi-completeness.yml']
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh tools/abi-completeness/apple-dump.sh | gzip > "$RUNNER_TEMP/apple.txt.gz"
+          mkdir "$RUNNER_TEMP/ours"
+          OBJDUMP="$(xcrun -f llvm-objdump)" python3 tools/abi-completeness/measure.py "$RUNNER_TEMP/apple.txt.gz" "$RUNNER_TEMP/ours" | tee table.md
+          grep -E '^\| CoreFoundation .* / [1-9][0-9]+ \| 0.0 % ' table.md

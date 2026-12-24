@@ -1,0 +1,34 @@
+# Names of our libsystem libraries that are stand-ins (libsystem src/libsystem/stubs.c, default build without PEAR_EXTERNAL).
+# The real one-line functions of that file (ffs, flsl, index, explicit_bzero, recv, send, creat, _os_assumes_log, dispatch_once_f) are not listed.
+___libkernel_platform_init
+__mach_errors
+_nanov2_init
+_nanov2_configure
+_nanov2_forked_zone
+_nanov2_create_zone
+__os_crash
+__os_crash_msg
+__os_assert_log
+_os_log_send_and_compose
+_notify_post
+_bootstrap_parent
+__ZNSt3__122__libcpp_verbose_abortEPKcz
+__Z32dyldFrameworkIntrospectionVtablev
+_si_module_static_mdns
+_os_variant_allows_internal_security_policies
+_si_module_static_ds
+_si_module_static_muser
+_si_module_static_darwin_directory
+_notify_register_check
+_notify_check
+_notify_peek
+_asl_new
+_asl_set
+_asl_free
+_asl_log
+_dispatch_get_global_queue
+_dispatch_once
+_dispatch_queue_create
+_dispatch_queue_attr_make_with_qos_class
+_dispatch_release
+_dispatch_async
