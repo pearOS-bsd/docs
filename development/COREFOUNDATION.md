@@ -210,3 +210,39 @@ Method: the names were counted again from the imports of Apple's Foundation and 
    coordination (13).
 4. **Native collection classes and tagged dates**: `%@` / `CFCopyDescription` of collections differ.
 5. Dock and Finder were never run on ours; arm64 is not tried; 19 text encodings are missing.
+
+## Round 12 (2026-12-24): the public class methods, file reference URLs
+
+* **Classes** (`CFPearOrderedSet.m`, `CFPearCalendar.m`, `CFPearLocale.m`): NSOrderedSet / NSMutableOrderedSet, NSCalendar, NSDateComponents,
+  NSLocale, NSTimeZone.  `tests/parity/classes.m`: 352 of 352 lines as Apple's on darwinator (26.7.2 cache) and on macOS 15 in CI.
+* Missing class methods by name: 1970 -> **1585** of 2785.  Outside the private `CF*` / `_*` classes: 269, of them 220 public selectors, 174
+  of those used by Foundation, AppKit, the Dock or Finder (mostly NSSharedKeySet, the compiler's constant classes, coding and placeholder
+  methods, tagged strings).  Stubs: 201, unchanged.
+* **Found: what Apple's class methods really do.**  `+[NSCalendar currentCalendar]` is one jump to `+[NSCalendar _current]`,
+  `CFCalendarCreateWithIdentifier` to `+_newCalendarWithIdentifier:`, and locale and time zone alike: Foundation's Swift objects
+  (`_NSSwiftCalendar`, `_NSSwiftLocale`, `_NSSwiftTimeZone`) stand behind the CF calls.  Ours answers CF objects (`__NSCFCalendar` ...), so the
+  class names differ; behaviour in the test does not.  Coding methods of these classes are empty in Apple's CoreFoundation too.
+* Fixed on the way: ivar offsets of a direct subclass of the hand-declared `NSObject` were folded over `isa` (the root needs the `isa` ivar in
+  `CFPearCollections.h`); the time zone database is taken from `/usr/share/zoneinfo` when `/var/db/timezone/zoneinfo` does not exist (without
+  it every named time zone was nil on darwinator); a `.c` file without `-DDEPLOYMENT_RUNTIME_SWIFT=0` in `build.conf` makes CFSTR need the
+  Swift runtime at load.
+* **File reference URLs** (`CFPearFileReference.c`, `patches/CFURL.c.patch`, `tests/parity/fileref.c`): `file:///.file/id=<volume>.<file>`;
+  macOS writes volume 6571367 for the startup disk, not the statfs id.
+
+### darwinator bug: fsgetpath can spin for ever (open)
+A test that resolved a file reference URL with **Apple's** CoreFoundation on the lab VM (darwinator of that morning) left a thread looping in
+`darwin_fsgetpath -> vn_fullpath -> vn_vptocnp -> _vn_lock_fallback`, unkillable, holding the lock of `/tmp` until a reboot.  Repro (do not run
+on a shared VM): create `/tmp/frt/a`, take its file reference URL and bookmark, `rename` it to `b`, then `CFURLCreateFilePathURL` /
+resolve the bookmark (`tests/parity/fileref.c`).  It is the `VFS_VGET` path of `darwin_fsgetpath` (the id was not among the recorded ones).
+Until it is fixed, run `fileref` on darwinator only with an argument (`fileref stay`), and do not count on a moved file being found there.
+
+### Dock and Finder
+Not measured.  Our Dock and Finder on the lab VM abort before they draw, **also with Apple's CoreFoundation**
+(`CGSEventSourceShmemCreateFromMemoryEntry`: `mach_vm_map` of the event source's memory entry fails, two WindowServer builds, darwinator
+origin/main).  That has to work again before ours can be compared.
+
+### What blocks ours from being the image's default now
+1. Dock and Finder never run on ours (see above); arm64 not tried.
+2. 201 stubs (preferences 37, notification registrar 21, URL 21, tokenizer 16, bundle 15, file coordination 13).
+3. The rest of the class methods (NSSharedKeySet, constant classes, tagged strings, coding placeholders).
+4. `CFCopyDescription` of native collections, tagged dates; 19 text encodings.
