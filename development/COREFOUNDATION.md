@@ -150,3 +150,14 @@ Still open: tagged pointer strings, CFBundle localisation, the classes above, th
 * The six names Foundation binds on macOS that were missing are there (NSURL's instance variable offsets, `___CFAllocatorRespectsHintZeroWhenAllocating`, `___CFStrConvertBytesToUnicode`); the CI log no longer has a "missing from root" line.
 * The "domain does not exist" sightings of round 7: the test harness left `cfprefsd` daemons of earlier private launchds running (41 found), which could write their old pending changes over the files of the next run.  That is the likely cause, not proven; `tests/notify/pearos-exec.sh` now stops them, and 48 delete/write/read cycles and 6 observer runs after that had no failure.
 * Of the 417 stubs, 81 are imported by Foundation or AppKit (the CFBundle localisation calls, the tagged pointer string calls, security scoped URL calls among them): the order for the next round.
+
+## Round 9 (2026-12-24): tagged pointer strings, the stubs Foundation and AppKit import
+
+Method: the names were counted again from the imports of Apple's Foundation and AppKit on macOS 26.7.2 (`dyld_info -imports`): 127 of the 417 stubs (round 8 said 81; its list was not kept).  Behaviour was read from Apple's CoreFoundation (headless Ghidra) and checked with `tests/parity/spi2.c`: the same Mach-O program with Apple's library on the Mac VM and with ours on the lab VM.
+
+* **Tagged strings** (`src/CFPearTaggedString.m`): `(payload << 8 | length << 4 | 5) ^ obfuscator`; up to 7 ASCII bytes, 8-9 characters in 6 bits, 10-11 in 5 bits from the table `eilotrm.apdnsIc ufkMShjTRxgC4013bDNvwyUL2O856P-B79AFKEWV_zGJ/HYX`; longer constant buffers as tag 0 `(length << 51 | address << 4 | 1)`.  Every immutable creation of a short ASCII string with the system allocator gives one, and the decoded bits are Apple's for every case of the test.  `_NSTaggedPointerStringGetBytes` answers the length (Foundation's Swift side reads it: without it `plutil -p` crashed).
+* **49 stubs made real**: stubs 417 -> 368.
+* Result: `spi2` 165 of 172 lines as Apple's (branch base: 53); all parity programs 1306 of 1490 on the lab VM (main: 1192), no program got worse; `foundation_test`, `defaults`, the notification and collection tests as before, `plutil` 111 of 112 lines.
+* Differences: `_CFStringValidateFormat` rejects two pairs Apple accepts (reordered positional arguments, `%ld` for `%d`); preference strings and an array of tagged strings print differently in `CFCopyDescription`; filtered bundle strings read `.strings` only (no `.stringsdict`, no `.loctable`).
+* **Left of what Foundation and AppKit import (78)**: `CFPasteboard*` (35; a client of `pboard`, its own round), CFURL promises, security scope, aliases and file references, `CFServiceController`, `CFVolumeObserver`, run loop options, Mach port records, predicate policy, bidi levels, `NSMessageBuilder`, forwarding prep.
+* Not the image's default; no ISO.
