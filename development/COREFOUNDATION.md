@@ -249,3 +249,33 @@ origin/main).  That has to work again before ours can be compared.
 3. The rest of the class methods (NSSharedKeySet, constant classes, tagged strings, coding placeholders).
 4. `CFCopyDescription` of native collections, tagged dates; 19 text encodings.
 5. Resolving a bookmark fails.
+
+## Round 13 (2026-12-24): the Finder starts on ours (not finished)
+
+Cut short: priorities moved to easier work.  CoreFoundation main `47f9d92` (CI parity green).  Ours is **not** the image's default.
+
+### The harness that works
+Round 12's abort in `CGSEventSourceShmemCreateFromMemoryEntry` was the harness: the lab VM's `wsbridge` was older than d `1ff57b1` (Darwin's
+control message layout).  Test instead on a booted image (`dv26.iso` + the cache disk, private QEMU), where Apple's Finder and Dock run.
+On that image (older than `hide_elf`) the ELF framework stand-ins under `/System/Library/{Frameworks,PrivateFrameworks}` must be removed in the
+running VM, else any `DYLD_FRAMEWORK_PATH` program fails with "slice is not valid mach-o file".  Then:
+`DYLD_FRAMEWORK_PATH=<dir with CoreFoundation.framework> PEAR_CF_TRACE=1 .../Finder`.  A dylib inserted with `DYLD_INSERT_LIBRARIES` must link
+libSystem and Foundation (a `.tbd` is enough), else its initializer runs first and `malloc` recurses.  Every ssh uses `-o BatchMode=yes`.
+
+### Fixed (each one stopped the Finder)
+* The classes NSXPC decodes did not adopt `NSSecureCoding` / `NSCopying` (`NSURL` in the first LaunchServices reply: exception).
+* `__NSCFNumber` / `__NSCFBoolean` had few getters: under Foundation's abstract `NSNumber` a getter recursed for ever.
+* `CFRunLoopRunInModeWithOptions` was a stub: the main loop span at 100 % CPU.  Read from the running Mac library: the options' bit 0 is
+  `returnAfterSourceHandled` (`CFRunLoopRunSpecific` passes `flag ? 1 : 0`).
+* `_CFRuntimeBridgeClasses`, `__CFRunLoopSetOptions`, `-[NSEnumerator allObjects]`, `_CFURLCopyResourcePropertyValuesAndFlags`.  Stubs: 201 -> 197.
+
+### Where it stops
+The Finder reaches `-[NSApplication run]` and idles, with no desktop icons and no menu bar.  With Apple's library the open-application Apple
+event arrives (`_DPSNextEvent` -> `AEProcessAppleEvent` -> `-[NSApplication _handleAEOpenEvent:]` -> `didFinishLaunching`); with ours it never
+does, so launching never finishes.  The launchservicesd XPC traffic up to that point is the same with both.  Next: find who builds and sends
+that event (interpose `AECreateAppleEvent` / `AESendMessage`, or watch the AE Mach port).  The Dock was not tried.
+
+### Also open
+* Methods and protocols seen at run time (responds-to comparison against the Mac's library on the image): Foundation-facing concrete classes
+  (`__NSArrayI`, `__NSDictionaryM` ...) do not exist in ours; `NSSharedKeySet` / `NSSharedKeyDictionary` missing.
+* Not done: bookmark resolution, `-[__NSCFString getCString:maxLength:encoding:]` (inherited from Foundation today).
