@@ -228,6 +228,8 @@ Method: the names were counted again from the imports of Apple's Foundation and 
   Swift runtime at load.
 * **File reference URLs** (`CFPearFileReference.c`, `patches/CFURL.c.patch`, `tests/parity/fileref.c`): `file:///.file/id=<volume>.<file>`;
   macOS writes volume 6571367 for the startup disk, not the statfs id.
+* CI (macOS 15, variant with Apple's Foundation): 2087 of 2216 lines; `fileref` 10 of 15 (three are the new files' own numbers, two are the
+  bookmark of a renamed file, which does not resolve), `urlres` 13 of 14 (`resolved` is nil: resolving a bookmark still fails).
 
 ### darwinator bug: fsgetpath can spin for ever (open)
 A test that resolved a file reference URL with **Apple's** CoreFoundation on the lab VM (darwinator of that morning) left a thread looping in
@@ -246,3 +248,4 @@ origin/main).  That has to work again before ours can be compared.
 2. 201 stubs (preferences 37, notification registrar 21, URL 21, tokenizer 16, bundle 15, file coordination 13).
 3. The rest of the class methods (NSSharedKeySet, constant classes, tagged strings, coding placeholders).
 4. `CFCopyDescription` of native collections, tagged dates; 19 text encodings.
+5. Resolving a bookmark fails.
