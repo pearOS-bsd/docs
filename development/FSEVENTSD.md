@@ -1,6 +1,6 @@
 # fseventsd (Apple's FSEvents daemon) on pearOS
 
-Date 2026-12-20.  Code: repository `d`, `darwin/fseventsd` (branch `feat/fseventsd`).  Test client: `darwin/fseventsd/test/fsprobe.c`.  Apple binaries are never in a repository: everything below was read from
+Date 2026-12-20, completed 2026-12-24.  Code: repository `d`, `darwin/fseventsd` (`main`).  Test client: `darwin/fseventsd/test/fsprobe.c`.  Apple binaries are never in a repository: everything below was read from
 the Mac VM (macOS 26.7.2, x86_64 slice), from the dyld cache (`FSEvents.framework`, the client) and from Apple open source (xnu `bsd/vfs/vfs_fsevents.c`, `bsd/sys/fsevents.h`, read on GitHub apple-oss-distributions/xnu).
 
 ## Parts and who owns them
@@ -74,11 +74,14 @@ The page files store the same u32 (checked: Mac pages show 0x800319 = created+re
 `test/scenarios.sh` (live file events, replay since an id, directory level, UUID / current id, purge / before-time) gives the same output as Apple's daemon (`test/expected-apple.txt`); Apple's own output varies by one split event from run to run.
 First runs were fed by `fsfeed`, later ones by the real kernel (no stand-in): Mach-O programs do the file operations, the kernel writes xnu records, `fseventsd` reads them.
 
-Kernel differences left (darwinator):
-1. (done) `link()` sends `FSE_STAT_CHANGED` for the directory of the old name, also when it is the same directory.
-2. (done) Deleting the last name of a file that had several links sends the path only (darwinator remembers the last 256 files it saw with several names).
-3. Extended ACLs are accepted and dropped (`chmod_extended`, `open_extended`; see `syscalls_compat.c`).
-4. Native FreeBSD processes make no events.
+Kernel side (darwinator), all in `main`:
+1. `link()` sends `FSE_STAT_CHANGED` for the directory of the old name, also when it is the same directory.
+2. Deleting the last name of a file that had several links sends the path only (darwinator remembers the last 256 files it saw with several names).
+3. Extended ACLs are stored (`system::com.apple.system.Security`), so `.fseventsd` keeps its ACL.
+4. Only paths of the data volume get `/System/Volumes/Data` in front; a file of another mounted volume is named `/Volumes/NAME/...`.
+5. `fsctl` `HFSIOC_GET_MOUNT_TIME` / `HFSIOC_GET_LAST_MTIME` (section 10).
+
+Native FreeBSD processes make no events (only Darwin system calls are reported).
 
 ## 6. Merge and replay (decompiled: event table 0x100005269 / 0x100005803, disk logger 0x10000b500)
 * One entry per (path, inode, class of an "ignores itself" sender) for as long as a consumer still holds it: a client that has not been sent it, or the disk logger. A new event ORs its flags into the entry, which takes the new id. Once nobody holds it, flags start from zero.
@@ -88,7 +91,7 @@ Kernel differences left (darwinator):
 * Directory-level streams get the entry flags masked with `0x7e23f800`.
 
 ## 7. Directory, ACL, pruning, unmount
-* ACL (0x100008e03), set on `.fseventsd` after `mkdir 0700` and on `fseventsd-config`: `acl_init(1)`, one ALLOW entry for group `everyone` (`ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C`), flags cleared, `ACL_READ_EXTATTRIBUTES`, `acl_set_file(ACL_TYPE_EXTENDED)`. Ours makes the same calls; darwinator does not store it yet.
+* ACL (0x100008e03), set on `.fseventsd` after `mkdir 0700` and on `fseventsd-config`: `acl_init(1)`, one ALLOW entry for group `everyone` (`ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C`), flags cleared, `ACL_READ_EXTATTRIBUTES`, `acl_set_file(ACL_TYPE_EXTENDED)`. Ours makes the same calls; darwinator stores it.
 * There is no age rotation. Files close at 4 MB. The XPC activity `com.apple.fseventsd.daily` (0x1000106a6) prunes only a volume very low on space (`fsctl HFSIOC_GET_VERY_LOW_DISK` 0x4004681b; 786432 blocks on the Mac's APFS volume) and at most every 7 days (mtime of `fseventsd-config`): logs deleted, new UUID, `fseventsd-config` with the xattrs `fsevents.previous_uuid` and `fsevents.last_pruned_event_id`. An unreadable UUID also removes all old logs. Ours runs the same check from its own daily timer.
 * "UnmountPending" (0x1000121e0) is a DiskArbitration unmount approval: write the volume's log, approve. Clients see no event, and Apple's daemon never uses ioctl 0x80047368.
 
@@ -104,9 +107,25 @@ Kernel differences left (darwinator):
 * Unmount approval: on the Mac with Apple's diskarbitrationd (`test/datest.c` + `test/daunmount.c`, an HFS+ image) the unmount succeeds after the approval. On pearOS the approval runs and the log is written, but diskarbitrationd refused the unmount of a memory disk (`0xf8da0003`); a plain `umount` worked.
 * Finder on a running pearOS desktop: a file created from Terminal appears in the open window (Mach-O program: an `fsevents:` line in the Finder log; native `touch`: through the vnode source).
 
+## 10. History against the volume (`check_vol_last_mod_time`, 0x100008599)
+* At the first use of a volume with a readable `fseventsd-uuid`: `fsctl` 0x40046812 (`HFSIOC_GET_MOUNT_TIME`) and 0x40046813 (`HFSIOC_GET_LAST_MTIME`: last write before this mount), against the ctime of `fseventsd-uuid`.
+* History is kept iff `(lastmtime <= ctime || lastmtime - ctime < 120) && (now - mounttime < 120 || now - ctime < 6)`. Otherwise all logs are removed (0x100008a97) and a new UUID is written (0x100008c5f). Apple then sends the CoreAnalytics event `com.apple.fseventsd.resetlogs`: that event is all that "resetlogs" is, and pearOS collects no analytics.
+* The daemon touches `fseventsd-uuid` (`utimes`) when it lets go of a volume (unmount approval, shutdown; 0x10000d8d7). A volume whose requests fail (flag 0x200) loses its logs and `.fseventsd` then.
+* `<volume>/.ramdisk-boot-done` skips the check once and is removed (0x1000084d1).
+* Observed on the Mac: data volume answers with the boot time and the last write of the previous session; the sealed `/` answers last mtime 0.
+* pearOS (darwinator `src/volume_times.c`): FreeBSD sets `mnt_time` for the UFS root only and a read-write mount overwrites the superblock's time, so for other UFS volumes the superblock is read before UFS mounts them. The nullfs data volume answers as the root. A UFS volume mounted before the module was loaded, and tmpfs or msdosfs, answer ENOTSUP.
+
+## 11. Slow clients, sl-compat, sandbox
+* Client queue: 457 slots (`0x1c9`), 8192 (`0x2000`) with `FullHistory` (0x100011cfd); full at capacity - 1 (0x100005803). What does not fit is dropped; a send times out after 10 s (0x100001c0b). Before the next batch one event tells the client (0x1000137e6, 0x10000fc10): the first watched path, wire flags `0x40000000` (public 0x3 = MustScanSubDirs | UserDropped), id = first dropped id. At most 32 events a message.
+* Mac, stream with latency 0.1 and 3000 new files: all delivered, batches of 32. With the client callback asleep for 15 s: one drop event, 617 events delivered. pearOS: all delivered without sleep; one drop event and about 2300 events with it (the figure depends on timing).
+* A record with the path `.fseventsd/sl-compat` ends the replay of its page (0x10000ef38).
+* Filtered clients are also asked with `sandbox_check_by_audit_token(token, "file-read-metadata", SANDBOX_CHECK_NOFOLLOW | SANDBOX_CHECK_NO_REPORT | 1, path)`, on ENOENT for the parent.
+* `test/unit.c` checks sl-compat, the queue and the history check without taking the service.
+
 ## NOT verified / not done
 * `FSEventsGetLastEventIdForDeviceBeforeTime`: the "+1" and the ctime rule come from one decompiled function and two observations.
 * Kernel drops (`FSE_EVENTS_DROPPED`) reach the streams as `MustScanSubDirs | KernelDropped` (not provoked in a test).
 * Mount and unmount events: observed on macOS 26.7.2 (`hdiutil`), `Mount` 0x40 and `Unmount` 0x80 on the volume path; ours does the same from EVFILT_FS and the mount table.
-* The `.fseventsd/sl-compat` file, `com.apple.fseventsd.resetlogs`, user drops, big-endian logs beyond the magic, `sandbox_check`.
-* The CI job on macOS builds the probes and runs them against the runner's own Apple daemon; the differential runs on the lab VM are by hand (`test/vm-run.sh`).
+* Not ported: Apple's check of the log files at open ("log files out of order"), the fallback directory `/private/var/db/fseventsd` for read-only roots, big-endian logs beyond the magic.
+* Ours delivers to all clients from one thread (Apple: one per client), so a client that does not read delays the others up to 200 ms once.
+* The CI job on macOS runs the unit checks and the probes against the runner's own Apple daemon; the differential runs on the lab VM are by hand (`test/vm-run.sh`).
