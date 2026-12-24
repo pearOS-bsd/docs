@@ -88,6 +88,12 @@ pearOS has no internet recovery. The two screens are in `loader.efi` and are sho
 * a signed recovery image on a server, its verification, and a RAM disk to start it from;
 * the globe with the progress of the download, and on failure the globe with the warning, an error code and the address.
 
+## What matches `boot.efi` and the Mac
+
+Matches: black screen; the logo's size and place; the bar (234x6, x2 on HiDPI, its place and greys); no text; Shift, Cmd-V, Cmd-S, Cmd-R;
+`boot-args` from Apple's NVRAM variable, `name=value` included; the phases of an update; the panic record in NVRAM, the dialog for 10 s or
+until a key, `-no_panic_dialog`; the prohibitory sign that stays; the install screen's bar, line of text and words.
+
 ## Where we differ from a Mac
 
 * The bar moves while the loader reads (a Mac's stays empty until the kernel runs).
@@ -109,6 +115,8 @@ pearOS has no internet recovery. The two screens are in `loader.efi` and are sho
 * BIOS boot is FreeBSD's: no boot screen keys, only the logo of the kernel.
 
 ## Test
+
+CI of `pearOS-bsd/base` runs every scenario below on each build (`tests/bootscreen.py`); run it by hand with:
 
     sh tests/mkbootimg.sh OUT boot.img            # on FreeBSD: our base and kernel
     python3 tests/bootscreen.py boot.img shots    # QEMU + OVMF: every key, BIOS too; screen shots in shots/
