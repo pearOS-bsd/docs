@@ -119,6 +119,10 @@ until a key, `-no_panic_dialog`; the prohibitory sign that stays; the install sc
 * `loader.efi` is not yet installed as `/System/Library/CoreServices/boot.efi`.
 * BIOS boot is FreeBSD's: no boot screen keys, only the logo of the kernel.
 
+## Time of the cache disk mount (2026-12-24)
+
+`rc.d/wsbsd_macdeps` took 96 to 112 s of a boot; it now takes 23 to 37 s on the same private VM. 65 s of a cold boot were one quadratic `sed` in `plist_key` (the whole property list joined into one line); it is an `awk` scan now (`iso/test/macdeps-plist.sh`). The links into the read-only disk are made with `cp -Rs` instead of one shell loop iteration per file. The script logs the seconds of every step to `/var/log/wsbsd_macdeps.log`.
+
 ## Test
 
 CI of `pearOS-bsd/base` runs every scenario below on each build (`tests/bootscreen.py`); run it by hand with:
