@@ -90,3 +90,25 @@ cache's libraries.  The full Finder scenarios were not run on this setup.
 A failed check (pearOS' dyld replaced by the Mac's, empty log) was seen once on a UFS copy by another run.  Not reproduced: the
 image as booted with a module reloaded, a UFS copy with the module loaded by rc and by the loader, and 200 runs of `dyldcheck`
 all pass.  The cause is not known; `wsbsd_macdeps` now logs the exit status (124 = not finished in 20 s).
+
+## Every program of the session (2026-12-24, night)
+
+Two paths still loaded the cache's libraries: the session's launchd (Finder) and applications opened through Launch Services
+(`runningboardd` builds their environment from the request).  Now `rc.d/wsbsd_macdeps` writes the list once
+(`/tmp/big/dyld-library-path`); `rc.d/wsbsd_launchd`, `rc.d/macdesktop` and `rc.d/wsbsd_macstack` read it, and `runningboardd`
+adds its own `DYLD_LIBRARY_PATH` to a launch request that has none.  Checked in a VM (UFS copy of an image): Finder, Dock, the
+menu-bar agents, TextEdit, Calculator, System Settings, Terminal and Notes map `/usr/local/lib/pear-runtime`.
+
+### Deaths at login
+
+`lsd` aborted in malloc (two registrations built the database at once; fixed in LaunchServices).  The deaths of WindowManager
+(SIGILL "release of a locked queue", or SIGSEGV in CSStore) happened in the same second as the lsd abort and are gone with it:
+nine boots in a row without any death.  ControlCenter and Finder did not die in this run, also with the old lsd, so their
+link to lsd is not proven.  Still open:
+
+* the dispatch crash itself (a workloop queue disposed while `ENQUEUED`) still exists when a service dies under its client;
+  it comes back with the old lsd.  Thread-request log of one case: add by thread A, served to thread B, delete by thread A
+  with the queue locked by A, then B crashes.  darwinator, `syscalls_workq.c` / `syscalls_event.c`.
+* Finder's SIGBUS at `0x100096628` is inside its own crash handler (the AttributeGraph block reads a bad pointer), so it
+  hides the first fault; the first lines of `/tmp/finder-crash.txt` have it.
+* `QuickLookUIHelper` aborts in `libsecinit` (App Sandbox initialisation) when an application is opened.
