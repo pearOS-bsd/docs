@@ -25,7 +25,7 @@ Paths are full paths as the kernel names them, the data volume as `/System/Volum
 
 ## 2. History on disk (`<volume>/.fseventsd`, read from the Mac VM)
 * `fseventsd-uuid`: the volume UUID as 36 characters, no newline (mode 0600).  Directory mode 0700 root:admin with an ACL `group:everyone allow readextattr` (section 7).
-* Log files: gzip, named by 16 hex digits = **highest event id in the file plus one**.  A file holds consecutive gzip members (one page each).  A page: `"3SLD"`, u32 CRC, u32 page length (all little endian), records.  Old magics `1SLD` / `2SLD` exist (Apple's daemon reads all three, big endian variants too; ours reads and writes `3SLD` only).
+* Log files: gzip, named by 16 hex digits = **highest event id in the file plus one**.  A file holds consecutive gzip members (one page each).  A page: `"3SLD"`, u32 CRC, u32 page length (all little endian), records.  Older pages: `1SLD` records are path, id, flags; `2SLD` add the inode; a big-endian writer reverses the magic (`DLS1`..) and every number; old pages use the same table without the shift in the checksum (0x10000d730). Ours reads all of them as Apple does (0x10000eac2, 0x10001331a) and writes `3SLD`.
 * Record: `path` (relative to the volume root, no leading slash) `\0`, `u64 event id`, `u32 flags`, `u64 inode`, `u32` (document id).  Records are in creation order of the entries, ids are not monotonic (an entry that is merged later gets the newest id).
 * Header CRC = CRC-32 with polynomial 0x04C11DB7, MSB first, no reflection, init 0, no final xor, result 0 becomes 1, over the whole page with the CRC field zeroed (daemon 0x100003ecd, table built at 0x100010ed3; checked on all 4 pages of the Mac files).
 * Pages are about 256 KB, a file is closed at 4 MB uncompressed (`0x400000`).  Markers `.fseventsd/no_log` (no files), `.fseventsd/ignore` (volume ignored: UUID answer `NO-UUID-VOLUME-IS-IGNORED`).  Unknown device: `NO-UUID-NO-DEV-INFO`.
@@ -120,12 +120,13 @@ Native FreeBSD processes make no events (only Darwin system calls are reported).
 * Mac, stream with latency 0.1 and 3000 new files: all delivered, batches of 32. With the client callback asleep for 15 s: one drop event, 617 events delivered. pearOS: all delivered without sleep; one drop event and about 2300 events with it (the figure depends on timing).
 * A record with the path `.fseventsd/sl-compat` ends the replay of its page (0x10000ef38).
 * Filtered clients are also asked with `sandbox_check_by_audit_token(token, "file-read-metadata", SANDBOX_CHECK_NOFOLLOW | SANDBOX_CHECK_NO_REPORT | 1, path)`, on ENOENT for the parent.
-* `test/unit.c` checks sl-compat, the queue and the history check without taking the service.
+* At the first use of a volume (0x100002f04): when the log file names span 2^31 ids or more, they are walked in order and an older ctime after a newer one ("Log files out of order") removes all logs and writes a new UUID. A read-only root keeps its log in `/private/var/db/fseventsd`.
+* `test/unit.c` checks sl-compat, the old page formats, the queue, the history check, the file order and the fallback directory without taking the service.
 
 ## NOT verified / not done
 * `FSEventsGetLastEventIdForDeviceBeforeTime`: the "+1" and the ctime rule come from one decompiled function and two observations.
 * Kernel drops (`FSE_EVENTS_DROPPED`) reach the streams as `MustScanSubDirs | KernelDropped` (not provoked in a test).
 * Mount and unmount events: observed on macOS 26.7.2 (`hdiutil`), `Mount` 0x40 and `Unmount` 0x80 on the volume path; ours does the same from EVFILT_FS and the mount table.
-* Not ported: Apple's check of the log files at open ("log files out of order"), the fallback directory `/private/var/db/fseventsd` for read-only roots, big-endian logs beyond the magic.
+* The CoreAnalytics event is not sent (pearOS collects none).
 * Ours delivers to all clients from one thread (Apple: one per client), so a client that does not read delays the others up to 200 ms once.
 * The CI job on macOS runs the unit checks and the probes against the runner's own Apple daemon; the differential runs on the lab VM are by hand (`test/vm-run.sh`).
