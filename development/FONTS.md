@@ -26,6 +26,29 @@ its own CoreText or `fontd`, it must give the same answers for the same names.
 `/usr/share/doc/pearos/fonts` (licences, changes).  With the cache disk, `rc.d/wsbsd_macdeps` copies the Mac's fonts over ours file by file; `wsbsd_fonts="own"` in rc.conf keeps ours.
 That is the switch for comparing.
 
+## The pear and the apple
+The owner's wish: Option-Shift-K on pearOS types a pear.  A new element is added; nothing of the Mac's is replaced in the fonts.
+
+| code point | what | glyph |
+|---|---|---|
+| **U+E9EA** | the pear of pearOS | the pearOS logo of the site, the owner's artwork (`artwork/pear-logo.svg`) |
+| U+F8FF | what Mac documents use for Apple's logo | a plain apple, drawn by us: stem, leaf, no bite.  **Not** Apple's logo (their trademark) |
+
+* Every Bucharest font has both, all weights, upright and italic, family and compatibility files (not `LastResort.otf`): `scripts/fruit.py` of the fonts repository; the pear has the same outline at every weight, and is slanted only where the italic slants its symbols (UI, UI Display, Universal, Rounded).  Reproducible
+  (CI builds twice and compares).  Variable files carry `gvar` deltas, so weights in between are right too.
+* Why U+E9EA: outside Apple's corporate private range (U+F860-U+F8FF) and outside plane 16 (SF Symbols); mapped by none of the upstream fonts; CI on a Mac runner checks
+  that no font macOS lists maps it (`tests/ctpear.c scan`) and that none of Apple's keyboard layouts types it (`HIToolbox/keylayout/test/pear-free.sh`).
+  A private code point has no meaning outside: on another system the pear shows as a missing glyph, as U+F8FF does outside Apple's.
+* Keyboard: our ABC, US and Romanian layouts type U+E9EA with Option-Shift-K; German types it with Option-Shift on the key right of ü, where the Mac has U+F8FF.  This is the
+  one intentional difference from Apple's layouts (`HIToolbox/keylayout/README.md`).  U+F8FF can no longer be typed with these layouts.
+
+Verified (2026-12-23): CI of the fonts repository on a macOS 26 runner (no face of 9202 maps U+E9EA; all 92 family and 559 compatibility faces have both glyphs); CI of HIToolbox
+(Apple's `UCKeyTranslate` on our layouts, only the pear differs; no layout of Apple types U+E9EA); lab VM, Apple's CoreText from the cache in a chroot holding our fonts:
+
+![The apple and the pear in the Bucharest fonts, rendered by Apple's CoreText on pearOS](img/pear-apple-glyphs.png)
+
+Not verified: in a booted image with a real keyboard (no ISO was built; how the window server picks a layout is not covered here).
+
 ## Line metrics
 Set to the values the Mac reports (`METRICS.md` of the fonts repository).  Advance widths are the upstream design's: Bucharest UI text is about 4 % wider than SF Pro (556.97 against 535.50
 points for the sample line at 18 pt), so tight layouts may truncate earlier.
