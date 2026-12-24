@@ -77,3 +77,11 @@ authd decides `session-owner` / `is-root` rules from the owner of the audit sess
 * Run (a pearOS VM with darwinator, as root; **one launchd per VM**): `sh tests/authd/run.sh LAUNCHD out WORKDIR alex` (authtest as root and as the user), `PROG=authcred ARGS='alex pear' sh tests/authd/run.sh ...`, `sh tests/authd/fileop-run.sh LAUNCHD out/authd secinitd out/tests/fileop WORKDIR alex` (fileop signed first with `iso/tools/pcodesign.py -e ent.plist -i id fileop`; `kern.darwinator.entitlements=1`).
 * Mac: `clang -framework Security -framework CoreFoundation authtest.c` and run it as the user (root needs `sudo`); `sqlite3 /var/db/auth.db` after `sudo cp` of the db and its `-wal`.
 * CI: Security workflow `authd` (build, install, install-check), darwinator `build and test` (auditsession).
+
+## Password authentication: what the Mac's path needs (read 2026-12-24, not built)
+
+`checkpw` (`libsecurity_checkpw/lib/checkpw.c`) is PAM, stack `checkpw` (`/etc/pam.d/checkpw` on macOS 26.7.2: `auth required pam_opendirectory.so use_first_pass nullok`, `account required pam_opendirectory.so no_check_home no_check_shell`).
+The module is open (apple-oss-distributions/pam_modules, `modules/pam_opendirectory/pam_opendirectory.m`) and calls only OpenDirectory.framework: `ODNodeCreateWithNodeType`, `ODNodeCopyRecord`, `ODRecordCopyValues`, `ODRecordVerifyPassword`, `ODRecordAuthenticationAllowed`, `ODRecordChangePassword`,
+and membership (`mbr_set_identifier_ttl`).  The framework talks to `opendirectoryd` on its API service, which `d/darwin/opendirectoryd` does not serve yet (it has `libinfo` and `membership` only).  So the work is: the wire of that API (session, node, record query, record values, verify password) measured on the Mac
+and served by our opendirectoryd, password check against FreeBSD's `master.passwd`, then the module built from Apple's source and the two `pam.d` stacks.  The same is needed for the SecurityAgent path (`builtin:authenticate`).
+
