@@ -96,6 +96,11 @@ until a key, `-no_panic_dialog`; the prohibitory sign that stays; the install sc
 
 ## Where we differ from a Mac
 
+* Flicker: when the firmware console sets its video mode early in `loader.efi`, the screen can be black for a moment before the logo is drawn
+  again. CI run 51490415827 caught it (the check "no black or text frame after the logo" failed; all other checks passed); the run before
+  did not. Open. `boot.efi` shows no such frame.
+* The FreeBSD menu left with Esc printed `can't load 'kernel'` in one test; typing `boot` at the prompt started the system.
+
 * The bar moves while the loader reads (a Mac's stays empty until the kernel runs).
 * Cmd-X, Cmd-K, Cmd-minus, Cmd-Option-P-R (NVRAM reset), D (diagnostics) and internet recovery are not handled by the loader.
 * `boot.efi` reads which keys are down at one instant; UEFI gives keystrokes, so the loader collects them from its first moment until it
