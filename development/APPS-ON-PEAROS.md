@@ -447,6 +447,8 @@ ISO/rebuild needs: LaunchServices (open), iso (/usr/bin/open, stale TextEdit-gnu
 
 ## File coordination, NSDocument opens, default-app ranks (2026-12-19, own VM ssh 2228: dv23.iso + cache5.img)
 
+Update 2026-12-24: `tests/filecoordination/fctest` passes 21/21 on the pearOS lab VM (current darwinator, our fseventsd running); the two missing `presentedSubitem*` checks below no longer fail.
+
 Goal: `open file.txt` and a Finder double-click open the document in TextEdit; `open photo.png` starts Preview, not Pafari.  Result on the VM: both work (pictures `~/.pear/pics/openfile-pearos-textedit.png`, `openfile-pearos-preview-png.png`).  Branches (all merged to main after the VM run): d `feat/filecoordination` (filecoordinationd), darwinator `fix/attr-objpermanentid`, apps `fix/default-app-ranks` (Info.plists), tests `feat/filecoordination-tests`.
 
 ### What Apple's filecoordinationd is (Ghidra, macOS 26.7.2, `/usr/sbin/filecoordinationd`, Foundation-5026.6.7.5)
