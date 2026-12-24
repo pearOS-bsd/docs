@@ -75,8 +75,8 @@ The page files store the same u32 (checked: Mac pages show 0x800319 = created+re
 First runs were fed by `fsfeed`, later ones by the real kernel (no stand-in): Mach-O programs do the file operations, the kernel writes xnu records, `fseventsd` reads them.
 
 Kernel differences left (darwinator):
-1. `link()` in the same directory: the Mac kernel also sends `FSE_STAT_CHANGED` for the directory (`0x20400 <D>` in the client); darwinator does not.
-2. Deleting the last name of a file that had several links: the Mac kernel sends the path only; darwinator sends the facts (`0x110300` where the Mac has `0x110100`).
+1. (done) `link()` sends `FSE_STAT_CHANGED` for the directory of the old name, also when it is the same directory.
+2. (done) Deleting the last name of a file that had several links sends the path only (darwinator remembers the last 256 files it saw with several names).
 3. Extended ACLs are accepted and dropped (`chmod_extended`, `open_extended`; see `syscalls_compat.c`).
 4. Native FreeBSD processes make no events.
 
