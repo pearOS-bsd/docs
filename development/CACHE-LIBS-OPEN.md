@@ -45,11 +45,12 @@ only `tccd` (libsqlite3) and `lsregister` (libbsm) link one of them directly.
 | libcmark-gfm | 223 / 223 | swift-cmark, branch gfm (Apple's fork) | same | same |
 | libpam.2 | 56 / 56 | Apple OpenPAM | same | as Apple's there (pearOS has no `/usr/lib/pam` modules) |
 | libbsm.0 | 180 / 180 | Apple OpenBSM-21 + `compat/bsm_apple.c` | same | as Apple's there |
-| libcrypto.46, libssl.48 | 3816/3816, 318/318 | LibreSSL 3.3.6 (upstream) | same, but see AES-GCM below | same |
+| libcrypto.46, libssl.48 | 3816/3816, 318/318 | LibreSSL 3.3.6 (upstream) + `patch.py` | same, AES-GCM included | same before the AES-GCM change |
 | libcurl.4 | 93 / 93 | Apple curl 8.7.1 | same (file, local HTTP, URL API) | as Apple's there (its `file://` and HTTP fail the same way) |
 | libcups.2 | 606 / 606 | Apple cups + `compat/cups_apple.c` | same (no server) | same |
-| libsqlite3 | **354 / 370** | SQLite 3.51.0 + `compat/sqlite_apple.c` | same, but see the pragma below | same |
-| libapple_nghttp2 | **181 / 182** | nghttp2 1.68.1 | same for what is there | same as on the Mac |
+| libsqlite3 | **367 / 370** | SQLite 3.51.0 + `compat/sqlite_apple.c` + `patch.py` | same | not repeated after this round |
+| libapple_nghttp2 | 182 / 182 | nghttp2 1.68.1 + `patch.py` | same | loaded by the desktop |
+| libcoretls_cfhelpers | 21 / 21 | Apple coreTLS 167 | same (version conversions, buffers) | loaded by the desktop |
 | libmecab | **80 / 82** | MeCab 0.996 (upstream) | version and errors only (no dictionary) | same |
 
 Done earlier: libicucore (`thirdparty/icu`), libiconv, libcharset, libresolv, libdnssd, libmacho,
@@ -65,25 +66,33 @@ libcopyfile (`libsystem`).
 
 ## Missing names
 
-| name | imported by (dyld_info over the cache) | why it is missing |
-|---|---|---|
-| `sqlite3_key`, `key_v2`, `rekey`, `rekey_v2`, `activate_see` | AppStoreUtilities, FindMyStorage, OnDeviceStorageCore | Apple's encryption extension.  It turns on only with the entitlement `com.apple.private.sqlite.sqlite-encryption` (else `SQLITE_MISUSE`); the cipher and page format are not reverse engineered, and SQLite's public source has no codec hooks |
-| `_sqlite3_db_clone`, `_db_copy` | CoreData, libprequelite, KnowledgeGraphKit ... | 541 instructions, not yet read (`db_copy` calls `db_clone`) |
-| `_sqlite3_maintain_load_factor` | Mail, CloudKit, TeaDB ... | not yet read |
-| `_sqlite3_lockstate` | RunningBoard | needs Apple's file control 103 inside the unix VFS |
-| `_sqlite3_apple_archive*` (3), `_purgeEligiblePagerCacheMemory`, `_auto_trace/profile` | nothing | not written |
-| `sqlite3_carray_init` | nothing | not written |
-| `nghttp2_option_set_no_http_semantics` | Network | the option also changes what the session does; not reverse engineered |
-| `mecab_get_feature`, `mecab_get_lastname_length` | not measured | virtual methods Apple added to the tagger |
+| name | why it is missing |
+|---|---|
+| `_sqlite3_apple_archive`, `_apple_archive_type`, `_apple_unarchive` | about 2 500 instructions of an archive format of Apple's (file copy or SQL dump, libcompression); nothing in the cache imports them |
+| `mecab_get_feature`, `mecab_get_lastname_length` | read from Apple's binary: they decode Apple's compressed UTF-16 dictionary format, which upstream MeCab does not have (nodes and dictionaries differ) |
+
+## Round of 2026-12-24: how the new names behave
+
+* `sqlite3_key*`, `rekey*`, `activate_see`: Apple turns encryption on only with the entitlement
+  `com.apple.private.sqlite.sqlite-encryption`, else `SQLITE_MISUSE`.  Ours always answers as without
+  the entitlement; the page codec (CommonCrypto, in the pager) is **not** written.  This is why
+  libsqlite3 stays out of the image.
+* `_sqlite3_db_clone` / `_db_copy`, `_maintain_load_factor` (with Apple's auto-vacuum page count),
+  `_lockstate`, `carray_init`, `_sqlite_auto_trace/profile`, the empty
+  `_purgeEligiblePagerCacheMemory`: read from the disassembly, compared by `tests/sqlite_private.c`.
+  `db_copy` onto a file that is not a database: Apple uses its file control 102, ours empties the file
+  and runs the backup again (same result).
+* `pragma synchronous` in WAL mode answers 1, as Apple's.
+* `nghttp2_option_set_no_http_semantics`: together with `no_http_messaging` a server may open a stream
+  with `submit_headers(-1)` and a client takes and answers it.  The four combinations give the same
+  frames as Apple's library (`tests/nghttp2.c`).
+* AES-GCM: Apple's `EVP_*` refuses an IV given to `EVP_*Init` (any length, both directions); only
+  `EVP_CTRL_GCM_IV_GEN` / `SET_IV_INV` work.  Ours now does the same (`tests/libcrypto.c`).
 
 ## Behaviour that differs
 
-* sqlite3: Apple answers `pragma synchronous` = 1 right after `journal_mode=wal`; ours answers 2.  The
-  pragma was taken out of the test.
 * sqlite3 block destructors (`sqlite3_bind_*_b`): SQLite takes a copy and gives the buffer back at once;
   `_sqlite3_system_busy_handler` waits with short sleeps (Apple relies on blocking file locks) and is not tested.
-* libcrypto: with AES-256-GCM used through `EVP_Encrypt*` with a 16-byte IV, Apple's returns nothing and
-  ours returns a ciphertext.  The cipher was taken out of the test.
 * libcups: for an address it rejects, Apple's `httpSeparateURI` leaves the partial scheme in the buffer,
   ours leaves it empty.
 * libbsm `au_print_flags_tok` with NORESOLVE, `au_sdev_*` and the `audit_*` calls are not tested (no audit
@@ -93,8 +102,8 @@ libcopyfile (`libsystem`).
 
 | what | why |
 |---|---|
-| libcoretls (and `_cfhelpers`) | Apple's source needs corecrypto's headers (78 functions and their structures); corecrypto's licence does not allow use in a product.  Needs our own declarations of that ABI |
-| libCRFSuite | Apple's library has its own `crf_*` interface; only part of it is upstream CRFsuite; Apple's source is not published |
+| libcoretls | Apple's source needs corecrypto's headers (78 functions and their structures); corecrypto's licence does not allow use in a product.  Needs our own declarations of that ABI (not started) |
+| libCRFSuite | Apple's library has its own `crf_*`, `maxent_*` and `svm_*` interface; only part of it is upstream; no published source (not started) |
 | libcompression, libDiagnosticMessagesClient, libfakelink and the rest of `/usr/lib` | no published source |
 | CommonCrypto, libnotify | part of the libSystem family (`libsystem`) |
 
@@ -110,15 +119,22 @@ A private launchd started as the image's `rc.d/wsbsd_macstack` does with `wsbsd_
 
 ## In the image
 
-`iso/build.sh CACHE_LIBS=own` (default `mac`: nothing added) installs the release `cache-libs` of
-`thirdparty` under `/usr/local/lib/pear-cache-libs`, without the partial libraries (sqlite3, nghttp2, mecab).
-`wsbsd_cachelibs="own"` in `rc.conf` (default `mac`) starts the desktop's launchd with
-`DYLD_LIBRARY_PATH` set to it.
+The default since 2026-12-24: `iso/build.sh` (`CACHE_LIBS=own`) installs the release `cache-libs` of
+`thirdparty` under `/usr/local/lib/pear-cache-libs` without the two partial libraries (sqlite3, mecab),
+and `rc.conf` `wsbsd_cachelibs="own"` puts it in `DYLD_LIBRARY_PATH` of the desktop (`mac`: the cache's).
+`rc.d/wsbsd_macdeps` first runs `dyldcheck` with it (else the cache's stay) and moves the ELF stand-ins
+out of the framework paths: with any `DYLD_LIBRARY_PATH` dyld looks at the files on disk first.
+
+Test (dv26.iso in a 4 GB VM with cache6.img, libraries and scripts put in by hand, no image built):
+Dock and Finder map our 21 libraries; a restarted desktop shows the menu bar (7 windows at the menu
+levels), 62 windows and the Dock, as with Apple's libraries.  Crashes in one restart are the same kind
+both ways (Finder and lsd once; sometimes ControlCenter); after three or more restarts in one boot the
+menu bar stays away with Apple's libraries as with ours.
 
 ## Not verified
 
-* No image was built, so the switch was not tried in one.
-* No window of a desktop program (Finder, Dock, ControlCenter) was drawn with these libraries.
+* No image was built: the new defaults of `build.sh` and `rc.d` did not run at boot.
+* Only the desktop's start was looked at, not the applications.
 * The quarantine flag values in `compat/quarantine.h` (used when libarchive restores quarantine) are not
   checked against Apple's library.
 * Packet capture on a live interface (libpcap), network code of libxml2, and thread safety were not tested.
