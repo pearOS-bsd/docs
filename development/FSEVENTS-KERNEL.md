@@ -109,3 +109,7 @@ On the FreeBSD VM (lab VM, `ssh -p 2222`): load the module (`kldload ./darwinato
 Done by reading xnu only, not run on the Mac: mknod, mkfifo and their _extended / at forms, symlinkat, linkat, renameat, renameatx_np (the flags swap and exclusive are refused by the module),
 the *at forms of chmod, chown and unlink, open_extended, fchflags, fsetxattr, fremovexattr, the DEVICE_FILTER and the kqueue filter (checked only against the source), the
 entitlement test (`darwin_has_entitlement`, needs a signed binary), the non-system watcher rules (the 3/4 queue loss was seen; the directory filter was not).
+
+## Open for the daemon's sake
+* Extended ACLs are not stored, so `.fseventsd` does not get Apple's `everyone allow readextattr`.
+* `link()` inside one directory and the removal of a last hard link differ from xnu (`FSEVENTSD.md` section 5).

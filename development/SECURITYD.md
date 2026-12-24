@@ -120,3 +120,12 @@ Branches: `Security` `feat/keychain-jobs`, `iso` `feat/keychain-jobs`, `d` `feat
 * **Not verified.**  An ISO boot (no ISO built): the order of jobs in `wsbsd_macstack`, `@USER@` of a real console user, securityd at the real boot, the `framework-resources.sh` addition on a Mac, `iso/build.sh` end to end (its Security block was run by hand as `/root/keychain-jobs/vm-build.sh`, same commands, and `sh -n`), fetch-sources.sh without the clones already present, CI on GitHub (new steps).  Not done: the system keychain (`securityd_system`), reading a secret through the ACL prompt (SecurityAgent), the MDS user databases beyond the calls kclegacy makes (`/private/var/db/mds/system` stays empty in these runs; a folder `messages/<uid>` appears), per-user secd for more than one user (one console user).
 
 * **Update 2026-12-23 (feat/securityd-full).**  securityd now keeps a user keybag (`/private/var/db/keybags`), reads the feature flag for `_SecProtectLoginKeychainWithDP`, no longer daemonises under pearOS' launchd, and has the keychain stasher agent (`com.apple.security.KeychainStasher`, built, not yet run end to end): the job and the install of it are in `install.sh` / `install-check.sh`.  What is open (system keychain, SecCode of signed clients, power events, SecurityAgent error reply): SECURITYD-LEGACY.md, section "Complete securityd".
+
+### Booted (2026-12-24): the live medium needs writable directories
+
+First boot of the whole image of that day (the root tree of `build.sh` on a UFS disk mounted read-only, private VM; no ISO): securityd died with SIGSEGV in
+`SharedMemoryServer::WriteData` whenever `systemkeychain -C` ran.  `/private/var/db/mds` was read-only, so the notification segment was never mapped (upstream does
+not check), and `/Library/Keychains` could not take `System.keychain`.  `rc.d/wsbsd_overlay` now puts `/private/var/db`, `/private/var/protected` and
+`/Library/Keychains` in memory when the root is read-only (test `iso/test/live-keychains.sh`).  After it: `systemkeychain -C` exits 0, `System.keychain` and
+`/var/db/SystemKey` exist, securityd and trustd stay up.  securityd also needs the MDS data of the Mac (`Security.framework/Resources/mdsDirectory.db`,
+`mdsObject.db`, `*.mdsinfo`, macdeps `framework-resources.sh`): with an older cache disk that lacks them it aborts in `Server::loadCssm`.
