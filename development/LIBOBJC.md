@@ -104,11 +104,8 @@ menu-bar agents, TextEdit, Calculator, System Settings, Terminal and Notes map `
 `lsd` aborted in malloc (two registrations built the database at once; fixed in LaunchServices).  The deaths of WindowManager
 (SIGILL "release of a locked queue", or SIGSEGV in CSStore) happened in the same second as the lsd abort and are gone with it:
 nine boots in a row without any death.  ControlCenter and Finder did not die in this run, also with the old lsd, so their
-link to lsd is not proven.  Still open:
+link to lsd is not proven.  The three items open that night, followed up (2026-12-24):
 
-* the dispatch crash itself (a workloop queue disposed while `ENQUEUED`) still exists when a service dies under its client;
-  it comes back with the old lsd.  Thread-request log of one case: add by thread A, served to thread B, delete by thread A
-  with the queue locked by A, then B crashes.  darwinator, `syscalls_workq.c` / `syscalls_event.c`.
-* Finder's SIGBUS at `0x100096628` is inside its own crash handler (the AttributeGraph block reads a bad pointer), so it
-  hides the first fault; the first lines of `/tmp/finder-crash.txt` have it.
-* `QuickLookUIHelper` aborts in `libsecinit` (App Sandbox initialisation) when an application is opened.
+* the dispatch crash: fixed in darwinator (workloop sync waiters crossed between processes, `WORKQ.md`).
+* Finder's SIGBUS at `0x100096628`: the crash handler's own AttributeGraph dump; fixed so that the first fault stays in `/tmp/finder-crash.txt` (`FINDER-CRASH.md`).  The first error itself was not reproduced again.
+* `QuickLookUIHelper` abort in `libsecinit`: that image had no `secinitd`.  With the current `d` it starts and gets its container (`SECINITD.md`).

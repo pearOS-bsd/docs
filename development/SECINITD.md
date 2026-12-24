@@ -140,6 +140,10 @@ The shared lab VM never had a quiet moment (other agents ran stacks in a loop fo
 
 Done 2026-12-23, see `AUTHD.md`: Apple's authd (`Security/upstream/apple-Security/OSX/authd`) is built for pearOS and runs as the job `com.apple.authd`; `AuthorizationCreate` / `CopyRights` / `RightGet/Set` give the same answers as the Mac's (root and user, byte equal), and the success path of `com.apple.secinitd.fileoperations` works (mode of a file changed after the right is allowed; default rules answer `Authorization failure.` -60007 for root without a password and for a user, as the Mac).  Open: the password path (PAM `checkpw` -> OpenDirectory) and SecurityAgent, so `authenticate-admin` rights cannot be satisfied yet.
 
+## QuickLookUIHelper at the opening of an application (2026-12-24)
+
+Seen on a UFS copy of the image of 2026-12-19: `QuickLookUIHelper` aborted in `_libsecinit_initializer`.  That image was made before `secinitd` was merged.  With `secinitd` and `containermanagerd` of the current `d` (private VM) the helper gets `~/Library/Containers/com.apple.quicklook.ui.helper/Data` and stays.  `iso/build.sh` now stops when either program does not build (`test/sandbox-daemons.sh`).
+
 ## 8. How to repeat
 
 * Mac probe (needs clang): `iso/tests/pcodesign/probe.c` + `probe.plist` (`-Wl,-sectcreate,__TEXT,__info_plist,probe.plist`), `codesign --force -s - --entitlements sandbox.ent`; run it: `HOME` is the container.  `DYLD_INSERT_LIBRARIES` with an interposer of `xpc_pipe_routine` prints the request and the reply (`xpc_copy_description`).
