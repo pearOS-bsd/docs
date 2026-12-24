@@ -62,8 +62,7 @@ On a private VM the static kernel passed `darwinator`'s whole `tests/run.sh` (on
 names stay. A disk gets the lowest free number when it appears and keeps it until it goes, hot-plug included; partition `p2`/`s2` is `diskNs2`.
 Number 3 is not given to a disk (`kern.geom.dev.macdisk_reserved`, a bit mask, loader tunable): `darwinator` presents the system volumes as the APFS
 container `disk3`. Differences from a Mac: there are no block devices, so `diskN` and `rdiskN` are the same raw device; the names are links in
-devfs, not separate nodes. **IOKit and DiskArbitration do not report these names for real disks yet**: `darwinator`'s IORegistry has only the fixed
-`disk3` nodes of the system volumes, and no node for any other disk.
+devfs, not separate nodes. IOKit and DiskArbitration report the same names for the real disks (IOKIT-REGISTRY.md).
 
 ## Verification
 
