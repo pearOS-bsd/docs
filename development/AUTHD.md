@@ -63,7 +63,7 @@ authd decides `session-owner` / `is-root` rules from the owner of the audit sess
 | item | state |
 |---|---|
 | Authentication with a password | done 2026-12-24, section 8 |
-| SecurityAgent (`com.apple.security.agent`: the password windows) | ours since 2026-12-24 (section 10): `builtin:authenticate`, `confirm-access-password`, `unlock-keychain`; password change, new-keychain password and third-party plug-ins are not served |
+| SecurityAgent (`com.apple.security.agent`: the password windows) | ours since 2026-12-24 (section 10): `builtin:authenticate`, `confirm-access-password`, `unlock-keychain`, new and changed keychain passwords, generic passphrases; third-party plug-ins are not served |
 | `/dev/auditsessions` monitor (credentials of a session are dropped when it ends) | the device does not exist: sessions are never reported as ended (authd logs `could not open /dev/auditsessions`) |
 | audit trail (`au_close()` fails: "record not committed") | no audit subsystem; harmless |
 | `SecCodeCheckValidity` of the client (-67062 for unsigned clients) | logged, not enforced as on the Mac for unsigned programs |
@@ -124,5 +124,6 @@ Found while running it, and fixed:
 
 Tried in a VM booted from an image of this month with the new parts copied over it (not an image build): right password `AuthorizationCopyRights` 0, wrong password asks again, Cancel -60006; trust settings of the user domain: set 0, copy 0, `TrustSettings.plist` written. The window geometry and look were **not** compared with a Mac (its test VM drew no new windows that day).
 
-Open: a long-running client of authd (seen with trustd) got -60008 after authd had been killed and started again, until that client was restarted too; cause not examined. The Escape key injected by `wskey` typed a character instead of cancelling (not examined whether a real keyboard does the same).
+Open: a long-running client of authd (seen with trustd) got -60008 after authd had been killed and started again, until that client was restarted too; cause not examined. Escape typing a character instead of cancelling: fixed 2026-12-24, AppKit had no `StandardKeyBinding.dict` (macdeps brings it).
 
+Open on pearOS (seen 2026-12-24): an `NSButton` titled "Deny" (also "Dent", "Envy") draws its title squeezed to half width while a label does not (SecurityAgent adds a space); a sheet begun before `runModalForWindow:` ends up behind its window (SecurityAgent begins it inside the modal session).

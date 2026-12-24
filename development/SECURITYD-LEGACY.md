@@ -129,7 +129,9 @@ Signed-program ACL subjects, listed above as blocked by `csops`, now work: ad-ho
 
 Windows, 2026-12-24 (`apps/securityagent`, AUTHD.md section 10): with securityd as the image starts it, a user session now shows the Allow / Deny / Always Allow window and the unlock window: Deny -128, Always Allow is remembered, a wrong keychain password asks again, the right one unlocks. The second question of one securityd used to abort it (`ServerChild` deallocates `MACH_PORT_NULL`; XNU answers success, darwinator did not: darwinator 4e15657, test `tests/c/nullport.c`).
 
-Still missing (the component is **not** complete): the windows for a new keychain password and a password change, lock on sleep (no power messages), the sandbox profile is not applied, the KeychainStasher agent was never run end to end, no image boot.
+New and change password windows (SecurityAgent, apps `securityagent`) tried on a pearOS test VM 2026-12-24: new keychain (mismatch, weak password, success), password change (wrong old password, success). securityd sends the `reason` hint also with the first question (newDatabase 11, changePassphrase 12): only values from 21 up are retries. They need `SecurityInterface.framework` resources from the Mac (macdeps), and Escape needs AppKit's `StandardKeyBinding.dict`.
+
+Still missing (the component is **not** complete): lock on sleep (no power messages), the sandbox profile is not applied, the KeychainStasher agent was never run end to end, no image boot.
 
 ## csparser.bundle: our own (2026-12-24)
 `Security.framework/Versions/A/PlugIns/csparser.bundle` is built from Apple's open source (Security repository, `csparser/build.sh`): the ANTLR 2 parser of `requirements.grammar`, `Requirement::Maker` and the static helpers, x86_64 Mach-O bundle, one export (`_findAntlrPlugin`), the same four libraries as Apple's (CoreFoundation, Security, libc++, libSystem).  ANTLR 2.7.7 is public domain; the generated parser is the one Apple publishes, checked against the grammar in CI, so the build needs no Java.
