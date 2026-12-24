@@ -253,7 +253,7 @@ TextEdit, Calculator, System Settings, Terminal and Notes opened at each boot (n
 
 **Fixed:** libraries of the cache read the pipe to launchd from libxpc's global data (slot 1 of libplatform's `os_alloc_once` table, offset 0x18;
 Apple's `__libxpc_initializer` / `__xpc_interface_routine`) and call `_xpc_pipe_interface_routine` with it.  Ours left the slot empty, they passed NULL
-(routine 0x32b) and the panel service crashed at address 0x10.  Test `test/globals_test.c`.  Apple's structure has more fields (flags at 0x8 and
+(routine 0x32b) and the panel service crashed at address 0x10.  Test `test/globals_test.c`.  The fix is on libxpc branch `fix/xpcimg-default`, not in `main` yet (macOS 26 CI job: `listener_test` prints one extra line, `f: error invalid`).  Apple's structure has more fields (flags at 0x8 and
 others) which ours does not fill.
 
 **Open (why it is not the default):** Control Center hosts the status items itself (BoardServices, `com.apple.controlcenter.statusitems`).  With ours
