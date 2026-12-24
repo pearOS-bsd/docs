@@ -218,7 +218,7 @@ Not equal to Apple (known, each from the agents' reports): truncated dictionary 
 * The dyld-policy answer for SIP on and the cause of the first `0xbad4007` are the two things not proven.
 * Real Finder and Dock of the Mac on pearOS: the lab stack runs our Dock and our Finder build; the Mac's own were run on the Mac VM only.
 
-## Round 7 (2026-12-24, libxpc branch `fix/ci-green`): CI on GitHub runners, misuse of getters, disposal
+## Round 7 (2026-12-24, merged into libxpc `main`, CI green: macOS 26, macOS 15, FreeBSD build on macOS): CI on GitHub runners, misuse of getters, disposal
 | what | cause, evidence | fix |
 |---|---|---|
 | clean date description printed `" 9"` | Apple prints `"09"` for every description (measured on the Mac VM 26.7.2 with a date of day 1 to 9) | `%d` |
@@ -228,3 +228,5 @@ Not equal to Apple (known, each from the agents' reports): truncated dictionary 
 | tests on runners | a runner enforces AMFI: `attach_test` (`com.apple.private.xpc.service-attach`) and the event publisher (`...launchd.event-monitor`) are killed with exit 137 with Apple's library too: skipped there only, and only then. The signed entitlement case signs a copy (a file re-signed in place after it ran is killed). `xpc_endpoint_create_bs_named_user` is not in macOS 15's libxpc | `test/run-mac.sh`, `test/publisher/run.sh` |
 
 What the runners do not check (because of AMFI) runs on the Mac VM (`test/run-mac.sh`, everything identical to Apple's).
+
+macOS 15 has an older libxpc: on that runner only, what it does differently is normalised (misuse is SIGILL instead of SIGABRT, three texts) and what it does not have is skipped with the reason printed (peer requirements, string cache, some `launch_*` and service names, `__xpc_vtables` segfaults with Apple's library).  macOS 26 is the reference and runs without these exceptions (except the two AMFI skips).
