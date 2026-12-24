@@ -88,7 +88,7 @@ The Mac's path, built for pearOS:
 | `/usr/lib/pam/pam_opendirectory.so.2` | Apple's | Apple's source (`pam_modules` 217.0.1, APSL) built by `Security/build-pam.sh` |
 | `/usr/lib/pam/pam_permit.so.2` | Apple's OpenPAM | the same source. libpam completes a stack from `/etc/pam.d/other`; FreeBSD's names pam_permit, without it `pam_start` answers 4 |
 | OpenDirectory.framework | arguments of each call from `/System/Library/OpenDirectory/request-schema.plist` | the same framework; our schema of the served calls (`d/darwin/opendirectoryd/request-schema.plist`), else every call fails with 4100 before anything is sent |
-| `com.apple.system.opendirectoryd.api` | opendirectoryd | ours (`od_api.c`), passwords against `/etc/master.passwd` (FreeBSD's SHA-crypt) |
+| `com.apple.system.opendirectoryd.api` | opendirectoryd | ours (`od_api.c`), passwords against `/etc/master.passwd` (FreeBSD's SHA-crypt), SHA-2 from CommonCrypto loaded at run time |
 | wrong password: authd asks `com.apple.security.authhost` | authorizationhost | ours (`Security/src/authorizationhost`): `builtin:authenticate` and `builtin:reset-password` |
 | group `admin` (gid 80) | yes | made by `iso/build.sh`, before FreeBSD's `www` (same number) |
 
