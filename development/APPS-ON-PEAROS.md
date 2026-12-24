@@ -447,6 +447,8 @@ ISO/rebuild needs: LaunchServices (open), iso (/usr/bin/open, stale TextEdit-gnu
 
 ## File coordination, NSDocument opens, default-app ranks (2026-12-19, own VM ssh 2228: dv23.iso + cache5.img)
 
+**Layout, 2026-12-24:** `/etc`, `/var` and `/tmp` are links into `/private`, as on a Mac (`iso/tools/macfs.py private`, run near the end of `build.sh`).  While they were separate directories, Foundation took `/tmp/x` and `/var/folders/...` for paths under `/private` and file presenters there heard no changes (fctest 25/27).  At boot `rc.d/pearos_private` puts `/private/var` in a memory file system that keeps the image's content (read-only root only; `varmfs="NO"`); `/tmp` stays `tmpmfs`.  Tried on a private VM with a UFS copy of dv26 + cache7 (root read-only) and today's darwinator, launchd, fseventsd and filecoordinationd: fctest 27/27 under `/Users`, `/tmp`, `/var/folders` and `/var/tmp`; desktop, TextEdit and `service wsbsd_overlay writable` work.  Not tried: an ISO (cd9660) boot, arm64.
+
 Update 2026-12-24: `tests/filecoordination/fctest` passes 21/21 on the pearOS lab VM (current darwinator, our fseventsd running); the two missing `presentedSubitem*` checks below no longer fail.
 
 Goal: `open file.txt` and a Finder double-click open the document in TextEdit; `open photo.png` starts Preview, not Pafari.  Result on the VM: both work (pictures `~/.pear/pics/openfile-pearos-textedit.png`, `openfile-pearos-preview-png.png`).  Branches (all merged to main after the VM run): d `feat/filecoordination` (filecoordinationd), darwinator `fix/attr-objpermanentid`, apps `fix/default-app-ranks` (Info.plists), tests `feat/filecoordination-tests`.
