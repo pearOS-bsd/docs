@@ -41,7 +41,7 @@ Both directions with the files:
 The secret of an item made by another program is refused on both: the item's ACL names the program that made it (a different path and hash), so securityd asks the SecurityAgent for a prompt (Mac over ssh: -25308; ours: "user did not approve", no SecurityAgent) .
 
 ## Not verified / open
-* Reading the secret of an item through the ACL prompt path (SecurityAgent): needs the agent.
+* (done 2026-12-24) reading the secret of an item through the ACL prompt, see the end of this file.
 * Concurrency, the notification hub (`SharedMemoryServer`) beyond the calls above, `SecKeychainSetSearchList`/default keychain, the login keychain, CMS/identities, `SecKeychainCopy*` of the system keychain, code-signing ACL subjects with real signed programs.
 * The data protection keychain (`SecItem*`) is secd's job, not this daemon's.
 * Started at boot by launchd, as the Mac's job: `launchd/com.apple.securityd.plist`, installed by `install.sh`, built by iso's `build.sh` (SECURITYD.md, section "In the image", 2026-12-23); no ISO built (rule: one ISO at the end).
@@ -127,7 +127,9 @@ Not verified: opening a Mac's System.keychain with its SystemKey (that file hold
 
 Signed-program ACL subjects, listed above as blocked by `csops`, now work: ad-hoc signed `kcfull`/`kcfull-b` give `CS verify passed` / `-67050` and the Mac's answers.
 
-Still missing (the component is **not** complete): the SecurityAgent (no Allow/Deny or unlock window in a graphical session: Apple's is closed, none of ours yet), lock on sleep (no power messages), the sandbox profile is not applied, the KeychainStasher agent was never run end to end, no image boot.
+Windows, 2026-12-24 (`apps/securityagent`, AUTHD.md section 10): with securityd as the image starts it, a user session now shows the Allow / Deny / Always Allow window and the unlock window: Deny -128, Always Allow is remembered, a wrong keychain password asks again, the right one unlocks. The second question of one securityd used to abort it (`ServerChild` deallocates `MACH_PORT_NULL`; XNU answers success, darwinator did not: darwinator 4e15657, test `tests/c/nullport.c`).
+
+Still missing (the component is **not** complete): the windows for a new keychain password and a password change, lock on sleep (no power messages), the sandbox profile is not applied, the KeychainStasher agent was never run end to end, no image boot.
 
 ## csparser.bundle: our own (2026-12-24)
 `Security.framework/Versions/A/PlugIns/csparser.bundle` is built from Apple's open source (Security repository, `csparser/build.sh`): the ANTLR 2 parser of `requirements.grammar`, `Requirement::Maker` and the static helpers, x86_64 Mach-O bundle, one export (`_findAntlrPlugin`), the same four libraries as Apple's (CoreFoundation, Security, libc++, libSystem).  ANTLR 2.7.7 is public domain; the generated parser is the one Apple publishes, checked against the grammar in CI, so the build needs no Java.

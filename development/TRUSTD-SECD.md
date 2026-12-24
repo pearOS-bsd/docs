@@ -278,4 +278,4 @@ What the path needs, each found by it failing (all are jobs of the image already
 * **notifyd**: trustd reads the new settings after the notification; without it the certificate stays untrusted.
 
 An unsigned root client gets -60007, as on a Mac with SIP on (the Mac VM, SIP off, takes `config.modify.trust-settings` for root instead: `tsettings-admin-unsigned-mac-sipoff.txt`).
-**Still missing:** the password dialog.  A person cannot authorize a change without SecurityAgent (not built), in the admin or the user domain.
+The password window is there since 2026-12-24 (`apps/securityagent`, AUTHD.md section 10): a change of the user domain was authorized with the password in it, `SecTrustSettingsSetTrustSettings` 0 (VM, parts copied over an image; the vault `/private/var/protected/trustd` must be writable).
