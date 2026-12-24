@@ -266,3 +266,16 @@ Correction of sections 12 and 13: the 132 "Mac only" anchors, `Anchors.plist`, t
 
 Public chains (6 sites, SSL, AIA, required OCSP, EV) with this bundle and no file of a Mac give the lines of macOS 26.7.2, `ExtendedValidation` included (`tests/e2e/evidence/open-bundle-real.txt`): the six EV lines that the image lacked in section 13 are closed.
 Not made: `certsTable.data`, `certsIndex.data`, `manifest.data`, `TrustStore.html` (trustd does not read them), the Valid snapshot (fetched over the air).
+
+## 15. User trust settings: the set path works (2026-12-24)
+
+`SecTrustSettingsSetTrustSettings` / `Remove` in the admin domain, then an evaluation of a server certificate of a private CA (`Security/tests/e2e/tsettings-cases.sh`, `tsettings-vm.sh`): with a client that holds the entitlement
+`com.apple.private.AuthorizationServices` = [`com.apple.trust-settings.admin`] the lines of pearOS equal those of macOS 26.7.2: not trusted, set 0, **trusted**, remove 0, not trusted (`tests/e2e/evidence/tsettings-admin.txt`).
+
+What the path needs, each found by it failing (all are jobs of the image already):
+* **securityd**: Security.framework's client converts the certificate with the CDSA CL module; without `com.apple.SecurityServer` it answers -50 before anything else.
+* **authd** (section 13 said pearOS had none) and **powerd**: authd takes a power assertion and waits for ever when `com.apple.PowerManagement.control` has no server.
+* **notifyd**: trustd reads the new settings after the notification; without it the certificate stays untrusted.
+
+An unsigned root client gets -60007, as on a Mac with SIP on (the Mac VM, SIP off, takes `config.modify.trust-settings` for root instead: `tsettings-admin-unsigned-mac-sipoff.txt`).
+**Still missing:** the password dialog.  A person cannot authorize a change without SecurityAgent (not built), in the admin or the user domain.
