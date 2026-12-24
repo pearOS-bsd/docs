@@ -92,6 +92,10 @@ pearOS has no internet recovery. The two screens are in `loader.efi` and are sho
 
 * The bar moves while the loader reads (a Mac's stays empty until the kernel runs).
 * Cmd-X, Cmd-K, Cmd-minus, Cmd-Option-P-R (NVRAM reset), D (diagnostics) and internet recovery are not handled by the loader.
+* `boot.efi` reads which keys are down at one instant; UEFI gives keystrokes, so the loader collects them from its first moment until it
+  starts the kernel (about two seconds here). The test presses the keys again every 0.8 s; holding a key on real hardware relies on the
+  keyboard's repeat and was not tried on a real machine. Option alone in Ploader and the folder with a question mark were compiled, not run.
+* The startup sound was not heard or measured in any test.
 * Modifiers held alone (Shift, Option) need firmware that reports partial keystrokes (UEFI 2.3). Keys are read while the loader runs; a key
   pressed only before the firmware started the keyboard is not seen.
 * The prohibitory sign of the kernel comes when mounting the root fails, not after 60 seconds.
