@@ -110,5 +110,21 @@ Apple's `systemkeychain` (`security_systemkeychain-55214.100.2`, `Security/upstr
 gives the Mac's lines (`tests/syskc.expected`), on the lab VM with securityd under a launchd of d.
 
 Differences: the Mac starts the check from a socket (`systemkeychain -d`, `/var/run/systemkeychaincheck.socket`) and its script recreates a keychain that cannot be unlocked with `security(1)`: launchd of d has no socket activation and pearOS has no `security` tool.
-On a locked system keychain `SecKeychainAddGenericPassword` without a previous `SecKeychainUnlock` answers -25291 on pearOS and 0 on the Mac (not solved).  Not verified: opening a Mac's System.keychain with its SystemKey (that file holds the owner's secrets, not copied), a boot of an image.
+Not verified: opening a Mac's System.keychain with its SystemKey (that file holds the owner's secrets, not copied), a boot of an image.
 
+
+## Closing pass (2026-12-24, second): every scenario gives the Mac's lines
+
+`tests/{kclegacy,syskc,kcfull}.c` (kcfull: acl copy, acl other, concurrent, system, login, domains), same Mach-O on macOS 26.7.2 and on the lab VM.
+
+| difference | root cause | fix |
+|---|---|---|
+| "locked System.keychain" add answered -25291 | not the locking: securityd **aborted** on the first new item, `SecRequirementCreateWithString("anchor apple")` answered -50.  The requirement parser is `Security.framework/PlugIns/csparser.bundle`, loaded from disk and not in the dyld cache: it was never brought.  Every program on pearOS had the same -50 | macdeps `framework-resources.sh` brings the bundle (85f1d28).  The cache disk must be made again |
+| a program refused by an item's ACL died with `MachPlusPlus::Error` instead of -25308 | the Mac's libsecurityd frees the empty out-of-line data of an error reply; darwinator answered `vm_deallocate(0, 0)` with an error, XNU with success | darwinator 7cb3c85 (verified on the lab VM with an interposed `vm_deallocate`; the shared VM's module was not reloaded) |
+| `SecKeychainLogin` ended in a Mach error | routine 1106 changed after tag 120.67: the Mac has `changeDbPassphraseAndReturnHandle(db, salt, passphrase) -> handle` (Ghidra on 61901.160.44: handler strings, MIG table argc 17, the only one of 113 routines whose shape differs) | added to `ucsp.defs` and securityd; `changeDbPassphraseWithHandle` is gone as on the Mac |
+| keybag check of the login keychain passphrase was off | the tag returns true (rdar://170642778), the Mac's build checks | checks again |
+| `kcfull login` crashed | test bug: `SecKeychainLogin` takes user name and password (it crashes on the Mac too) | test fixed |
+
+Signed-program ACL subjects, listed above as blocked by `csops`, now work: ad-hoc signed `kcfull`/`kcfull-b` give `CS verify passed` / `-67050` and the Mac's answers.
+
+Still missing (the component is **not** complete): the SecurityAgent (no Allow/Deny or unlock window in a graphical session: Apple's is closed, none of ours yet), lock on sleep (no power messages), the sandbox profile is not applied, the KeychainStasher agent was never run end to end, no image boot.
