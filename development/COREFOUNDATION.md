@@ -181,3 +181,32 @@ Method: the names were counted again from the imports of Apple's Foundation and 
   alias / bookmark / file id URLs, predicate policy, `NSMessageBuilder`, forwarding prep, Mach port records, preference / bundle leftovers).
 * Not the image's default; no ISO.  Not done: approval dialogs, paste verification, sandbox extensions, detection, universal clipboard,
   unique promise file names (`unique-promise-file` in `pboard`).
+
+## Round 11 (2026-12-24): the last names Foundation and AppKit import, file URL resource values
+
+* **The 33 names** Foundation and AppKit still imported as stubs are real: bidi levels and UText (`CFPearBidi.c`, `CFPearUText.c`), services and web
+  services (`CFPearServices.c`), volume observer, `NSMessageBuilder`, Mach port records, binary property list strings, bundle string search,
+  file security on `filesec_t`, predicate policy (tables generated from a Mac, `tools/gen-predicate-policy.py`), part of speech (CoreNLP's
+  number, not an object), preference and URL leftovers.  `tests/parity/spi3.c`: 108 of 108 lines as macOS 26.7.2.
+* **47 more** (`CFPearSPI4.c`): the names that are one jump into CoreServicesInternal (targets read from the running library), two wrappers,
+  and the ones that are empty or answer a constant in Apple's.  `tests/parity/spi4.c` 15/15.
+* **Found: every resource value of a file URL was broken** with ours as CoreFoundation (`-[NSURL getResourceValue:forKey:error:]` unrecognised):
+  Apple's methods are CoreFoundation's, and the work is CoreServicesInternal's.  Fixed (`CFPearURLResources.m`, `tests/parity/urlres.m` 12/14).
+  Still not done: file reference URLs (`CFURLCreateFileReferenceURL` answers NULL) and therefore resolving a bookmark.
+* **Apple's pasteboard client on darwinator** was not a CoreFoundation bug: the first `SetData` of a file URL asks LaunchServices
+  (`com.apple.lsd.mapdb`).  darwinator's launchd creates that port before any job claims it, so without an `lsd` job the call waits for ever
+  (a Mac would fail at once).  With the `lsd` job all 207 lines are the same as on the Mac.  The image's session has the job.
+* Stubs 303 -> 201; of the names Foundation / AppKit import, 0 are stubs.
+* On darwinator (lab VM) with ours: `spi4` as macOS; `spi3` differs in the volume observer (the VM has no DiskArbitration binary), in one Mach
+  port case (a send right stays "send" after its receive right is destroyed; a Mac makes it a dead name - darwinator), and `spi3` stops at part of
+  speech (CoreNLP asserts: no language data).
+
+### What blocks ours from being the image's default
+1. **Class methods of Apple's CF**: 1970 of 2785 missing by name.  Largest: NSOrderedSet 85 and NSMutableOrderedSet 69, NSCalendar 77, NSLocale 61,
+   NSDateComponents 59, NSSharedKeySet 37, and the private classes of preferences and the pasteboard (not needed: ours does that work in C).
+   A missing one is an "unrecognized selector" at run time, as the two found this round (`getResourceValue`, `_initByAdoptingBuffer`).
+2. **File reference URLs and bookmark resolution** do not work.
+3. **201 names are stubs**: preferences (37), the notification registrar `CFXNotification*` (21), URL (21), tokenizer (16), bundle (15), file
+   coordination (13).
+4. **Native collection classes and tagged dates**: `%@` / `CFCopyDescription` of collections differ.
+5. Dock and Finder were never run on ours; arm64 is not tried; 19 text encodings are missing.
