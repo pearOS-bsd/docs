@@ -21,7 +21,7 @@ Status: **started** (code in our repositories), **partial** (shim / reader / sma
 | 13 | SkyLight | window server API | closed | **started**: 729 message ids known, ~200 handlers (server); client shim has 37 functions | `SkyLight` (exists) |
 | 14 | AppKit | the UI toolkit | closed | **started**: 258 classes written back + `Open*` backend; 99 classes still missing (`research/docs/missing-ns-classes.txt`) | `AppKit` (exists) |
 | 15 | UIFoundation | text system (NSTextStorage, layout managers, TextKit 1/2) | closed | none (taken from the cache; the biggest missing piece for AppKit) | `UIFoundation` |
-| 16 | CoreUI | assets (`.car`), theme drawing | closed | partial: `.car` reader (`car.c`, `bvg`, `bitmap`, lzfse) | `CoreUI` (exists) |
+| 16 | CoreUI | assets (`.car`), theme drawing | closed | `.car` reader only (`car.c`, `bvg`, `bitmap`, lzfse); none of the 115 ObjC classes or the drawing (CoreUI README) | `CoreUI` (exists) |
 | 17 | IconServices, IconFoundation | icons | closed | partial: shims in `SDK/src` | `IconServices` |
 | 18 | CoreServices: LaunchServices, CarbonCore, FSEvents, AppleEvents | file types, apps, events | closed | partial: `LSIcon`, UTI table, `lsd-objc` (daemon), shims for FSEvents/AppleEvents | `LaunchServices` (exists), `CoreServices` |
 | 19 | Security (+ Keychain) | crypto, keychain, code signing | open at Apple | partial: shims (`Security.c`, `Keychain.m`) | `Security` |
