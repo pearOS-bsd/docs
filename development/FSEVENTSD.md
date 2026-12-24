@@ -6,9 +6,10 @@ the Mac VM (macOS 26.7.2, x86_64 slice), from the dyld cache (`FSEvents.framewor
 ## Parts and who owns them
 | part | where | state |
 |---|---|---|
-| kernel stream `/dev/fsevents` | darwinator (another agent) | the stub answers FSEVENTS_CLONE with a pipe: no event ever; real events are that agent's work |
-| daemon `fseventsd` (Mach service `com.apple.FSEvents`) | `d/darwin/fseventsd` | this work |
-| client (`FSEventStream*` of CoreServices) | Apple's own, used unchanged | `SDK/src/FSEvents.m` (polling) stays until the real path runs on the image |
+| kernel stream `/dev/fsevents` | darwinator (main) | real events from Mach-O processes; see `FSEVENTS-KERNEL.md` |
+| daemon `fseventsd` (Mach service `com.apple.FSEvents`) | `d/darwin/fseventsd`, in the image (`iso/build.sh`) | this document |
+| client (`FSEventStream*` of CoreServices) | Apple's own, used unchanged | the polling stand-in of `SDK` (`src/FSEvents.m`) is removed |
+| Finder | `apps/finder-cocoa/FCWatch.m` | one stream per shown folder and the desktop; a vnode source stays for native FreeBSD programs |
 
 ## 1. Kernel records (xnu, verified against the real kernel of the Mac VM)
 `int32 type` (FSE_CREATE_FILE 0, DELETE 1, STAT_CHANGED 2, RENAME 3, CONTENT_MODIFIED 4, EXCHANGE 5, FINDER_INFO_CHANGED 6, CREATE_DIR 7, CHOWN 8, XATTR_MODIFIED 9, XATTR_REMOVED 10, DOCID_CREATED 11, DOCID_CHANGED 12, UNMOUNT_PENDING 13, CLONE 14, ACTIVITY 15),
@@ -23,7 +24,7 @@ the Mac VM (macOS 26.7.2, x86_64 slice), from the dyld cache (`FSEvents.framewor
 Paths are full paths as the kernel names them, the data volume as `/System/Volumes/Data/...`.  On pearOS darwinator's paths are plain; the daemon puts `/System/Volumes/Data` in front for the data volume (the framework registered the stream with that prefix: `fakelink` translation in the client) and the client takes it off again (`caller_path`).
 
 ## 2. History on disk (`<volume>/.fseventsd`, read from the Mac VM)
-* `fseventsd-uuid`: the volume UUID as 36 characters, no newline (mode 0600).  Directory mode 0700 root:admin with an ACL `group:everyone allow readextattr` (not set by us yet).
+* `fseventsd-uuid`: the volume UUID as 36 characters, no newline (mode 0600).  Directory mode 0700 root:admin with an ACL `group:everyone allow readextattr` (section 7).
 * Log files: gzip, named by 16 hex digits = **highest event id in the file plus one**.  A file holds consecutive gzip members (one page each).  A page: `"3SLD"`, u32 CRC, u32 page length (all little endian), records.  Old magics `1SLD` / `2SLD` exist (Apple's daemon reads all three, big endian variants too; ours reads and writes `3SLD` only).
 * Record: `path` (relative to the volume root, no leading slash) `\0`, `u64 event id`, `u32 flags`, `u64 inode`, `u32` (document id).  Records are in creation order of the entries, ids are not monotonic (an entry that is merged later gets the newest id).
 * Header CRC = CRC-32 with polynomial 0x04C11DB7, MSB first, no reflection, init 0, no final xor, result 0 becomes 1, over the whole page with the CRC field zeroed (daemon 0x100003ecd, table built at 0x100010ed3; checked on all 4 pages of the Mac files).
@@ -69,24 +70,43 @@ The page files store the same u32 (checked: Mac pages show 0x800319 = created+re
 * Replay `sinceWhen = X` delivers entries with id **greater than** X, then a lone HistoryDone event whose path is the stream root and whose id is the last replayed id (0x10).  Without FileEvents the stream gets the **containing directory with a trailing slash and flags 0**.  `sinceNow` has no history event.
 * `FSEventsCopyUUIDForDevice` of a device without logs (devfs) gives NULL (the text `NO-UUID-...` is not a UUID).  `FSEventStreamFlushSync` returns when the events the daemon already holds are delivered; the Mac's daemon lags about 50-100 ms behind the kernel, so a flush right after an operation can return first.
 
-## 5. Result (lab VM, darwinator + Mac cache, Apple's real client against our daemon)
-`test/scenarios.sh` (five scenarios: live file events, replay since an id, directory level, UUID / current id / devfs, purge as root / last id before time) gives the same output as Apple's daemon (`test/expected-apple.txt` vs `expected-pearos.txt`); 2 of 3 runs were identical, the third had one extra split event in the replay count; Apple's own output varies the same way run to run (extra `0x10800` event of the rename target).  Persistence checked: daemon restarted, ids continue (next id = newest file name), replay since an old id reads the gzip pages from disk.  Events were fed by `fsfeed` (a stand-in that does a real operation and writes the kernel record), because darwinator's `/dev/fsevents` emits nothing yet.
+## 5. Result (lab VM, darwinator, Apple's real client against our daemon)
+`test/scenarios.sh` (live file events, replay since an id, directory level, UUID / current id, purge / before-time) gives the same output as Apple's daemon (`test/expected-apple.txt`); Apple's own output varies by one split event from run to run.
+First runs were fed by `fsfeed`, later ones by the real kernel (no stand-in): Mach-O programs do the file operations, the kernel writes xnu records, `fseventsd` reads them.
 
-## 6. Real kernel end to end (2026-12-20, second round)
-darwinator `feat/fsevents-kernel` (module loaded on the lab VM, `kern.darwinator.fsevents.watchers` 1 while our daemon runs) feeds `/dev/fsevents`; **no stand-in**: Mach-O programs (`fsprobe`, built on the Mac) do the file operations under darwinator, the kernel writes xnu records, `fseventsd` reads them (`FSEVENTS_CLONE`, blocking read), Apple's real client gets the events.
-`test/vm-run.sh` (real kernel is its default) gives the same output as Apple's daemon on the Mac VM for all five scenarios, 3 of 3 runs, against 2 of 2 Mac runs (`test/expected-apple.txt` = `test/expected-pearos-real-kernel.txt`).
-Fixes found by joining the ends: a blocking reader thread plus a separate ticker thread (the first version polled the clone and woke late); a pthread mutex needs libpthread's init signature 0x32AAABA7 (zeroed memory raced); an event whose record has no dev / ino (the last link of a deleted multi-link file) is dropped (the Mac's client never sees it); the merge window 3 s became 4.1 s.
-`test/ops.sh` (hard link, rename after a gap, directory with chmod / utimes / append) on both: identical except what is below.
+Kernel differences left (darwinator):
+1. `link()` in the same directory: the Mac kernel also sends `FSE_STAT_CHANGED` for the directory (`0x20400 <D>` in the client); darwinator does not.
+2. Deleting the last name of a file that had several links: the Mac kernel sends the path only; darwinator sends the facts (`0x110300` where the Mac has `0x110100`).
+3. Extended ACLs are accepted and dropped (`chmod_extended`, `open_extended`; see `syscalls_compat.c`).
+4. Native FreeBSD processes make no events.
 
-Left differences (kernel side, darwinator, reported to the coordinator, not edited here):
-1. `link()` in the same directory: the Mac kernel also sends `FSE_STAT_CHANGED` for the **directory** (`type 2`, path of the directory; seen in the dump of section 1 and as `0x20400 <D>` in the client); darwinator sends it only when the old name is in another directory.
-2. Deleting the last link of a file that had several links: the Mac kernel sends the path **only** (no dev / ino / mode); darwinator sends the facts, so the daemon reports `Removed` on a path that the Mac leaves at `Created`.
-3. Merge window: with 4.0 s between two events of a path the Mac still merges, with 4.0 s + a flush it sometimes does not (one run of `g4` differed on the Mac itself); ours cuts at 4.1 s.  The true rule is not found.
+## 6. Merge and replay (decompiled: event table 0x100005269 / 0x100005803, disk logger 0x10000b500)
+* One entry per (path, inode, class of an "ignores itself" sender) for as long as a consumer still holds it: a client that has not been sent it, or the disk logger. A new event ORs its flags into the entry, which takes the new id. Once nobody holds it, flags start from zero.
+* The disk logger is a client with latency 30 s; it runs earlier when its queue is half full (0x1000139bf). So the "window" is not a number of seconds: on the Mac a create's flags carried into a rename 2 s and 10 s later, not 20 s or 45 s later, depending on the logger's phase. This replaces the earlier 4.1 s guess.
+* Replay: one event per path (flags ORed, latest id), sorted by path; the HistoryDone id is the highest id.
+* Never logged: volume-relative paths starting with `.Spotlight-V100`, `.fseventsd`, `.MobileBackups`, `Backups.backupdb`, or containing `/.ubd/` (0x100004e17).
+* Directory-level streams get the entry flags masked with `0x7e23f800`.
+
+## 7. Directory, ACL, pruning, unmount
+* ACL (0x100008e03), set on `.fseventsd` after `mkdir 0700` and on `fseventsd-config`: `acl_init(1)`, one ALLOW entry for group `everyone` (`ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C`), flags cleared, `ACL_READ_EXTATTRIBUTES`, `acl_set_file(ACL_TYPE_EXTENDED)`. Ours makes the same calls; darwinator does not store it yet.
+* There is no age rotation. Files close at 4 MB. The XPC activity `com.apple.fseventsd.daily` (0x1000106a6) prunes only a volume very low on space (`fsctl HFSIOC_GET_VERY_LOW_DISK` 0x4004681b; 786432 blocks on the Mac's APFS volume) and at most every 7 days (mtime of `fseventsd-config`): logs deleted, new UUID, `fseventsd-config` with the xattrs `fsevents.previous_uuid` and `fsevents.last_pruned_event_id`. An unreadable UUID also removes all old logs. Ours runs the same check from its own daily timer.
+* "UnmountPending" (0x1000121e0) is a DiskArbitration unmount approval: write the volume's log, approve. Clients see no event, and Apple's daemon never uses ioctl 0x80047368.
+
+## 8. Client access checks (0x100005edc, 0x10000b6ac)
+* A client with `com.apple.private.vfs.authorized-access`, and root, are not filtered.
+* Otherwise the delivery thread takes the client's uid and groups and `lstat`s each path, plus `sandbox_check file-read-metadata`; on ENOENT the parent must be readable, or the watched root owned by the client's uid. Mount and Unmount bypass the check.
+* darwinator has no per-thread ids (`pthread_setugid_np`), so ours evaluates the permission bits itself; entitlements come from `csops(pid, 7)` (images that boot with `kern.darwinator.entitlements=0` answer EINVAL: nobody is entitled).
+* `test/access.sh` as a normal user gives the same set on the Mac and on pearOS.
+
+## 9. Checks of 2026-12-24
+* Restart: events written on SIGTERM are replayed from disk.
+* Pruning (forced with `FSEVENTSD_PRUNE_SECONDS`, `FSEVENTSD_VERY_LOW_BLOCKS`): logs gone, UUID changed, `fseventsd-config` with both xattrs.
+* Unmount approval: on the Mac with Apple's diskarbitrationd (`test/datest.c` + `test/daunmount.c`, an HFS+ image) the unmount succeeds after the approval. On pearOS the approval runs and the log is written, but diskarbitrationd refused the unmount of a memory disk (`0xf8da0003`); a plain `umount` worked.
+* Finder on a running pearOS desktop: a file created from Terminal appears in the open window (Mach-O program: an `fsevents:` line in the Finder log; native `touch`: through the vnode source).
 
 ## NOT verified / not done
-* Kernel side: verified with the module of `feat/fsevents-kernel` on the lab VM (section 6); not merged into darwinator, not in the ISO, so the daemon is not part of the image yet (no job installed by `iso`).
-* Coalescing rule of Apple's daemon is approximated (same path within 4.1 s merges, a stream sends a batch after its latency, NoDefer after 100 ms).  Observed but not reproduced: with 4 s between a file's creation and its rename, Apple's rename event of the source still carries the creation flags; ours does not.  The order of events inside a replay (Apple: log page order, ours: ascending id) is not the same.
 * `FSEventsGetLastEventIdForDeviceBeforeTime`: the "+1" and the ctime rule come from one decompiled function and two observations.
-* Mount and unmount (2026-12-24): observed on macOS 26.7.2 with `hdiutil attach` / `detach` and a stream on `/Volumes`: after the folder events of the mount point one event with the volume's path and `kFSEventStreamEventFlagMount` (0x40), at the unmount 0x80. Ours does the same from EVFILT_FS and the mount table (lab VM, a memory disk). Kernel drops (`FSE_EVENTS_DROPPED`) reach the streams as `MustScanSubDirs | KernelDropped` (not provoked in a test).
-* Not implemented: the ACL on `.fseventsd`, rotation of old files (`com.apple.fseventsd.daily` XPC activity), `UnmountPending`, user drops, the `.fseventsd/sl-compat` file, `com.apple.fseventsd.resetlogs`, entitlement checks (Apple's binary contains the string `com.apple.private.vfs.authorized-access` and imports SecTask calls: what it checks of the client was not decompiled; ours uses the audit token only for uid and pid), `previous_uuid` handling, DiskArbitration volume tracking, big-endian log reading beyond the magic, the `fsevents.previous_uuid` xattrs.
-* The CI job on macOS only builds the probes and runs them against the runner's own Apple daemon; the differential runs on the lab VM by hand (`test/vm-run.sh`).
+* Kernel drops (`FSE_EVENTS_DROPPED`) reach the streams as `MustScanSubDirs | KernelDropped` (not provoked in a test).
+* Mount and unmount events: observed on macOS 26.7.2 (`hdiutil`), `Mount` 0x40 and `Unmount` 0x80 on the volume path; ours does the same from EVFILT_FS and the mount table.
+* The `.fseventsd/sl-compat` file, `com.apple.fseventsd.resetlogs`, user drops, big-endian logs beyond the magic, `sandbox_check`.
+* The CI job on macOS builds the probes and runs them against the runner's own Apple daemon; the differential runs on the lab VM are by hand (`test/vm-run.sh`).
