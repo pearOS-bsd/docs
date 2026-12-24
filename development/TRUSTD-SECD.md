@@ -249,3 +249,20 @@ types), no `EVRoots.plist` (no EV treatment: ExtendedValidation absent), no bund
 * Signing trustd (and the other Mach-O of the image) with Apple's entitlements on a Mac at build time (the helper's `FileHelp` entitlement, the XPC checks): `codesign` exists only on the Mac; decide whether iso's build does it on the Mac VM.
 * The image needs d's `mdnsresponder` job (name resolution for Network.framework / NSURLSession): trustd's https needs it; it is in d main, not yet in the image's job list.
 * Whether pearOS may contact Apple's update servers (valid.apple.com, mesu.apple.com, updates.cdn-apple.com) on its own: these are Apple's own distribution points for public trust data, the same files any Mac downloads; no identifier is sent except the user agent `com.apple.trustd/3.0` (Apple's string).  If the owner wants pearOS to use its own mirror instead, the server name is the `ValidUpdateServer` preference and one constant in `asset.m`.
+
+## 14. The whole trust store from Apple's open source (2026-12-24, Security `feat/open-trust-store`)
+
+Correction of sections 12 and 13: the 132 "Mac only" anchors, `Anchors.plist`, the EV roots, the CT log lists and the pinning list are **not** closed data.  apple-oss-distributions/security_certificates publishes
+`certificates/{roots,custom,platform,test-*}`, `constraints.json`, `EVRoots.json`, `certificate_transparency/log_list.json` and `Pinning/CertificatePinning.plist`; only `roots` had been imported.
+`Security/tools/certbundle.py` (BSD-2-Clause, Python) makes `/System/Library/Security/Certificates.bundle` from them the way Apple's `CertificateTool` does, and `build.sh` uses it, so the image has it by default.
+
+| against macOS 26.7.2's bundle (`tests/certbundle-compare.py`) | ours | Mac | difference |
+|---|---|---|---|
+| `Anchors/*.cer` | 290 | 290 | none |
+| `Anchors.plist` records (normalized subject, type, SHA-256, SPKI, policy OIDs) | 314 | 314 | none |
+| `TrustedCTLogs.plist` / `_nonTLS` | 57 / 33 | 57 / 33 | none |
+| `EVRoots.plist` (policy, root) pairs | 142 | 144 | the open tag (store 2026040100) is older than the Mac's (2026062400) |
+| `CertificatePinning.plist` entries | 52 | 52 | 2 differ, same reason |
+
+Public chains (6 sites, SSL, AIA, required OCSP, EV) with this bundle and no file of a Mac give the lines of macOS 26.7.2, `ExtendedValidation` included (`tests/e2e/evidence/open-bundle-real.txt`): the six EV lines that the image lacked in section 13 are closed.
+Not made: `certsTable.data`, `certsIndex.data`, `manifest.data`, `TrustStore.html` (trustd does not read them), the Valid snapshot (fetched over the air).
