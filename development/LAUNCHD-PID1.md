@@ -1,0 +1,113 @@
+# launchd as process 1 (FreeBSD rc removed)
+
+Status 2026-12-25: design and inventory.  Work in progress; see "State" at the end.
+
+## What a Mac does (evidence)
+
+`/sbin/launchd` of macOS 26.7.2 carries its boot description in the section `__TEXT,__config` (an XML property list; read with `otool -s __TEXT __config /sbin/launchd`):
+
+* `Boot`: a dictionary of **boot tasks**, run by launchd itself before it loads any daemon (`fsck`, `mount-phase-1`, `data-protection`, `mount-phase-2`, `init_featureflags`, `tzinit`, `dirhelper`, `dirs_cleaner`, `rc.server`, `rc.netboot`, `rc.cdrom`, `pre-reboot`, `shutdown-stall` ...).  Keys seen: `Program`, `ProgramArguments`, `RequireSuccess`, `RequireRun`, `AllowCrash`, `Async`, `RebootOnSuccess`, `PerformInBaseSystem`, `PerformAfterUserspaceReboot`, `SkipInNetBoot`, `AssumeSingleUserSuccess`.
+* `Bootstrap.Paths`: `/System/Library/LaunchDaemons` (then the cryptex and MDM folders); `ChildDefaults.PATH` = `/usr/bin:/bin:/usr/sbin:/sbin`.
+* Daemons have **no start order**.  A daemon that needs something asks for it (a Mach service is there before its job runs) or waits for it.  `StartInterval` / `StartCalendarInterval` replace cron (`com.apple.newsyslog` runs at minute 30).
+
+We do the same: ordered boot tasks built into launchd, everything else a property list in `/System/Library/LaunchDaemons`.
+
+## Early boot: how process 1 can start
+
+A Mach-O process 1 is not possible today: darwinator builds its system call table from the table of `init` ("init has no system call vector yet", `darwinator.c`), and the dyld and libSystem of the running system come from the cache disk, which is not mounted when the kernel starts process 1.  So:
+
+* **`/sbin/launchd` is a native FreeBSD program** (static, libc only; source `d/darwin/launchd/pid1/`).  It needs nothing but the root file system.  It runs the boot tasks, loads the property lists, supervises the daemons, owns the ttys, reaps orphans and does shutdown.
+* The **Mach bootstrap server** stays the Mach-O launchd (`d/darwin/launchd/launchd.c`), installed as `/usr/libexec/pearos/launchd-mach` and started by process 1 once the Mac side is ready.  The name is different on purpose: `pkill -x launchd` in a script must not reach process 1.  libxpc only asks that the bootstrap port answers as process 1, which darwinator already does.
+* Later step (not now): the native program loads darwinator, mounts the cache and `exec`s the Mach-O launchd, which takes over its job table.  That keeps one launchd, as on a Mac.
+
+## Loader and fallback
+
+The kernel tries the programs of `init_path` in order.  While this work is tested the default stays FreeBSD's `/sbin/init` with rc; launchd is selected with `init_path="/sbin/launchd:/sbin/init"`.  Once the launchd boot passes, that becomes the default in `iso` (`boot/loader.conf`), and `init_path=/sbin/init` typed at the loader is the fallback while rc is still in the image.
+
+## Process 1: duties
+
+| duty | how |
+|---|---|
+| console | opens `/dev/console` for itself and the boot tasks; log in `/var/log/launchd-pid1.log` |
+| reaping | `wait` loop for every child, orphans included (also `procctl` reaper) |
+| boot tasks | `/System/Library/xpc/launchd.plist` (ordered array `Boot`) |
+| daemons | `/System/Library/LaunchDaemons`, `/Library/LaunchDaemons` |
+| single user (`-s` from the loader) | only the tasks marked for single user, then `/bin/sh` on the console; when it exits, the normal boot goes on |
+| safe mode / rescue | `wsbsd_rescue` stays a daemon (watchdog) |
+| ttys | the `on` lines of `/etc/ttys` get their getty, respawned (serial console only; the screen belongs to the window server) |
+| shutdown | signals as FreeBSD sends them to process 1: `INT` reboot, `USR1` halt, `USR2` power off, `WINCH` power cycle, `TERM` single user, `HUP` reread; TERM to every job, `ExitTimeOut` (20 s), KILL, sync, unmount, `reboot(2)` |
+
+`shutdown(8)`, `reboot(8)`, `halt(8)` and the desktop's Shut Down keep working: they signal process 1 (`shutdown` sends `USR2`/`INT` directly, it does not run `rc.shutdown` itself).
+
+## Job format (what the converted scripts use)
+
+Keys that process 1 reads: `Label`, `Program` / `ProgramArguments`, `RunAtLoad`, `KeepAlive` (boolean or `SuccessfulExit`), `ThrottleInterval`, `EnvironmentVariables`, `UserName`, `WorkingDirectory`, `StandardOutPath`, `StandardErrorPath`, `Disabled`, `StartInterval`, `StartCalendarInterval`, `ExitTimeOut`.  Plain XML property lists.
+
+* A property list **with `MachServices`** is not started by process 1: the Mach launchd loads it.
+* A daemon runs in the **foreground** (no forking into the background, no pid file of its own).
+* Set-up work that a daemon needs is done at the start of its own script, then `exec` of the daemon.  Waiting for something (an interface, a file) is done in that script with a time limit.
+* No script sources `/etc/rc.subr`, uses `service`, `sysrc` or `rc.conf`.
+* Settings (the old `wsbsd_*` variables of `rc.conf`) are shell variables in `/etc/pearos.conf`.
+* Files in the repositories: property lists `iso/launchd/LaunchDaemons/`, scripts `iso/launchd/libexec/` (installed to `/usr/libexec/pearos/boot/`), boot task list `iso/launchd/boot.plist` (installed as `/System/Library/xpc/launchd.plist`).
+
+## Inventory
+
+The scripts that really run in the image (FreeBSD 14.5 `rcorder` over the image's `/etc/rc.d` and `/usr/local/etc/rc.d`, filtered by the image's `rc.conf` and the defaults), in order.  "A" and "B" are the two halves of the conversion.
+
+### Half A: early boot, storage, hardware, the Mac stack, session
+
+| rc script | needs | becomes |
+|---|---|---|
+| `dumpon`, `savecore` | swap | removed (live system has no dump device; crash reports are a later item) |
+| `sysctl`, `sysctl_lastload` | first / after modules | boot task `sysctl` (`/etc/sysctl.conf`), run before and after modules |
+| `hostid`, `hostid_save` | | boot task `hostid` |
+| `ccd`, `gbde`, `geli`, `geli2`, `mdconfig`, `mdconfig2`, `zfs*`, `growfs*` | | removed on the live image (nothing to configure) |
+| `fsck`, `root`, `mountcritlocal`, `mountlate`, `mountcritremote`, `bgfsck` | | boot tasks `fsck`, `mount-phase-1` (root read-write if the fstab says so), `mount-phase-2` (`/etc/fstab`) |
+| `swap`, `swaplate` | | boot task `enable-swap` |
+| `serial`, `syscons` | | removed |
+| `var`, `var_run`, `tmp`, `cleanvar`, `cleartmp`, `pearos_private` | mounts | boot task `private-volumes` (`/private/var` and `/tmp` in memory on a read-only root, `/var/run` emptied) |
+| `kldxref`, `kld`, `devmatch`, `devfs` | | boot tasks `kernel-modules` (`devmatch`) and `devfs-rules` |
+| `random` | | boot task `prng` |
+| `adjkerntz`, `rctl`, `iovctl`, `securelevel`, `dnctl`, `gptboot` | | `adjkerntz` in the boot task `sysctl`; the rest removed |
+| `ldconfig` | | boot task `ldconfig` |
+| `localpkg`, `local`, `FILESYSTEMS`, `NETWORKING`, `SERVERS`, `DAEMON`, `LOGIN` | | removed (rc placeholders) |
+| `devd` | | daemon `org.freebsd.devd` (`devd -f`, KeepAlive) |
+| `wsbsd_overlay` | var | boot task `overlay` |
+| `wsbsd_machrun` | overlay | boot task `machrun` |
+| `wsbsd_macdeps` | machrun | boot task `macdeps` |
+| `wsbsd_metal` | macdeps | daemon `org.pearos.metal-helper` |
+| `wsbsd_launchd`, `wsbsd_macstack` | macdeps, session | daemon `org.pearos.machstack` (starts `launchd-mach` and its jobs, KeepAlive) |
+| `wsbsd_nomac` | | daemon `org.pearos.nomac`, `Disabled` |
+| `wsbsd_applecmds` | macdeps | part of the boot task `macdeps` |
+| `wsbsd_gpu` | kernel modules, overlay | boot task `gpu` |
+| `wsbsd_kbdlight` | | daemon `org.pearos.kbdlight` |
+| `wsbsd_sound`, `mixer` | devfs | daemon `org.pearos.sound` (RunAtLoad, one shot) |
+| `wsbsd_bluetooth` | devd | daemon `org.pearos.bluetooth` |
+| `macdesktop` | gpu, macdeps | daemon `com.apple.WindowServer` (script: window server and sessions, stays in the foreground) |
+| `wsbsd_rescue` | mounts | daemon `org.pearos.rescue` |
+| `mkrootless` | | daemon `org.pearos.rootless`, only when the policy module is loaded |
+
+### Half B: network and system services
+
+| rc script | needs | becomes (proposed) |
+|---|---|---|
+| `hostname` | | part of the network daemon (`hostname` from `/etc/pearos.conf`) |
+| `netif`, `netoptions`, `ip6addrctl`, `static_arp`, `static_ndp`, `stf`, `bridge`, `routing`, `defaultroute` | devd, modules | daemon `org.pearos.network` (loopback, DHCP on wired interfaces; `configd` takes over as today).  `/etc/devd.conf` actions that call `service netif` must call the new script |
+| `resolv` | | part of the network daemon |
+| `wsbsd_wifi` | kernel modules | daemon `org.pearos.wifi`; `wpa_supplicant`, `hostapd` started by it, not by `service` |
+| `airportd` | network, Wi-Fi | `com.apple.airportd` (the image already has a plist with `MachServices`) |
+| `wsbsd_mdns` | network, macdeps | `com.apple.mDNSResponder` (Mach job); FreeBSD's package only without it |
+| `wsbsd_ssh` | network, overlay | daemon `com.openssh.sshd` (only with `ssh.enable`; used by the tests) |
+| `syslogd`, `newsyslog` | | daemons `com.apple.syslogd` (KeepAlive), `com.apple.newsyslog` (`StartCalendarInterval` minute 30) |
+| `cron` | | removed; `periodic` as `com.apple.periodic-daily` / `-weekly` / `-monthly` if wanted |
+| `dmesg`, `motd`, `os-release`, `virecover`, `utx`, `msgs` | | boot task or one-shot daemon; `msgs` removed; `utx boot` / `utx shutdown` keep the login records |
+| `usernoted` | | `com.apple.usernoted` (the image already has its plist) |
+| `vmware-kmod`, `vmware-guestd`, `vboxguest`, `vboxservice` (started by `macdesktop` with `onestart`) | | daemons `org.pearos.vmtools`, one script that looks at `smbios.system.product` |
+| `usbmuxd` (package, started by devd) | devd | daemon `org.pearos.usbmuxd` |
+| `pwcheck`, `nisdomain`, `kdc`, `kfd`, `kadmind`, `kpasswdd`, `ipropd_*`, `ipfw_netflow`, `auditdistd`, `hostapd` (disabled) | | removed |
+
+Not in either half: the per-user LaunchAgents (the session launchd `/usr/libexec/launchd`, started by `macdesktop`) stay as they are.
+
+## State
+
+* 2026-12-25: this document; implementation started.
