@@ -269,3 +269,30 @@ there because no containermanagerd runs.
 
 Not written: `container_traverse_*`, `container_paths_*`, `container_perfect_hash_*`, log replication and the test seams (used by containermanagerd itself).  The
 library therefore must not replace the cache's copy where Apple's containermanagerd runs.
+
+## The commands on our own root, after the missing parts (2026-12-25, later)
+
+Same method (private FreeBSD 14.5 VM, `use_cache=0`, 869 cases recorded on macOS 26.7.2, `opendirectoryd` and `sysmond` under the launchd of d).
+
+| root | identical |
+|---|---|
+| before (full root + `cache-libs`) | 770 of 869 |
+| + CoreFoundation, ICU, terminfo, `opendirectoryd`, `everyone` group, `man`, `strip` | 783 of 869 |
+| + SecTask calls, `sysmond` + `libsysmon`, `pgrep` signed, PAM modules | 789 of 869 |
+
+| part | where | checked |
+|---|---|---|
+| CoreFoundation at its Mac path, naming libSystem, libobjc, libicucore | CoreFoundation `--needed`, `--syslibroot`; iso system root | every undefined symbol is exported by the root; `mtree` cases |
+| `Security.framework`, two calls only (`libarchive`) | Security `sectask-only/`; iso | same lines as Apple's on macOS; `bsdtar`, `cpio` run |
+| `sysmond`, `libsysmon` | d `darwin/sysmond`, libsystem `src/closed/sysmon` | on macOS both ways: our library with Apple's daemon, our daemon gives the rows of Apple's; `pgrep`, `pkill` under darwinator |
+| terminfo | thirdparty `cache-libs` (Apple's `terminfo.src`) | 2684 entries as the Mac; `less`, `more`, `ul` |
+| `man`, `manpath`, `strip` | cmds | on macOS; `strip` cases |
+| PAM modules `group`, `launchd`, `nologin`, `rootok`, `uwtmp` | Security `build-pam.sh`, `install.sh` | built and loaded by libpam; their behaviour is not tested one by one |
+
+The 80 that differ: `nohup` (no `_vprocmgr_detach_from_console` in the launchd of d), `su` (`pam_opendirectory` needs
+`OpenDirectory.framework`, not in this root), `ipcs -M` (no `kern.sysv.ipcs.shm` sysctl in darwinator); the other 77 are
+`ls`, `du`, `df`, `stat`, `mtree`, `pax`, `tar`, `cpio`, `find`, `chmod`/`chflags` + `ls`, host and user names: file system and
+machine (read by group, not each one proven).
+
+Not done: an image has not been built with these steps.
+

@@ -41,15 +41,17 @@ Also not done: `getattrlist`/`setattrlist` with `ATTR_CMN_EXTENDED_SECURITY`, in
 
 ## Differences that stay
 * Directory order, sizes, link counts, access times and `df`: UFS/tmpfs, not APFS.  This covers `ls`, `du`, `stat`, `mtree`, `pax`, `tar`, `cpio`.
-* `less`, `more`, `ul`: the lab has no macOS terminfo database (the output is right, stderr is full of termcap warnings).
+* `less`, `more`, `ul` need the terminfo database (`thirdparty/cache-libs` compiles Apple's).
 * `uname`, `hostname`, `logname`, `id -G`: the lab machine, not the command.
+
+`pgrep` and `pkill` work with `sysmond` (d) when signed with `com.apple.sysmond.client` (`cmds` does that). Putting the commands at
+`/bin` and `/usr/bin`: [CMDS-IN-BIN.md](CMDS-IN-BIN.md).
 
 ## Built, but not working on pearOS yet
 | command | what happens | what is missing |
 |---|---|---|
-| `su` | `pam_start: system error` | the Mac's PAM configuration and modules |
+| `su` | `pam_start: system error` without the dyld cache | `OpenDirectory.framework` for `pam_opendirectory`; the Mac's `/etc/pam.d/su` (FreeBSD programs read the same folder) |
 | `nohup` | `can't detach from console: Invalid argument` | the background session in `launchd` |
-| `pgrep`, `pkill` | `sysmond service not found` | `sysmond` |
 | `mount -t X` | runs `/Library/Filesystems/X.fs/.../mount_X` | those bundles (listing with `mount` works) |
 | `netstat -s -p udp` | `sysctl: Cannot allocate memory` | the statistics sysctl in `darwinator`'s network layer |
 | `memory_pressure` | `memorystatus_get_level` not implemented | the call in `darwinator` |
