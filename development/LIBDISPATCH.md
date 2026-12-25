@@ -1,12 +1,12 @@
-# libdispatch.dylib as Mach-O (2026-12-15)
+# libdispatch.dylib as Mach-O
 
-Part of [NO-MAC-ROADMAP.md](NO-MAC-ROADMAP.md) step 3.  Repository: `pearOS-bsd/libdispatch`, branch `feat/macho-dylib` (not merged).
+Part of [NO-MAC-ROADMAP.md](NO-MAC-ROADMAP.md) step 3.  Repository: `pearOS-bsd/libdispatch`.  The image builds it and uses it by default (`wsbsd_runtime="own"`).
 
 ## What it is
 
 Apple's open libdispatch (`libdispatch-1542.100.32`; macOS 26.7.2 has 1542.160.2, which is not published) built on FreeBSD with llvm21 as
 `/usr/lib/system/libdispatch.dylib`: install name, versions, ObjC classes (`OS_dispatch_*`), vtables laid out with Apple's own `libdispatch.order`, the
-aliases of `libdispatch.aliases`, and **exactly the 408 symbols that the Mac's library exports** (diff of the export lists is empty; the Mac's list was
+aliases of `libdispatch.aliases`, and exactly the 408 symbols that the Mac's library exports (diff of the export lists is empty; the Mac's list was
 read from the export tries of the dyld cache on the laptop, names only).  No Apple binary is used or stored: the headers come from the open sources of
 `dyld/tools/sdk` (xnu, libpthread, libplatform, libmalloc, Libc).
 
@@ -38,23 +38,14 @@ swift-corelibs-libdispatch.
 | GitHub macos-26-intel | identical; corelibs 32 pass, one flaky timing test (`dispatch_after`, passed in the next run) |
 | GitHub macos-15-intel | identical (the watchdog SPI lines are dropped there: macOS 15 has none) |
 
-Whole session (throwaway VM, `test/session-mac.sh`): `launchctl setenv DYLD_LIBRARY_PATH` in the login session, Finder / Dock / SystemUIServer / Control
-Center / Notification Center restarted, TextEdit, Calculator, Preview, System Settings, Safari, Terminal opened.  `vmmap` shows ours mapped in every one of
-them, about 40 processes of the machine had it (cfprefsd, mdworker, XPC services), the screen looked normal (screenshot kept in `~/.pear/wf/libdispatch/tmp`,
-not in a repository).  Control Center crashed at start in BoardServices (`+[BSServiceConnectionEndpoint _endpointForDomain:service:instance:]`) after
-`killall`: it does so identically with `DYLD_LIBRARY_PATH=/usr/lib/system/introspection` (Apple's own build), so it comes from the restart under an
-override, not from our library; with no override nothing crashed.
+Whole session (`test/session-mac.sh`, a Mac VM): with `DYLD_LIBRARY_PATH` set by `launchctl setenv`, the daemons (cfprefsd,
+lsd, mdworker ...) and applications started with `open --env` map ours. Finder, Dock, SystemUIServer, Control Center and
+Notification Center restarted by `killall` do not receive the variable and keep Apple's. Control Center crashed at start
+in BoardServices after `killall`, and does so identically with Apple's own build under an override.
 
 ## Not done and not verified
 
-* Not run on pearOS (darwinator).  It needs libobjc (branch `feat/objc4` of `libobjc`), `libc++abi`, many more libSystem exports (183 undefined symbols; all
-  resolve in the Mac's libSystem family, the open libsystem build exports 68 on demand) and `libdispatch_init` called from libSystem's initializer
-  (`libsystem/src/libsystem/init.c` says it is not started yet).  `DISPATCH_SEND_ACTIVITY_IN_MSGV=1` needs `mach_msg2` with an aux header in darwinator.
 * Not put in place of the cache copy: the system volume is sealed and the dyld cache must not be modified; the override is per process or per login session.
 * Not built: the introspection and profile variants, `libswiftDispatch` (the Swift overlay; the Mac's is used), arm64.
 * Behaviour is shown for what the programs above exercise.  Dispatch is about 300 exported functions: not each one is compared.  Data symbols
   `_dispatch_queue_offsets` and `_dispatch_allocator_layout` have the same bytes as the Mac's.
-
-## Correction (2026-12-16, libobjc round)
-The whole-session run above set the variable with `launchctl setenv`; a re-check with `vmmap | grep DIR` (see LIBOBJC.md) shows that Finder, Dock, SystemUIServer, ControlCenter and NotificationCenter restarted by `killall` do NOT receive it (launchd starts them without it) and keep Apple's libraries.  What took ours: the daemons (cfprefsd, lsd, mdworker ...) and applications started with `open --env DYLD_LIBRARY_PATH=DIR`.  Treat "ours mapped in every one of them" as true only for those.
-

@@ -1,8 +1,8 @@
-# Our own windows and texts: no Apple nib, storyboard or loctable at run time (2026-12-19)
+# Our own windows and texts
 
-Owner decision 2026-12-18 ("extrase si refacute"): the apps must not depend on Apple's nib / storyboard / loctable files at run time.  What a nib describes is extracted **as data** (geometry, controls, classes, texts as shown, fonts, key equivalents, picture names), measured on macOS 26.7.2 by walking the live view tree, and rebuilt as our own: a layout file kept in the app (`apps/<app>/layout/*.json`, BSD-2-Clause, a fact about a layout, not Apple's nib) built into windows by `apps/common/PearLayout.h`; the English texts are our own `Resources/en.lproj/*.strings` written from the observed wording.  Nothing of Apple is copied: pictures are SF Symbol names, no nib, no image.  Dev switch `PEAR_APPLE_RESOURCES=1` loads Apple's nib / loctable for comparison; the default is off.  No code was decompiled: the nib is decoded by AppKit itself on the Mac VM.
+The apps do not depend on Apple's nib, storyboard or loctable files at run time.  What a nib describes is extracted **as data** (geometry, controls, classes, texts as shown, fonts, key equivalents, picture names), measured on macOS 26.7.2 by walking the live view tree, and rebuilt as our own: a layout file kept in the app (`apps/<app>/layout/*.json`, BSD-2-Clause, a fact about a layout, not Apple's nib) built into windows by `apps/common/PearLayout.h`; the English texts are our own `Resources/en.lproj/*.strings` written from the observed wording.  Nothing of Apple is copied: pictures are SF Symbol names, no nib, no image.  Dev switch `PEAR_APPLE_RESOURCES=1` loads Apple's nib / loctable for comparison; the default is off.  No code was decompiled: the nib is decoded by AppKit itself on the Mac VM.
 
-## Tools (`apps/layouttool`, apps main)
+## Tools (`apps/layouttool`)
 
 | tool | job |
 |---|---|
@@ -14,13 +14,13 @@ Owner decision 2026-12-18 ("extrase si refacute"): the apps must not depend on A
 | `common/PearApple.h` | `PearAppleResources()`: env `PEAR_APPLE_RESOURCES=1`; `SystemNib.h` (`PearSystemNib`) and `SystemBundle.h` (`PearBundleString`) read Apple's nib / loctable only then; `PearBundleString` reads the app's own table first |
 | `layouttool/compare-tree.py` | our window (default) against the window of Apple's nib (`PEAR_APPLE_RESOURCES=1`), every view within a tolerance (1 point) |
 
-Mac VM procedure: `macvm-turn` session (one job per turn, TCC granted in the prelude, `tccd.system` kicked), the sources sent by tar, a step per request: build, `walk`, run each app twice with `PEAR_DUMP_TREE`, screenshots, compare on the laptop.
+To verify on a Mac: build, run `walk`, run each app twice with `PEAR_DUMP_TREE` (with and without `PEAR_APPLE_RESOURCES=1`), compare with `compare-tree.py`.
 
-## Inventory: what each app read from Apple at run time (before this work) and what it reads now
+## Per app
 
-Sizes are those of the files in the bundle on macOS 26.7.2 (KB), only the files the app touches.
+The Apple files each app would read (sizes on macOS 26.7.2, KB) and what it reads.
 
-| app | nib / storyboard | loctable strings | pictures | now |
+| app | Apple nib / storyboard | Apple loctable strings | Apple pictures | ours |
 |---|---|---|---|---|
 | bluetoothuiserver | JustWorks 14, NumericComparison 15, InsecureDevice 12, Passkey 26 (67) | none used | BluetoothIcon.png 657, Bluetooth.tiff 17 (via the nibs) | `layout/BluetoothUIServer.json` 6 windows; SF Symbol; nothing read |
 | captivenetworkassistant | CNAWindowController 12 | Localizable 133 (20 keys) | lock image (AppKit) | `layout/CNAWindowController.json`; `Resources/en.lproj` 20 keys |

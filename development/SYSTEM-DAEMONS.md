@@ -1,27 +1,19 @@
-# System daemons and libraries: configd, Libnotify, syslog, copyfile, removefile
+# copyfile, removefile, Libnotify, syslog
 
-Goal (owner, 2026-12-15): ours must be able to take the place of Apple's on the macOS VM without anyone noticing.
-Same names, install paths, exported symbols, wire protocols, file formats, behaviour.  This page records, for five
-Apple open source projects, what we have, what was measured, and what is not done.  Written 2026-12-15 by the
-`system-daemons` work (branches `system-daemons` of `libsystem`, `SystemConfiguration`, `docs`).
+The aim is that ours can take the place of Apple's on macOS without anyone noticing: same names, install paths,
+exported symbols, wire protocols, file formats and behaviour.
 
-## Summary
+| project | Apple name | source | state |
+|---|---|---|---|
+| copyfile | `libcopyfile.dylib` | `libsystem/upstream/copyfile`, unmodified | 11 of 11 exports, all tested behaviour identical |
+| removefile | `libremovefile.dylib` | `libsystem/upstream/removefile`, unmodified | 14 of 14 exports, identical |
+| Libnotify client | `libsystem_notify.dylib` | `libsystem/upstream/Libnotify`, unmodified | 23 of 23 exports, identical |
+| notifyd | `/usr/sbin/notifyd` | `d/darwin/notifyd` (our own, BSD) | answers 25 message ids of the 31 MIG routines |
+| syslog | `libsystem_asl.dylib`, `syslogd`, `aslmanager` | `libsystem/upstream/syslog`, unmodified | `libsystem_asl` 219 of 219 exports; `syslogd` not built, the image runs FreeBSD's |
 
-| project | where it lives (Apple name) | source in our repos | built | compared with Apple's | state |
-|---|---|---|---|---|---|
-| copyfile | `libcopyfile.dylib` (`/usr/lib/system`) | `libsystem/upstream/copyfile` (pristine, `9f91eb6`) | yes, unmodified, private dylib | same program against both: 618 output lines identical; ours injected into real processes | **11 of 11 exports**, all behaviour tested identical |
-| removefile | `libremovefile.dylib` | `libsystem/upstream/removefile` (pristine, `ff74f69`) | yes, unmodified | same | **14 of 14 exports**, identical |
-| Libnotify client | `libsystem_notify.dylib` | `libsystem/upstream/Libnotify` (pristine, `715d461`) | yes, unmodified sources + MIG stubs, private dylib | one program against both, talking to the real notifyd of the host: 50 lines identical, both directions of the wire protocol; `notifyutil` run with ours injected | **23 of 23 exports**, tested on the Mac VM (macOS 26.7.2 x86_64) |
-| notifyd (daemon) | `/usr/sbin/notifyd` | `d/darwin/notifyd` (our own, BSD) and `upstream/Libnotify/notifyd` (Apple's, not built) | ours only | `notifytest` against the libSystem of the Mac | answers 25 message ids of the 31 MIG routines; not a port of Apple's notifyd |
-| syslog | `libsystem_asl.dylib`, `/usr/sbin/syslogd`, `aslmanager`, `newsyslog`, `syslog` | `libsystem/upstream/syslog` (pristine, `69d8586`) | no | no | sources only; nothing built |
-| configd | `SystemConfiguration.framework`, `/usr/libexec/configd`, `scutil`, `scselect` | `SystemConfiguration/upstream/configd` (pristine, `585b7f2`) | no | export inventory only (macOS CI) | of 1125 exports of the system framework, 1059 are named in Apple's open source; 66 are not (VPNConfiguration*, a few keys); nothing built |
+configd is in [CONFIGD.md](CONFIGD.md).
 
-"A stub is not an implementation": the 11 + 14 + 23 exports are the real code of Apple's open source built as it is, not stubs.
-Fraction of the needed symbols: copyfile 11/11, removefile 14/14, libsystem_notify 23/23.  Not implemented at all (sources
-stored only): libsystem_asl and syslogd, SystemConfiguration and configd, and the full Apple notifyd (ours is a smaller
-daemon of our own).
-
-## copyfile and removefile (done as one coherent slice)
+## copyfile and removefile
 
 Both are plain C over libSystem, so the cleanest "replacement" is Apple's own open source built unmodified.
 
@@ -36,7 +28,7 @@ Both are plain C over libSystem, so the cleanest "replacement" is Apple's own op
   with RECURSIVE, KEEP_PARENT, confirm/error callbacks and their order, SKIP, secure passes, `removefileat`, cancel,
   bad state keys), and prints return values, `errno`, modes, sizes, content hashes, xattrs and callback traces.  The
   two transcripts are diffed.  `LIB` lines (not diffed) print `dladdr` of the entry point, which proves which file
-  answered.  Result on macOS 26 (GitHub runner, arm64): **identical**.
+  answered.  Result on macOS 26 (GitHub runner, arm64): identical.
 * Test `make exports`: `dyld_info -exports` of the system library against ours: libcopyfile 11/11, libremovefile 14/14,
   nothing only on one side.
 * Test `make interpose-test`: ours (every entry point renamed `pear_<name>`, injected with `DYLD_INSERT_LIBRARIES` and
@@ -63,68 +55,37 @@ binaries (macdeps).  Nothing here changes that.
 
 ## Libnotify (notify(3)) and notifyd
 
-**Client library, done as a second slice** (`libsystem/src/libnotify`, `make test`, CI `libnotify (macOS)`, also run on the Mac VM):
-* Built from `upstream/Libnotify` unmodified: `libnotify.c`, `notify_client.c`, `table.c`, the MIG client stubs generated by
-  `mig` from `notify_ipc.defs` and `notify_old_ipc.defs`, and `os/collections` (`libsystem_collections`) from our copy of Apple's
-  Libc (`upstream/Libc/collections`).  The private headers the SDK lacks are small shims in `shim/` (atomics, alloc_once,
-  assumes, log simple, bootstrap_priv, xpc private, lock/reason); `notify_probes.h` is generated with `dtrace -h`.
-* `os_alloc_once(OS_ALLOC_ONCE_KEY_LIBSYSTEM_NOTIFY, ...)` is replaced by a private allocation on purpose: with Apple's key,
-  our copy would share the globals of the system's libsystem_notify in the same process.
-* Export list: the 23 symbols the system library exports (`dyld_info -exports`, same as Apple's `GCC_SYMBOLS_PRIVATE_EXTERN`
-  build); **23 of 23 are defined by ours**, nothing extra exported.
-* `test/notify_compat.c` loads one library by path and runs: register check/plain/signal/file descriptor/mach port/dispatch,
-  post, check semantics (first check true, then false), state get/set (64 bit), suspend/resume, cancel, bad tokens, NULL and
-  empty names, two registrations of one name, state shared per name.  Both talk to the **real notifyd of the host**.  Result:
-  50 transcript lines, **identical** (macOS 26.7.2 x86_64 on the Mac VM; the arm64 runner result is in the CI log).  A third
-  run registers with ours and posts with the system's library (and the reverse for state): works, so the wire protocol is
-  compatible in both directions.
-* `make interpose-test` (Mac VM, SIP off): Apple's own `/usr/bin/notifyutil` (a platform binary) is started with
-  `DYLD_INSERT_LIBRARIES` pointing at our dylib (every export renamed `pear_<name>` and routed by an interpose table).  Ours
-  watches while the system's `notifyutil -p` posts: the watcher gets it; the system's `notifyutil -1` watches while ours
-  posts: it gets it.  The interposer log lists `notify_register_mach_port`, `notify_post`, `notify_register_plain`,
-  `notify_set_state`, `notify_cancel -> ours`.  State written by ours and read by the system's `notifyutil -g` printed 0 (the
-  state of a name does not outlive its last registration; not compared with the system-only case, so not claimed).
-* Evidence for the shims: `bootstrap_look_up2(..., flags)` is called with `r8d = 8` (`BOOTSTRAP_PRIVILEGED_SERVER`) in the
-  system library (`dyld_info -disassemble`).  Still from memory, not verified: `OS_UNFAIR_LOCK_DATA_SYNCHRONIZATION`,
-  the `OS_REASON_*` numbers (fault path only), the `xpc` event publisher declarations (notifyd side only).
+The client library (`libsystem/src/libnotify`, `make test`, CI `libnotify (macOS)`):
 
-**notifyd (the daemon)**: `d/darwin/notifyd` (our own, BSD) serves the real client library of libSystem (subsystem 1000).  Of the
-31 routines of `notify_ipc.defs`, 25 message ids are handled.  Not done: `monitor_file_2`, `regenerate`, the `_filtered_*` family
-(sandbox), `dump`, the special names (`com.apple.system.notify.service.*`), access control by uid.  It is not a port of Apple's
-`notifyd` (`upstream/Libnotify/notifyd`, 5000 lines, needs sandbox, os_log, XPC events and many private headers).  Next step:
-run our `libnotify_pear.dylib` client against OUR notifyd on FreeBSD, and Apple's `notifyutil`/clients against it.
+* Built from `upstream/Libnotify`: `libnotify.c`, `notify_client.c`, `table.c`, the MIG client stubs from
+  `notify_ipc.defs` and `notify_old_ipc.defs`, and `os/collections` from Apple's Libc. Private headers the SDK lacks are
+  small shims in `shim/`; `notify_probes.h` is made with `dtrace -h`.
+* `os_alloc_once(OS_ALLOC_ONCE_KEY_LIBSYSTEM_NOTIFY)` is replaced by a private allocation, so our copy does not share
+  globals with the system library in one process.
+* `test/notify_compat.c` loads one library by path and runs: register (check, plain, signal, file descriptor, mach
+  port, dispatch), post, check semantics (first check true, then false), 64-bit state, suspend and resume, cancel, bad
+  tokens, NULL and empty names, two registrations of one name. Both libraries talk to the host's real notifyd: 50 lines,
+  identical on macOS 26.7.2 x86_64. Registering with ours and posting with the system's (and the reverse for state)
+  works.
+* `make interpose-test` (SIP off): Apple's `/usr/bin/notifyutil` with ours injected watches and posts both ways. State
+  written by ours and read by the system's `notifyutil -g` printed 0 (not compared with the system-only case).
+* `bootstrap_look_up2` is called with flags 8 (`BOOTSTRAP_PRIVILEGED_SERVER`). `OS_UNFAIR_LOCK_DATA_SYNCHRONIZATION`,
+  the `OS_REASON_*` numbers and the `xpc` event publisher declarations are from memory, not verified.
+
+notifyd: `d/darwin/notifyd` serves libSystem's client library (subsystem 1000). Not done: `monitor_file_2`,
+`regenerate`, the `_filtered_*` family, `dump`, the `com.apple.system.notify.service.*` names, access control by uid.
+It is not a port of Apple's notifyd (`upstream/Libnotify/notifyd`, about 5000 lines, needs sandbox, os_log, XPC events
+and private headers).
 
 ## syslog (ASL)
 
-`upstream/syslog` holds `libsystem_asl`, `syslogd`, `aslmanager`, `newsyslog`, the `syslog` tool.  On macOS 26 `syslogd`
-still exists but logging is the unified log; `asl_*` calls are kept for old programs.  Nothing built.  The shims in
-`CoreFoundation/compat/apple/asl.h` and `Security/compat/asl.h` are declarations only.  Decision: take `libsystem_asl`
-first (it is what real programs import), `syslogd` second; both as the same "private dylib, diff against the system's"
-slice used for copyfile.
+`libsystem_asl` is built by `libsystem/tools/small-libs.sh`; `test/asl_test.c` prints the same lines on macOS 26.7.2 and
+in our full system root. There is no syslogd in that root, so delivery is not checked. The image runs FreeBSD's
+`syslogd` (launchd job `com.apple.syslogd`). The `asl.h` shims in `CoreFoundation` and `Security` are declarations only.
 
-## configd / SystemConfiguration
+## Not done
 
-`SystemConfiguration/upstream/configd` is the full Apple source (405 files).  `tools/inventory.sh` (macOS CI, workflow
-`inventory (macOS)`) counts the exports of the system framework (macOS 26, arm64e runner): **1125 exports; 1059 are named in
-`upstream/configd/SystemConfiguration.fproj` (94 %); 66 are not** (the `VPNConfiguration*` family and a few `kVPN*` /
-`kSCDynamicStoreUseHostServer` keys: closed code).  That says the source to build the framework from exists; it is not built.
-The daemon needs `SCDynamicStore` over MIG (`config.defs`), plugins (`IPMonitor`, `KernelEventMonitor`, `PreferencesMonitor` ...)
-that use IOKit, `getifaddrs` and BSD routing sockets (the BSD side exists on FreeBSD, with differences), and `notify` (now available
-as an Apple-built client).  Nothing built.
-
-## Not done (and why)
-
-* syslog and configd are not built: each needs a chain of private-header shims like the ones found for Libnotify (about 12
-  CI/VM cycles each), and the macOS CI queue was 5 to 10 minutes per cycle.
-* The shims marked "not verified" above, and `QTN_*` values in the copyfile shim.
-* Not run on FreeBSD: all of this is Mach-O code that runs in the Mac's libSystem world.  What the FreeBSD side still needs is
-  our notifyd to be checked against `libnotify_pear.dylib` and Apple's clients (see the Libnotify section).
-* `make interpose-test` needs SIP off for platform binaries; the copyfile and libnotify ones were run on the Mac VM (the VM was
-  started with `reims-ctl start mac` under `flock /tmp/macvm.lock`, 8 GB, nothing replaced on its disk: the test files lived in
-  `~/pear-wf-system-daemons`, removed afterwards; VM shut down and stopped).  `/bin/cp` with ours injected: the interposer log
-  shows `fcopyfile` and `copyfile_state_alloc -> ours` and the copied tree (with an extended attribute) equals the system's.
-  `/usr/bin/ditto` with ours injected loaded the interposer but did not call the interposed entry points that we log (it copies
-  another way), so ditto is not claimed.
-* Earlier in the run the lock `/tmp/macvm.lock` was held by another agent; two read-only ssh commands (`uname`, `csrutil
-  status`, `uptime`) were sent to the running VM before that was noticed.  No change was made.
-* x86_64 and arm64: the Mac VM is x86_64, CI is arm64; the Makefiles use `uname -m`.
+* Apple's `syslogd` and `aslmanager`.
+* The unverified shim values above and the `QTN_*` values of the copyfile shim.
+* `ditto` with our copyfile injected did not call the interposed entry points, so it is not claimed.
+* The Mac tests run on x86_64 (Mac VM) and arm64 (CI).

@@ -1,4 +1,4 @@
-# Open-source libraries of the dyld cache, built by us (2026-12-23)
+# Open-source libraries of the dyld cache, built by us
 
 The libraries under `/usr/lib` that macOS keeps in the dyld shared cache and whose source is open.
 Code: `thirdparty/cache-libs` (and `libsystem`, `thirdparty/icu`, which did some of them earlier).
@@ -45,10 +45,10 @@ only `tccd` (libsqlite3) and `lsregister` (libbsm) link one of them directly.
 | libcmark-gfm | 223 / 223 | swift-cmark, branch gfm (Apple's fork) | same | same |
 | libpam.2 | 56 / 56 | Apple OpenPAM | same | as Apple's there (pearOS has no `/usr/lib/pam` modules) |
 | libbsm.0 | 180 / 180 | Apple OpenBSM-21 + `compat/bsm_apple.c` | same | as Apple's there |
-| libcrypto.46, libssl.48 | 3816/3816, 318/318 | LibreSSL 3.3.6 (upstream) + `patch.py` | same, AES-GCM included | same before the AES-GCM change |
+| libcrypto.46, libssl.48 | 3816/3816, 318/318 | LibreSSL 3.3.6 (upstream) + `patch.py` | same, AES-GCM included | same (AES-GCM change not re-run) |
 | libcurl.4 | 93 / 93 | Apple curl 8.7.1 | same (file, local HTTP, URL API) | as Apple's there (its `file://` and HTTP fail the same way) |
 | libcups.2 | 606 / 606 | Apple cups + `compat/cups_apple.c` | same (no server) | same |
-| libsqlite3 | **367 / 370** | SQLite 3.51.0 + `compat/sqlite_apple.c` + `patch.py` | same | not repeated after this round |
+| libsqlite3 | 367 / 370 | SQLite 3.51.0 + `compat/sqlite_apple.c` + `patch.py` | same | not repeated after the newest names |
 | libmd | 51 / 51 | Apple libmd | same | loaded by Apple's `md5`/`sha*` |
 | libxo | 128 / 128 | Juniper libxo 1.6.0 + `compat/xo_apple.c` | same | loaded by Apple's `df`, `w`, `wc` |
 | libsbuf | 29 / 29 | FreeBSD 14.0 `sbuf(9)` under macOS's `usbuf` names | same | loaded by Apple's `apply`, `w` |
@@ -56,7 +56,7 @@ only `tccd` (libsqlite3) and `lsregister` (libbsm) link one of them directly.
 | libiconv.2, libresolv.9 | as in `libsystem` | `libsystem`'s build scripts | same | loaded by Apple's commands |
 | libapple_nghttp2 | 182 / 182 | nghttp2 1.68.1 + `patch.py` | same | loaded by the desktop |
 | libcoretls_cfhelpers | 21 / 21 | Apple coreTLS 167 | same (version conversions, buffers) | loaded by the desktop |
-| libmecab | **80 / 82** | MeCab 0.996 (upstream) | version and errors only (no dictionary) | same |
+| libmecab | 80 / 82 | MeCab 0.996 (upstream) | version and errors only (no dictionary) | same |
 
 Done earlier: libicucore (`thirdparty/icu`), libiconv, libcharset, libresolv, libdnssd, libmacho,
 libcopyfile (`libsystem`).
@@ -76,7 +76,7 @@ libcopyfile (`libsystem`).
 | `_sqlite3_apple_archive`, `_apple_archive_type`, `_apple_unarchive` | about 2 500 instructions of an archive format of Apple's (file copy or SQL dump, libcompression); nothing in the cache imports them |
 | `mecab_get_feature`, `mecab_get_lastname_length` | read from Apple's binary: they decode Apple's compressed UTF-16 dictionary format, which upstream MeCab does not have (nodes and dictionaries differ) |
 
-## Round of 2026-12-24: how the new names behave
+## Apple-specific behaviour
 
 * `sqlite3_key*`, `rekey*`, `activate_see`: Apple turns encryption on only with the entitlement
   `com.apple.private.sqlite.sqlite-encryption`, else `SQLITE_MISUSE`.  Ours always answers as without
@@ -124,23 +124,22 @@ A private launchd started as the image's `rc.d/wsbsd_macstack` does with `wsbsd_
 
 ## In the image
 
-The default since 2026-12-24: `iso/build.sh` (`CACHE_LIBS=own`) installs the release `cache-libs` of
-`thirdparty` under `/usr/local/lib/pear-cache-libs` without the two partial libraries (sqlite3, mecab),
-and `rc.conf` `wsbsd_cachelibs="own"` puts it in `DYLD_LIBRARY_PATH` of the desktop (`mac`: the cache's).
-`rc.d/wsbsd_macdeps` first runs `dyldcheck` with it (else the cache's stay) and moves the ELF stand-ins
-out of the framework paths: with any `DYLD_LIBRARY_PATH` dyld looks at the files on disk first.
+`iso/build.sh` (`CACHE_LIBS=own`, default) installs the release `cache-libs` of `thirdparty` under
+`/usr/local/lib/pear-cache-libs`, without the two partial libraries (sqlite3, mecab). `wsbsd_cachelibs="own"` in
+`/etc/pearos.conf` puts it in the desktop's `DYLD_LIBRARY_PATH` (`mac` keeps the cache's). The boot task `macdeps`
+first runs `dyldcheck` with it (else the cache's stay) and moves the ELF stand-ins out of the framework paths, because
+with any `DYLD_LIBRARY_PATH` dyld looks at files on disk first. The same release also goes into the system root
+`/usr/share/pearos/system-root`.
 
-Test (dv26.iso in a 4 GB VM with cache6.img, libraries and scripts put in by hand, no image built):
-Dock and Finder map our 21 libraries; a restarted desktop shows the menu bar (7 windows at the menu
-levels), 62 windows and the Dock, as with Apple's libraries.  Crashes in one restart are the same kind
-both ways (Finder and lsd once; sometimes ControlCenter); after three or more restarts in one boot the
-menu bar stays away with Apple's libraries as with ours.
+In a VM with these libraries Dock and Finder map 21 of ours and the restarted desktop shows the menu bar, windows and
+Dock as with Apple's. Crashes on a restart (Finder, lsd, sometimes ControlCenter) and a menu bar that stays away after
+three restarts in one boot happen with both.
 
 ## Not verified
 
-* No image was built: the new defaults of `build.sh` and `rc.d` did not run at boot.
+* No ISO has been built with these defaults.
 * Only the desktop's start was looked at, not the applications.
-* The quarantine flag values in `compat/quarantine.h` (used when libarchive restores quarantine) are not
-  checked against Apple's library.
-* Packet capture on a live interface (libpcap), network code of libxml2, and thread safety were not tested.
+* The quarantine flag values in `compat/quarantine.h` (used when libarchive restores quarantine) were not checked
+  against Apple's library.
+* Packet capture on a live interface (libpcap), libxml2's network code and thread safety were not tested.
 * x86_64 only, built with the public SDK, signed ad hoc.
