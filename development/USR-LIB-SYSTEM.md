@@ -4,6 +4,12 @@ Measured 2026-12-25 against macOS 26.7.2 (25G332, x86_64 dyld cache), `libsystem
 `PEAR_EXTERNAL`) plus the libdispatch, libxpc, libunwind and libcompiler_rt of the lab build.  Script:
 [tools/abi-completeness/usr-lib-system.py](../tools/abi-completeness/usr-lib-system.py).  **Names only, not behaviour.**
 
+**Before any FreeBSD result: `kern.darwinator.use_cache` must be 0.**  A chroot does not hide the Mac's dyld cache: once a
+program has mapped it, a chroot gets a mix of Apple's libraries (`libsystem_kernel`, `libsystem_platform`, `libsystem_pthread`
+seen) and ours.  `libsystem`'s FreeBSD tests (`test/nocache.sh`) refuse to run or pass otherwise, never change the sysctls, and
+check by `LC_UUID` that every image dyld loaded is the file of the test root.  Results of 2026-12-25 that did not prove this
+were run again: [Re-check without the cache](#re-check-without-the-cache-2026-12-25).
+
 Columns "need / missing": names of that library that are imported by (a) the 301 Mach-O binaries of `cmds` (CI artifact of
 eee04ec), (b) our early-boot programs launchd, notifyd, distnoted and opendirectoryd, (c) Apple's `libSystem.B` initialiser and
 fork handlers (what a complete start-up calls), and how many of them none of our libraries exports.  Source "closed" means there
@@ -195,7 +201,7 @@ links it.
 | libsystem_configuration | 0 of 36 | 36 of 36 | see above |
 
 * All written from the decompiled libraries, in `libsystem/src/closed`; built by `tools/small-libs.sh`.  On FreeBSD they are
-  built and every import resolves against the full root; **they have not been run there**.
+  built and every import resolves against the full root; they were first run there in the re-check below.
 * `libcache` evicts the least recently used key; Apple's policy is adaptive, so under pressure the two may drop different keys.
 * `libsystem_sandbox`: a kernel without a policy answers success and writes nothing, so an empty container path or profile
   name is reported as "none" (`ENOTSUP`), as Apple's kernel does for an unsandboxed process.
@@ -270,13 +276,12 @@ Wire and formats (all verified against Apple's library and daemon on the Mac):
 * Serialised references `CmCo:1:class:uid:uuid:T:base64(identifier):base64(path component):base64(persona)`.
 
 Checks: `test/closed.sh OUT containermanager` on the Mac: 107 identical lines (pure functions, sets and references written by one library and read by the other,
-queries to Apple's daemon).  Under darwinator on the lab VM (dylib loaded by path, Apple's cache) the same lines except the daemon calls, which fail with error 51
-there because no containermanagerd runs.
+queries to Apple's daemon).  Under darwinator: see the re-check below.
 
 Later (2026-12-25): `container_perfect_hash_*` (a minimal perfect hash of 64-bit keys, "PHsh" bytes, read both ways by Apple's library and ours), the test seams
 `CM*SEAM_DEFAULT` / `gCM*Seam` / `container_seam_*` for Dispatch, FS (90 entries), Notify, PWD, Quarantine and Sandbox (entry order as Apple's; this library does not
 call through them), `container_paths_context_*` and `container_paths_copy_part_subpath`.  `test/closed.sh containermanager` on the Mac: 646 identical lines; the
-library builds on FreeBSD (not run there since).
+library builds on FreeBSD.
 
 Not written (43): `container_traverse_*` (33), the `container_paths_*` calls that walk the disk or compose root paths (6: copy_container_at, copy_container_from_path,
 copy_container_root_path_for_context, copy_uid_home_relative, create_uid_home_relative, enumerate_containers_at), log replication (3), the container seam
@@ -352,7 +357,7 @@ functions with a Ghidra pre-script and switch off both "Non-Returning Functions"
 
 188 of 188 exports (`libsystem/src/closed/networkextension`), written from the library of macOS 26.7.2; this closes the "still
 missing" entries above.  `test/closed.sh OUT networkextension` prints the same 23615 lines with Apple's library and ours.
-`tools/small-libs.sh` builds it on FreeBSD (188 of 188, built only, not run there).
+`tools/small-libs.sh` builds it on FreeBSD (188 of 188; run there in the re-check below).
 
 * The test stands for every daemon (`test/networkextension_interpose.c`): it prints each XPC message and answers it, and
   redirects the files and `net.necp.*`.  Nothing was checked against a live nehelper or nesessionmanager answering for real
@@ -398,3 +403,43 @@ Lists made from our built libraries against Apple's exports of macOS 26.7.2, bef
 `__chkstk_darwin` (a re-export of libsystem_pthread's in Apple's compiler_rt), and the collaborative key generation calls `CCCKG*` / `CCCKG2*`
 (the CommonCrypto layer is published, the corecrypto protocol `ccckg`, `ccckg2` is not).
 
+
+## Re-check without the cache (2026-12-25)
+
+Private FreeBSD 14.5 VM, `darwinator` d98794f, `use_cache=0`, root of `libsystem/tools/full.sh`, no file of Apple's in it except
+the data files named below.  The programs are the ones built on macOS 26.7.2 (unchanged binaries), so the libraries are the
+only difference.  Every run: all loaded images are the root's files (`LC_UUID`).  Scripts: `test/run.sh`,
+`test/full-freebsd.sh`, `test/closed-freebsd.sh`.
+
+| test | result without the cache |
+|---|---|
+| `test/run.sh` | 92 of 92 checks |
+| corecrypto: `corecrypto_test`, `_pk_`, `_z_`, `_m_`, `_q_` | same as macOS (1822, 4534, 16346, 438, 149 lines) |
+| `commoncrypto_full_test`, `asl_test` | same as macOS (2938, 11 lines) |
+| secinit, sanitizers, keymgr, trial, cache, symptoms | same as macOS |
+| eligibility, darwindirectory | same as macOS with the Mac's answer files and record store copied into the root (without the store the library stops the process, as Apple's does) |
+
+The other libraries depend on the machine, so they were also compared with **Apple's library on the same darwinator** (from the
+dyld cache, `use_cache=1`, same programs and files):
+
+| library | ours against Apple's on darwinator |
+|---|---|
+| containermanager, secinit | identical (646 lines; daemon calls fail with 51, no containermanagerd) |
+| featureflags | the same 3325 lines, in another order (directory order) |
+| symptoms | Apple's stops with an illegal instruction after 26 lines; ours gives macOS's 61 lines |
+| networkextension | 25 lines: which of two identifiers with one UUID wins (dictionary order of our `libxpc`); one connection printed without a name; `sandbox_init` (no `libsandbox.1` in this root) |
+| quarantine | 1 line: a call on a deleted file answers 0, Apple's 22 (macOS: 2).  Open |
+| sandbox | 5 results: with no policy in the kernel Apple's answers "in a container", ours `ENOTSUP` (chosen before, see above).  Open: darwinator or the library |
+| coreservices | 5 lines: errno 2, Apple's 1, for directories relative to `/dev`; Apple's also answers one with `/System/Volumes/Data/.Trashes/0/`.  Open |
+
+Found and fixed by this run:
+
+* `libxpc`: `xpc_create_from_plist` took XML with text before `<plist>`; Apple's returns NULL (`test/plist_cache_test.c`, same
+  43 lines as Apple's).
+* `libsystem_networkextension`: the tracker file was not read before its first notification; Apple's reads it (its
+  `cache_ok` byte starts true).  A Mac with `notifyd` never shows it.
+
+Not covered: the replay of the Apple commands and the boot test above (run before on a private VM with `use_cache=0`, not
+repeated); libkxld, libunc and compiler_rt have no test; the new collaborative key generation test (`ckg_test`) was not run
+here.  Note: with the cache mapped, `DYLD_LIBRARY_PATH` did put our `libcorecrypto` (and 39 other libraries) in place of the
+cached ones on this darwinator, unlike what `isOverridablePath` suggests for a customer cache; not studied.
