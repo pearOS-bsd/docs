@@ -29,7 +29,7 @@ Status: **started** (code in our repositories), **partial** (shim / reader / sma
 | 21 | CFNetwork, Network | networking | closed | partial: `NSURLSession.m` shim | `CFNetwork` |
 | 22 | HIToolbox, HIServices, ApplicationServices | menus, events, Carbon | closed | none | `HIToolbox` |
 | 23 | Private frameworks used by Finder/Dock/Settings | ~50 names: Accounts, CloudKit, Sharing, TimeMachine, UserManagement, ViewBridge, WidgetObservation ... | closed | partial: shims in `SDK/src` (old GNUstep path) | one repo `PrivateFrameworks` |
-| 24 | Swift runtime (libswiftCore, Concurrency, Foundation overlays) | Swift | open (swift repo) | none | `swift-runtime` |
+| 24 | Swift runtime (libswiftCore, Concurrency, Foundation overlays) | Swift | open (swift repo) | **partial**: 10 libraries built from Swift 6.3.3, see `swift-runtime/README.md` | `swift-runtime` |
 | 25 | libicucore, libxml2, zlib, sqlite3, libcurl ... | third-party | open | **libicucore built** (below); the others none | `thirdparty` |
 | 26 | WebKit, JavaScriptCore | web | open | none | not planned |
 
@@ -48,3 +48,10 @@ Status: **started** (code in our repositories), **partial** (shim / reader / sma
 * On macOS 26.7.2 (Mac VM) Finder, Dock, Spotlight, TextEdit, System Settings, Calendar and Calculator ran on it through `launchctl debug --environment` / `open --env`; details in `thirdparty/icu/README.md`.  Sandboxed programs need the data at `/usr/share/icu`.
 * Needs a Mac or a macOS runner to build; a cross build with our own SDK is open.
 * **Data file into the image (2026-12-16).**  The `icu` workflow (manual run) now publishes release `icu-78.1` of `pearOS-bsd/thirdparty`: `icu-data-78.1.tar.gz` (`icu/icudt78l.dat` 35 MB, `icutzformat.txt`, `LICENSE.ICU`) and `libicucore-pearos-x86_64.tar.gz`.  `iso/build.sh` (branch `feature/icu-data`) installs the data file as a real `/usr/share/icu` when `ICU_DATA_OURS=1` (`ICU_DATA_TARBALL=<file>` for a local copy), instead of linking Apple's from the cache disk.  Default is unchanged until an image with it has booted and been scored; checked so far: the release download, the tar layout and the install step on the laptop.  Not done: the dylib itself in the image (nothing in the image loads `/usr/lib/libicucore.A.dylib` outside the shared cache, which comes from the disk), arm64.
+
+## Swift runtime (2026-12-25, `swift-runtime`)
+* libswiftCore, SwiftOnoneSupport, Concurrency, StringProcessing, RegexParser, RegexBuilder, Synchronization (Swift 6.3.3, `Runtimes/` CMake projects) and the Dispatch, ObjectiveC, CoreFoundation overlays (Swift 5.3 sources), x86_64, Apple's install names.
+* Export names against macOS 26.7.2: all of Apple's in Concurrency, StringProcessing, RegexParser, RegexBuilder, OnoneSupport, Synchronization; Core 98.7 %; Dispatch 91 %; ObjectiveC 70 %; CoreFoundation 12 %.
+* Four Mac-built Swift programs print the same as on macOS under darwinator, `use_cache=0`, no Apple file.
+* Finding: a root without CoreFoundation crashes on `objc_retain` of a Block (the Block classes get their methods from CoreFoundation), also from plain C.  The Dispatch test inserts our CoreFoundation and ICU.
+* Missing: Darwin, `_Builtin_float`, os, UniformTypeIdentifiers, XPC, Observation; not in the image.
