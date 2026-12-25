@@ -98,7 +98,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 | libsystem_m | open (Libm) partly | 846 | 846 | 0 | 41 / 0 | - | - |
 | libsystem_pthread | open (libpthread) | 209 | 209 | 0 | 19 / 0 | - | 18 / 0 |
 | libdyld | open (dyld) | 218 | 150 | 68 | 7 / 0 | 1 / 0 | 12 / 0 |
-| libcommonCrypto | open (CommonCrypto; corecrypto under it is not usable) | 245 | 49 | 196 | 18 / 0 | - | - |
+| libcommonCrypto | open (CommonCrypto; corecrypto under it is not usable) | 245 | 222 | 23 | 18 / 0 | - | - |
 | libsystem_malloc | open (libmalloc) | 118 | 118 | 0 | 5 / 0 | 2 / 0 | 11 / 0 |
 | libdispatch | open | 408 | 408 | 0 | 8 / 0 | 2 / 0 | 4 / 0 |
 | libsystem_platform | open (libplatform) | 192 | 192 | 0 | 7 / 0 | - | 1 / 0 |
@@ -125,7 +125,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 | libunc | closed | 2 | 0 | 2 | - | - | - |
 | liblaunch | partly (launchd-842) | 0 | 0 | 0 | - | - | - |
 | libsystem_collections | open (Libc) | 57 | 57 | 0 | - | - | - |
-| **total** | | 11662 | 6886 | 4776 | | | |
+| **total** | | 11662 | 7059 | 4603 | | | |
 
 * **Boot test** (private FreeBSD 14.5 VM, `darwinator` a02933c, `use_cache=0`, at `libsystem` 5f3b858 plus the libraries merged
   after it, with `_os_trace_basesystem_storage_available` supplied by a temporary C stub): `test/run.sh`'s program passes all
@@ -139,6 +139,17 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
   any process with libxpc once something had called `pthread_atfork`; libdispatch did not load libobjc.
 * **In the image**: `iso/build.sh` puts the full root in `/usr/share/pearos/system-root` (`SYSTEMLIBS=none` leaves it out).
   Nothing loads it by default.  No image has been built with it.
+
+## libcommonCrypto and the macOS comparisons (2026-12-25, later)
+* **libcommonCrypto** has 222 of 245 names: our code over OpenSSL 3.5.4 `libcrypto` (Apache-2.0, linked statically) and Apple's
+  `libcn`.  Missing: the 23 collaborative key generation calls (`CCCKG*`, `CCCKG2*`); their protocol is corecrypto's and is not
+  published, so there is no stand-in.  `test/commoncrypto_full_test.c` gives the same 2938 lines with Apple's library on macOS
+  26.7.2, with ours on macOS, and with ours in the FreeBSD full root.
+* **libsystem_trace** matches Apple's in `src/closed/trace/mac.sh` (11 sections), including the blob
+  `os_log_fmt_compose` and `os_log_backtrace_serialize_to_blob` write into and the signature of `os_log_fmt_compose`
+  (`blob, format, style, level, errno, items, public data, size, private data, size`), both measured.
+* **Closed libraries** (`test/closed.sh`): featureflags, secinit, sanitizers, coreservices and quarantine give the same output.
+* These comparisons run on the lab's Mac VM; the hosted macOS runners can stay queued for hours.
 
 ## `libsystem_malloc` on a Mac and with the dyld cache
 Not a defect of our library.  dyld replaces a library of the cache with a file on disk only when
