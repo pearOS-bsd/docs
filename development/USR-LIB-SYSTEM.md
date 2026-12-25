@@ -590,7 +590,7 @@ The library was not the cause: Apple's `libsystem_networkextension` run on the s
 |---|---|---|
 | about 650 | darwinator ignored `SO_NECP_ATTRIBUTES` and the tracker marks, and answered an ignored socket option for a descriptor that is not a socket | fixed (`darwinator` d543315; `tests/c/xnuanswers.c`, the same 44 lines pass on macOS) |
 | about 285 | no `nesessionmanager`: the manager is not running, so sessions have no status and no events | missing service |
-| 2 | `kern.osversion` is `23G0` in darwinator, `25G332` on the Mac | not changed (decision) |
+| 2 | `kern.osversion` is `23G0` in darwinator, `25G332` on the Mac | fix on darwinator branch `darwin-25.6`, not merged (see note "Darwin 25.6.0") |
 | 4 | signing identifier of process 1 and `CS_OPS_CDHASH` of an ad-hoc program | darwinator gap, open |
 
 ### The Apple command cases: 79 of 869 differ
@@ -609,7 +609,7 @@ No difference is in one of our libraries or commands.
 | 2 `ipcs` | the clock | machine |
 | `shar` | `/bin/sh` is FreeBSD's, not the `bash` of macOS (its `echo -n` prints `-n`) | test setup |
 | `su`, `what`, `whereis` | no PAM stacks in this root, `/usr/bin/true` and compressed manual pages are FreeBSD's | test setup |
-| `uname -srm` | darwinator says Darwin 23.6.0 | decision |
+| `uname -srm` | darwinator says Darwin 23.6.0 | fix on darwinator branch `darwin-25.6`, not merged |
 
 The four `chmod +a` cases need the group `everyone` and `opendirectoryd`, `pgrep` needs `sysmond`, `nohup` needs `launchd`.
 
@@ -648,3 +648,16 @@ Open, to check before merging:
 Test plan: a private VM builds the full root (`libsystem/tools/full.sh`); a UFS disk gets the tree of an existing image (`~/.pear/isotest/dv26.iso`, older than
 `launchd` as process 1, so `iso/launchd/install.sh` and `no-rc.sh` are applied to it), the current `darwinator.ko`, and `tools/system-libs.sh`; boot it with and
 without `cache6.img` (read-only): login, jobs, shell, the Apple command replay, screenshot.
+
+
+## Darwin 25.6.0 (paused 2026-12-25)
+
+The owner approved trying `25.6.0` / `25G332`. Only darwinator said `23.6.0` / `23G0` (`SystemVersion.plist`, `kern.osproductversion` and
+`WSD_OPSET=26` already match macOS 26.7.2). The change is on darwinator branch `darwin-25.6` (965fb77).
+
+Done: `tests/run.sh` on a private VM, old and new module: 36 ok, 4 skip (no Mac toolchain or dyld at that moment), no FAIL; 609 checks before,
+611 after (two new version checks). Baseline with the old module on `dv26.iso` + `cache7.img`: 10 of 12 Mac apps running (Safari is not in the
+image, Chess fails to open with -10664), no crash report; Apple command replay 193 of 822 cases fail.
+
+Not done: apps, command replay and desktop with the new module. Run these before the merge. The image's Python has no standard library: copy
+`lib/python3.12` into the VM and set `PYTHONHOME`.
