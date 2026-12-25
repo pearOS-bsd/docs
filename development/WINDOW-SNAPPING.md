@@ -1,263 +1,131 @@
-# Window snapping and tiling (macOS 15 / 26)
+# Window tiling, minimize and full screen
 
-What the Mac does when a window is dragged to the edge of the screen, tiled from the green button, or tiled from the Window menu, what we measured on the Mac VM (macOS 26.7.2, 1280 x 800, one display), and what pearOS does.  Owner of the code: `apps/windowmanager-cocoa` (the tiling agent), the numbers live in its `WMTiling.c` (host test `test/tiling_test.c`).
+How macOS 26.7.2 does it and what pearOS does. Owner of the code: `apps/windowmanager-cocoa`; the geometry is in
+`WMTiling.c` (test `test/tiling_test.c`, CI `windowmanager.yml`). End to end: s36 of
+`apps/finder-cocoa/test/e2e/scenarios.sh`.
 
-## How Apple does it (evidence)
+## How Apple does it
 
-| fact | source |
+* Tiling is done by **WindowManager.app**, not by AppKit. `-[NSWindow _zoomLeft:]` and the other `_zoom*:`
+  methods end in `-[NSWMWindowCoordinator requestTilingForWindow:tilingPosition:]`, which sends a
+  `_WMRequestTilingPositionActionInfo (windowID, tilingPosition)` in a `WMXPCWindowTransaction` to the BSXPC
+  service `com.apple.windowmanager.server`.
+* Positions: Top 1, Left 2, Bottom 3, Right 4, Center 5, Fill 6, Untile 7, TopLeft 8, TopRight 9, BottomLeft 10,
+  BottomRight 11, LeftAndRight 12, RightAndLeft 13, TopAndBottom 14, BottomAndTop 15, Quarters 16, LeftThreeUp
+  18, RightThreeUp 19, TopThreeUp 20, BottomThreeUp 21.
+* The server calls back `performResizeWindowRequest:` with a `_WMClientResizeWindowRequest` (request id, window,
+  target geometry, spring settings); AppKit resizes and answers `_WMClientResizeWindowResponseActionInfo`. The
+  frame of a request is in CG coordinates (top left origin); frames that clients announce are AppKit's.
+* A tiled window keeps a `_WMWindowTilingState (tilingPosition, untiledFrame, normalizedSize)`.
+* The drag to the edge is WindowManager.app watching the drag (CoreDrag listener).
+* Preferences, domain `com.apple.WindowManager`: `EnableTilingByEdgeDrag`, `EnableTopTilingByEdgeDrag`,
+  `EnableTiledWindowMargins`, `EnableTilingOptionAccelerator`, `tilingHotzoneDelay`, `tilingSoftHotzoneDelay`,
+  `tilingSoftHotzoneSize`, `adjustTilingHotzonesToAvoidDock`, `disableTilingAnimations`, `showTiledBorder`,
+  `orderTilingUIAboveTarget`.
+* Its agent serves `com.apple.windowmanager.external` (Dock), `.server` (AppKit) and `.dragserver`.
+
+## Measured frames
+
+Screen 1280 x 800, menu bar 30, visible frame (0, 30, 1280, 699), top left coordinates.
+
+| Window > Move & Resize (and the green button popover) | Frame |
 |---|---|
-| Tiling is done by **WindowManager.app** (`/System/Library/CoreServices/WindowManager.app`), not by AppKit. AppKit only asks. | `-[NSWindow _zoomLeft:]` ... `_zoomBottomThreeUp:` (AppKit 26) all end in `-[NSWMWindowCoordinator requestTilingForWindow:tilingPosition:]`, which builds a `_WMRequestTilingPositionActionInfo (windowID, tilingPosition)` and sends it in a `WMXPCWindowTransaction` to the BSXPC service `com.apple.windowmanager.server` (disassembly of the AppKit of the shared cache, `~/.pear/glass/AppKit.dis`). |
-| Tiling positions (the number AppKit sends) | Top 1, Left 2, Bottom 3, Right 4, Center 5, Fill 6, Untile 7, TopLeft 8, TopRight 9, BottomLeft 10, BottomRight 11, LeftAndRight 12, RightAndLeft 13, TopAndBottom 14, BottomAndTop 15, Quarters 16, LeftThreeUp 18, RightThreeUp 19, TopThreeUp 20, BottomThreeUp 21 (immediates of the `_zoom*:` methods). |
-| The server answers by calling the client back: `WMXPCClientInterface performResizeWindowRequest:` with a `_WMClientResizeWindowRequest (requestID, windowID, targetGeometry _WMResizeTargetGeometry (frame + contentsGravity, or only a size), springSettings, requiresResponse)`; AppKit carries it out with the spring and answers with a `_WMClientResizeWindowResponseActionInfo(requestID)` action in a later transaction. A tiled window keeps a `_WMWindowTilingState (tilingPosition, untiledFrame, normalizedSize)`; `_WMRestoreTilingStateActionInfo` puts it back when the app starts. | `WindowManagement.framework` (class dump `~/.pear/tmp/wmwp/WindowManagement.cd.h`), AppKit `-[NSWMWindowCoordinator clientWindowManager:performResizeWindowRequest:]`. |
-| The drag to the edge is **WindowManager.app watching the drag**: it listens to CoreDrag (`CoreDragListener`, `coreDragIsDraggingWindow`, `GlobalDragEventMonitor`, `hotzones`, `TilingHotzoneDrag`, `TilingOverlayLayer`, `TilingHandleWindow`). | strings and symbols of `WindowManager.app/Contents/MacOS/WindowManager` (read from the Mac VM; the binary is not kept in a repository). |
-| Preferences, domain `com.apple.WindowManager`: `EnableTilingByEdgeDrag`, `EnableTopTilingByEdgeDrag`, `EnableTiledWindowMargins`, `EnableTilingOptionAccelerator`, plus the fine print `tilingHotzoneDelay`, `tilingSoftHotzoneDelay`, `tilingSoftHotzoneSize`, `adjustTilingHotzonesToAvoidDock`, `disableTilingAnimations`, `showTiledBorder`, `orderTilingUIAboveTarget` | getters `WindowManager.Preferences.*` of `WindowManager.framework` (Swift); on the Mac VM none is set, so these are the defaults. |
-| The WindowManager agent serves three Mach services: `com.apple.windowmanager.external` (the Dock), `.server` (AppKit: transactions, tiling), `.dragserver`. | `/System/Library/LaunchAgents/com.apple.WindowManager.plist`. |
-
-## What the Mac does (measured)
-
-Mac VM 26.7.2, screen 1280 x 800 (points), menu bar 30, Dock 71: `NSScreen.visibleFrame` = (0, 30, 1280, 699) in top-left coordinates.  Window frames are the `kCGWindowBounds` of the Finder window after the animation ended.
-
-**Window > Move & Resize** (the same numbers for the popover of the green button):
-
-| item | frame (x, y, w, h) |
-|---|---|
-| Left | 0, 30, 641, 699 |
-| Right | 639, 30, 641, 699 |
-| Top | 0, 30, 1280, 350 |
-| Bottom | 0, 378, 1280, 351 |
-| Top Left / Top Right | 0, 30, 641, 350 / 639, 30, 641, 350 |
-| Bottom Left / Bottom Right | 0, 378, 641, 351 / 639, 378, 641, 351 |
+| Left / Right | 0, 30, 641, 699 / 639, 30, 641, 699 |
+| Top / Bottom | 0, 30, 1280, 350 / 0, 378, 1280, 351 |
+| Top quarters | 0, 30, 641, 350 / 639, 30, 641, 350 |
+| Bottom quarters | 0, 378, 641, 351 / 639, 378, 641, 351 |
 | Fill | 0, 30, 1280, 699 |
-| Center | keeps its size (923 x 524 stayed), centred in the visible frame |
+| Center | same size, centred |
 
-So the halves overlap by 2 points and stay inside the screen.  The submenu of Move & Resize has the sections Halves (Left, Right, Top, Bottom), Quarters (Top Left ... Bottom Right), Arrange (Left & Right, Left & Quarters, Right & Left, Right & Quarters, Top & Bottom, Top & Quarters, Bottom & Top, Bottom & Quarters, Quarters) and Return to Previous Size; the Window menu itself has Minimize, Zoom, Fill, Center, Move & Resize, Full Screen Tile, Remove Window from Set.
-
-**Drag to the edge** (button held, pointer at the edge pixel; the frames differ by one point from the menu's: the halves touch and reach 1 point past the screen edge):
-
-| pointer | result | frame |
-|---|---|---|
-| x = 0, y 50 ... 775 | Left half | -1, 30, 641, 699 |
-| x = 1279 | Right half (in one of three runs the tile did not come: the injected drag may have missed the last pixel) | 640, 30, 641, 699 |
-| x = 0 and y <= 45 | Top Left quarter | -1, 30, 641, 350 |
-| x = 0 and y >= 780 | Bottom Left quarter | -1, 379, 641, 351 |
-| y = 0, x 20 ... 640 | Fill | 0, 30, 1280, 699 |
-| x = 1, 3, 6, 12, 30 (not the edge pixel) | nothing; the window just moves | - |
-| y = 799 (bottom edge, x 640) | nothing (the Dock is there) | - |
-
-Only the very edge pixel counts, there is no soft zone in the default configuration, and a hold of 0.1 s is already enough (no measurable delay).  Holding Option during the drag gave the same result as without (`EnableTilingOptionAccelerator` shortens a delay that the default configuration does not show).
-
-**The preview** while the pointer is in a hot zone (screenshot with the button down, `~/.pear/glass/snap/mac/`): a rounded rectangle with the corner radius of a window (about 26 points), a 3 point white outline (about 90 % white) and a frosted, very light fill that lets the wallpaper and the other windows show blurred; its frame is the frame the window gets (drag frames above).  The dragged window stays on top of it, sharp.  The preview fades in and out and its frame glides from one zone to the next.
-
-**Green button** hover (1.5 s on the green button): the panel "Move & Resize" (Left, Right, Top, Bottom glyphs) / "Fill & Arrange" (Fill, Left & Right, Left & Quarters, Quarters) / "Full Screen >" (a 270 x 190 panel, `AppKit`'s own; the layout is in `AppKit/back-wsd/WsdResize.m` for the GNUstep AppKit).
-
-**Zoom, double-click, Option-click** (Finder window 920 x 520 at 180,64): a double click on an empty part of the toolbar (the title bar), Window > Zoom and an Option-click on the green button all do the same: zoom to the size of the content (678 x 313 for the 7 items of ftest) and back at the second one.  `AppleActionOnDoubleClick` is not set on the VM (the default is Zoom; Minimize is the other value).  All of it is AppKit (`-[NSWindow zoom:]`, `performZoom:`), no WindowManager.
-
-**Full screen** (plain click on the green button, Control-Command-F): the window becomes 0, 0, 1280 x 800 (a Space of its own, no menu bar, no Dock); its toolbar lives in a separate 1280 x 52 window of the Finder that slides down with the menu bar when the pointer touches the top edge (screenshots `~/.pear/glass/snap/mac/fs1.png`, `fs2.png`).
-
-## What pearOS does
-
-### What was there before (GPU VM, ISO 22, 2026-12-07)
-
-* AppKit looks up `com.apple.windowmanager.server` and finds nothing (launchd log "NOT FOUND"): no window of any application is known to a WindowManager, nothing tiles by dragging, and the menu items **Fill, Center, Top, Bottom, the quarters and the arrangements are disabled** in Window > Move & Resize.  Only **Left** and **Right** work (AppKit has its own fallback `-[NSWindow _zoomToScreenEdge:]` for them): the window goes to the left or right half of the area under the menu bar.
-* Why the rest is disabled: `-[NSWindow _cgsWindowSaysSupportsTiling]` reads **bit 57 of the window's tags** (`SLSGetWindowTags`); on the Mac WindowManager sets it for the windows that can be tiled.  Nothing sets it on pearOS.
-* A drag of a Finder window by the toolbar works (AppKit moves the window with SkyLight calls from its own tracking loop); the window server does not do the drag (`SLSPackagesDragWindowRelativeToMouse`, message 30183, is a stub that answers an error).  Nobody sees the drag but the application.
-* The GNUstep AppKit of the old applications (`AppKit/back-wsd/WsdResize.m`) has its own copy of the edge tiling (halves, quarters, top = fill, a preview, "a tiled window dragged away gets its size back") and the popover of the green button; it is not touched here.
-
-## The tiling agent (apps/windowmanager-cocoa)
-
-A Cocoa program called `WindowManager` (the window server treats that executable name like Apple's: it may order and watch the windows of every connection), one launchd job `com.apple.WindowManager.tiling` (the console user, `MachServices com.apple.windowmanager.server`).  It is the server of the same BSXPC service as the Mac's WindowManager, with the same classes and selectors (`WMXPCInterface serviceInterface`, `WMXPCWindowTransaction`, `_WMRequestTilingPositionActionInfo`, `_WMClientResizeWindowRequest`; no protocol of our own):
-
-1. **Tiling requests** (Window > Move & Resize, Fill, Center, the green button's popover, Return to Previous Size): `handleXPCWindowTransaction:` carries a `WMXPCWindowTransactionAction` whose `requestingTilingPositionActionInfo` is (window identifier, position); the agent computes the frame (`WMTiling.c`, the Mac's numbers) and calls the client back with `performResizeWindowRequest:`; AppKit resizes the window with the spring and answers with a `clientResizeWindowResponseActionInfo`.
-2. **Tags**: a window whose style mask has the resizable bit gets tag bit 57 (`SLSSetWindowTags`), which enables the menu items.
-3. **The drag to the edge**: every 30 ms the left button (`CGEventSourceButtonState`), the pointer and the windows of the window server are looked at; the window whose origin follows the pointer after a press in its top 60 points is the dragged one; in a hot zone (`wm_hotzone`) the translucent preview is shown (an `NSWindow` with a 3 point outline, a frosted fill, 26 point corners, ordered under the dragged window) and the button going up asks the window's client for the tile (the "drag" frames above).  A tiled window dragged away is asked for its old size (`_WMResizeTargetGeometry targetGeometryWithSize:`).
-4. **Tiled windows that touch resize together**: when a tiled window announces a frame whose inner edge moved, the windows of the same column or row follow (`wm_divider_change`, `wm_follow_frame`).
-5. Clients that started before the agent connect again when the agent posts the launch notification of the service (`+[WMXPCInterface machServiceLaunchNotificationName]`).
-
-Things found on the GPU VM while doing it:
-
-* **The reply blocks must be called with the arguments of their type.**  The first tests of the agent died of signal 5 (BSXPC) at the first `completionHandler`, and calling it from `dispatch_async` gave signal 11, so the agent went without replying.  It was not libxpc, darwinator or BoardServices: the agent called `h()`.  BoardServices builds the reply block from the protocol (`+[BSXPCServiceConnectionProxy invokeMethod:onTarget:withMessage:forConnection:completion:]`, a stack block with the reply message, the block's argument descriptors, the connection, the method and the completion) and its body encodes the arguments the block is called with into the reply (`+encodeArguments:inArgs:toMessage:forConnection:`: an object argument is checked with `isKindOfClass:` against the class of the protocol's type, "Expected %@, but received %@"; a nil of a non-null parameter raises "Parameter %ld expected nonnull %@"; any exception is caught in the block, written to os_log as "Error encoding reply block for ..." and answered with `__bs_set_crash_log_message`, which aborts).  The block of `handleXPCWindowTransaction:completionHandler:` has the type `@?<v@?@\"NSError\">`, so it takes **one NSError \*** (`proposeKeyWindowWithInfo:reply:`: an NSString and an NSError, `retrieveStagesWithReply:`: an NSDictionary and an NSError).  Called with no argument, the encoder took whatever was in the second register for an NSError (the receiver of the crash was 0x103, 0x2460, 0x3960 ... from run to run: a different garbage every time, and a use-after-free look in the asynchronous variant).  Evidence: the block dump and the protocol probe of `windowmanager-cocoa/WMDebug.m` (`WM_PROBE=1`: `handleXPCWindowTransaction:completionHandler: encoding Vv32@0:8@\"WMXPCWindowTransaction\"16@?<v@?@\"NSError\">24`; the reply block at the call: isa NSStackBlock, flags 0xc2000000, fields = BSXPCServiceConnectionMessageReply, the array of the block's arguments, BSXPCServiceConnection, BSObjCMethod, BSXPCServiceConnectionProxy), the crash at BoardServices+0x70e07 (the trap after `block_invoke_2`, the error handler) and +0x1b045 (the call of `encodeArguments` in the reply block), decompiled with REA/Ghidra.  With `h(nil)` every reply of the service goes out and the agent stays up (`WM_CALL_REPLY` of the first version is gone).
-* **The completion handler of `handleXPCWindowTransaction:completionHandler:` must not be called.**  BoardServices encodes a block argument through the NSXPC listener `ClientCallsAuxiliary` ("an error occurred while attempting to obtain endpoint for listener 'ClientCallsAuxiliary': Connection invalid") and invoking it traps (signal 5 in BSXPC, same with `dispatch_async`: signal 11).  AppKit does not wait for it.  `retrieveStagesWithReply:` has the same problem (the first wm-stub already noted it).
-* The agent's own AppKit is a client of the agent (its preview window): the first connection the agent sees is its own.
-
-## Minimize, zoom, full screen (how AppKit does them, what pearOS has)
-
-| | Apple | pearOS 2026-12-07 |
-|---|---|---|
-| **Zoom** (Window > Zoom, double click on the toolbar, Option-click on the green button) | AppKit only (`-[NSWindow zoom:]`, `windowWillUseStandardFrame:`).  The Mac's Finder zooms to the size of its content (920 x 520 -> 678 x 313 and back). | Works: the window takes the standard frame (the Finder has no `windowWillUseStandardFrame:` yet, so it fills the whole area under the menu bar instead of fitting its content). |
-| **Minimize** (yellow button, Command-M) | `-[NSWindow miniaturize:]` sends `WMWindowTransactionAction actionForMiniaturizingWindows:` to WindowManager (`com.apple.windowmanager.server`); WindowManager does the genie transition with the Dock and answers the client with `windowMiniaturizationResponse:` (`windowDeminiaturizationResponse:` for the way back); the window becomes a tile in the Dock. | **Not done.**  No WindowManager answers (the service does not exist), so AppKit waits for a response that never comes.  Needs the server (WMServer.m, blocked by the BoardServices reply traps below), the genie transition in the window server and a minimized-window tile in the Dock. |
-| **Full screen** (plain click on the green button, Control-Command-F) | `_NSFullScreenSpace`: a Space of its own (`SLSSpaceCreate`, `SLSShowSpaces`, `SLSManagedDisplaySetCurrentSpace`, the window assigned to it by WindowManager `assignWindow:toSpaces:`), the menu bar and the Dock hidden, the toolbar in a separate window that slides in with the menu bar. | **Not done.**  The spaces calls exist in `SkyLight/server/sls_space.c`, the transitions and the assignment need WindowManager. |
-
-The reply blocks of the service work (see the bullet above); minimize needs the agent to answer `windowMiniaturizationResponse:` (done: AppKit then runs `_minimizeToDockBypassingWindowManager`, the old path to the Dock), and full screen is AppKit's own with the Spaces calls of the window server (`SkyLight/server/sls_space.c`); the agent only receives `willEnterFullscreen` ... `didExitFullscreen`.
-
-## Spaces: the mode that enables Window > Move & Resize, and the menu bar display (found on the way)
-
-Fill, Center, Top, Bottom and the quarters stayed **disabled** even with the window tag and a working agent.  `-[NSWindow validateUserInterfaceItem:]` sends them through `+[NSScreen _spacePerDisplay]` (Left and Right do not: they only need `_validateMove`), and that is `SLSGetSpaceManagementMode(main connection) == 1`, "displays have separate Spaces", the default of every Mac since macOS 10.9.  The client SkyLight reads it, with the bridged window management operations switched off (the feature flag `WindowManagerBridgeOperations` is off; it would be the WindowManager's `performSynchronousBridgedWindowManagementOperation:`), from the first 8 bytes of the 64-byte shared page that the window server hands every connection (`SLSNewConnection`: `vm_map` of the second port of the reply, `conn+0x60`; on pearOS the page is made by `d/darwin/wsbridge`).  The page was all zeros but the seed and the active Space: mode 0.  Layout so far (all decompiled in SkyLight 26.7.2): +0 the space management mode, +8 the seed of the state of the Spaces, +0x10 the active Space, **+0x18 the display (u32) of the active menu bar** (`SLSCopyActiveMenuBarDisplayIdentifier`: its UUID string, and the literal "Main" when it is 0).
-
-With mode 1 and +0x18 = 0 **no menu opened any more**: `_spacePerDisplay` is also asked by the whole menu bar code (`NSMenuBarPresentationInstance`, `NSMenuBarWindowManager`, `NSPopupMenuWindow`, `NSMenuUtils`); `+[NSMenuUtils activeDisplay]` turned "Main" into a display with `CFUUIDCreateFromString` (NULL) and `SLSGetDisplayForUUID` (0), the menu bar window of display 0 does not exist and the tracking ended at the first mouse up ("Menu mouse down ... Submenu was already dismissed").  With +0x18 = the main display (1) the active menu bar display is the display's UUID and the menus open, with Fill, Center, Left, Right, Top, Bottom and the four quarters enabled and Full Screen Tile available (`~/.pear/glass/wmserver/t14/sub.png`).  The Arrange items (Left & Right ...) stay disabled: `_validateMoveAndUserSpace` asks the window's client state for `bestUserSpaceContainingWindow`, which the Mac's WindowManager fills (a space model in the client, from `applyAgentPropertySnapshots:` and the stages); not done.
-Why nothing that goes through WindowManager works yet: every message of `com.apple.windowmanager.server` that has a block argument (`handleXPCWindowTransaction:completionHandler:`, `retrieveStagesWithReply:`, `proposeKeyWindowWithInfo:reply:` ...) is encoded by BoardServices with a reply block; calling that block on pearOS makes BSXPC trap (signal 5 at the same address, found with the agent on the GPU VM), and not calling it leaves the sender waiting.  Until that is fixed (libxpc / the BoardServices path), the agent of `apps/windowmanager-cocoa` (WMServer.m) cannot be the server, and the in-process version does what it can inside the application.
-
-## The window drag (found on the way): WindowServer
-
-AppKit 26 does not move a window itself while the user drags it: `-[NSWindow _dragWindowRelativeToMouseDown:options:]` (title bar, toolbar) sends `SLSPackagesDragWindowRelativeToMouse` (message 30183: the window id, the pointer's point, options; no reply) and the window server moves the window with the pointer until the left button goes up (decompiled `__CGXPackagesDragWindowRelativeToMouse`: `_windowToDrag`, `_prepareToDragWindow`, `dragWindowMoveToProposedOrigin`, synthesized left-mouse-dragged events).  The window server of pearOS refused the message, **so no AppKit window could be dragged** (the Finder's toolbar drag did nothing).  `WindowServer` (branch `glass/snap-ws`) now handles it: the window follows the pointer while the button is down (its top never above the menu bar), and the application is told with the AppKit-defined "window moved" event after each move and at the end.
-
-Found with the Finder (2026-12-07, GPU VM): **after the first title bar click or drag of a window the Finder's menus, test aids and frame changes were dead** (the window moved, the process stayed alive and idle).  The cause was not AppKit and not the tiling agent (killed: same), it was `wsbridge`, the front of the Mac programs: for a request **without a reply port** it reads the window server's answer and drops it (`forward()`: "WindowServer answers every request anyway"), blocking in `recvmsg` until the answer comes.  Message 30183 has no reply port, and the window server did not answer it; so `wsbridge` stood still: the wake message of the event channel (id 0x4e5) of the Finder was never delivered, no other request of the Finder was forwarded (WindowServer log: "no wake for conn N (a wake is pending)", no more `GetPortStreamOutofline` pulls).  Evidence: `dtrace` on `darwin_mach_msg` of the Finder (the event thread received the last wake, then nothing), the window server trace, and a fresh Finder where a plain title bar click (AppKit sends 30183 after the mouse up of a click too: "drag refused (button not down)") already killed the menus (`~/.pear/glass/wmserver/t34/`).  Fix: the window server answers 30183 like every other request (`9b35e1a`).  Every handler of a message without a reply port must answer, or `wsbridge` must learn which ids have no reply.  Menus, Window > Move & Resize and the window drag work after a drag now (`t34/grid.png`).
-
-The point of the message is where the pointer went down **in the window** (top left origin: 419,29 for a click at 600,94 on a window at 180,64); the window keeps that point under the pointer.  It was read as a screen point and always rejected, so the window took the point where the pointer was when the message arrived and trailed it by the distance AppKit waits for before it starts the drag (7 pixels).
-
-**The frame of a tiling request is in CG coordinates** (top left origin): `-[NSWindow _resizeFromWindowManagerWithTargetGeometry:springSettings:completion:]` converts it with `convertRectFromCGCoordinates:` (decompiled); the frames that the clients send in their transactions are AppKit's (bottom left).  The agent sent AppKit frames and Top and Bottom swapped places (a tile past the bottom is pushed up by AppKit to sit above the Dock, which gave the 36 and 384 of the first s36 run).
-
-## Tests
-
-`apps/finder-cocoa/test/e2e/scenarios.sh` s36 (drag to the edge with the preview, Option-drag, preference off, Window > Move & Resize, tiled window dragged away); host test `windowmanager-cocoa/test/tiling_test.c` (CI: `apps/.github/workflows/windowmanager.yml`).
-
-## Verified and not verified (GPU VM, ISO 22, 2026-12-07, agent wmserver)
-## Tests
-
-`apps/finder-cocoa/test/e2e/scenarios.sh` s22 (drag to the edge with the preview, Option-drag, preference off, Window > Move & Resize, tiled window dragged away); host test `windowmanager-cocoa/test/tiling_test.c` (CI: `apps/.github/workflows/windowmanager.yml`).
-
-## Verified and not verified (GPU VM, ISO 22, 2026-12-07)
-
-| item | state |
+| Drag, pointer at the edge pixel | Result and frame |
 |---|---|
-| Mac measurements (tile frames, drag frames, hot zones, preview, zoom, full screen) | measured on the Mac VM, host test passes |
-| `WMTiling.c` geometry | host test passes (CI `windowmanager.yml`; also run on the laptop) |
-| BSXPC replies of `com.apple.windowmanager.server` | **verified live**: with `h(nil)` the agent answers `handleXPCWindowTransaction:completionHandler:` and stays up (it died at the first reply before); block dump and protocol probe in `~/.pear/glass/wmserver/t3.out` |
-| `+[NSScreen _spacePerDisplay]` / `SLSGetSpaceManagementMode` | **verified live**: 0 before, 1 with the wsbridge page (agent log `_spacePerDisplay = 1`) |
-| menus with mode 1 | **verified live**: they did not open with +0x18 = 0, they open with the active menu bar display (screenshot `t14/sub.png`): Fill, Center, Left, Right, Top, Bottom, the four quarters enabled, Full Screen Tile available; Arrange items and (before any tile) Return to Previous Size disabled |
-| window drag in WindowServer (message 30183) | **verified live** with the Finder: a title bar drag of (600,94) -> (700,300) moved the window from 180,64 to 273,256 and the picture followed (the render window bound to it now moves too: `5d5db15`); the classic Finder's menus did not open on that VM state (a separate problem of the SDK 14 build, not examined), so the tests used the SDK 26 build |
-| tiling through the menu items with the agent | **not verified live**: the one session with a living agent and the menu (t14) had the agent killed by my own debug probe; the sessions after that (wm11: tiling state push, s22) were cancelled when the merger agent kept the VM |
-| drag to the edge with the agent (preview and tile) | not verified live with the real service (the first agent version tiled this way under ISO 20; the in-process fallback stays in `iso/build.sh` until it is) |
-| minimize | the agent answers `windowMiniaturizationResponse:`; AppKit's old path then calls `CoreDockMinimizeItemsWithTitle` (found in `_minimizeItems`), which talks to `com.apple.dock.server`: **not verified live** (the Dock tile, the genie and the restore on click depend on the real Dock on pearOS) |
-| full screen | not done: AppKit's own `_NSFullScreenSpace` with the Spaces calls of the window server; the agent receives `willEnterFullscreen` ... (types 17 - 20) and does nothing with them |
-| Arrange items | not done: `_validateMoveAndUserSpace` -> `SLSWindowGetBestSpace`, which reads the window's space bindings from the shared window map (`CGSWindowGetMappedImpl`), not a message |
-| e2e s36 | rewritten (`scenarios.sh`: Window menu items with the Mac's frames, window drag, edge drag with preview, minimize); **not run**: needs the VM.  `E2E_NO_REBOOT=1` stops the harness from rebooting the shared VM |
+| x = 0 | left half -1, 30, 641, 699 |
+| x = 1279 | right half 640, 30, 641, 699 |
+| x = 0, y <= 45 or y >= 780 | top left -1, 30, 641, 350 or bottom left -1, 379, 641, 351 |
+| y = 0 | Fill |
+| any other pixel, bottom edge | nothing |
 
-## Status 2026-12-08 (agent wmserver, GPU VM, s36 run t39)
+Only the edge pixel counts, 0.1 s is enough, and Option changes nothing in the default settings. The preview is a
+rounded rectangle (radius about 26) with a 3 pt white outline and a light frosted fill, in the target frame,
+under the dragged window.
 
-* **Fixed**: menus / frame changes dead after the first title bar click or drag (window server answers message 30183, `9b35e1a`); the drag grab point (`7bd89a3`); the frame of a resize request is in CG coordinates (apps `6d3cb42`).  s36 after the fixes: 13 of 23 checks pass: title bar drag (280 270), Window > Fill, Return to Previous Size, Left, Right, Top, Bottom and the four quarters (within 1 point of the Mac's frames).  The other 10 were test bugs (Center expectation, size checks that passed two numbers to a four number check: fixed in scenarios.sh, not re-run) and the three open items below.
-* **Open**: (1) the edge drag watch of the agent never recognises the dragged window (agent log: button state seen, 2 candidate windows, no "drag of window"): `WMEdgeDrag.m` now logs "drag probe" lines with the pointer and window deltas; not run yet (session t40, `~/.pear/glass/wmserver/t40.sh`).  (2) Minimize: Command-M reaches the agent (type 5, answered), then AppKit waits for the Dock in the run loop mode "dockmsg-mode" (`CoreDockMinimizeItemsWithTitle`, message 96508 to com.apple.dock.server) and the window stays; the Finder main thread is stuck in that wait (Finder.log "dockmsg-mode"); the Dock's reply is what is missing.  (3) Full screen: not tried live.
-* Tools: `dtrace` works on the VM (`fbt::darwin_mach_msg:entry/pid == P/`, `ustack()` gives raw addresses; the cache is not slid but libsystem frames did not symbolise); `procstat -kk`; FCStackProbe's sampler printed nothing in this build.
+Zoom, a double click on the toolbar and Option-click on the green button are the same AppKit action
+(`-[NSWindow zoom:]`), without WindowManager. Full screen makes the window 1280 x 800 in its own Space, with the
+toolbar in a separate window that slides down with the menu bar. A 1.5 s hover on the green button shows the
+Move & Resize panel.
 
-## Second run (agent wm2, 2026-12-08): minimize, full screen, the edge drag
+## The agent
 
-Branch `glass/wm2` in apps, SkyLight, docs, pearos-skill (from `glass/wmserver`); the WindowServer repository is unchanged by this run (the Spaces code is in the SkyLight repository).
+`apps/windowmanager-cocoa` is a Cocoa program named `WindowManager` (the window server lets a program of that
+name order and watch any window), job `com.apple.WindowManager.tiling`, server of
+`com.apple.windowmanager.server` with Apple's classes and selectors.
 
-### Minimize: what CoreDock sends and what it waits for (HIServices 26.7.2, decompiled with REA/Ghidra)
+* Tiling requests, Fill, Center, Return to Previous Size.
+* Sets window tag bit 57 on resizable windows; `-[NSWindow _cgsWindowSaysSupportsTiling]` reads it.
+* Edge drag (`WMEdgeDrag.m`): polls button, pointer and windows every 30 ms; the dragged window is the one whose
+  announced frame moves while its size stays.
+* Tiled windows that touch resize together.
+* Answers a minimize request with NO, so AppKit minimizes through the Dock. (YES means WindowManager did it.)
+* Posts `+[WMXPCInterface machServiceLaunchNotificationName]` so running clients reconnect.
 
-`-[NSWindow miniaturize:]` ends (after the answer of the WindowManager agent) in `_minimizeItems` of AppKit, which calls `CoreDockMinimizeItemsWithTitle(items)` of HIServices:
+Start order matters: Dock, agent, then applications. `WM_LOG=1` logs, `/tmp/wm-debug` logs the drag.
+`apps/windowmanager-cocoa/inproc` is an in-process fallback linked into the Finder when the agent does not build.
 
-| step | fact |
-|---|---|
-| request | `_minimizeItemsWithTitle(items, transactionID)`: serialises the array (`alea`, see DOCK-SERVER.md) and calls `__DSMinimizeManyWindowsWithTitle(dockPort, timeout 2000, psn, data, size, transactionID)`: a MIG message **id 96508 (0x178fc)** to `com.apple.dock.server`, complex, 68 bytes: one out-of-line descriptor (the data), NDR, the process serial number (two u32), the data size, **the transaction id (u32 at 64)**; no reply port.  So 96508 is the minimize request (DOCK-SERVER.md of 2026-11-16 took it for a window registration: the same message was seen at window creation on the Mac; that is not explained, the Dock logs every request so that it shows). |
-| the wait | `CoreDockMinimizeItemsWithTitle` then calls `_waitForTransaction(8 s, count of items, transactionID)`: it adds the CoreDock client source to the run loop mode `dockmsg-mode` and runs it until **one `TransactionComplete` per item has arrived** (or 8 s): the Finder's main thread stood in that mode (t39) because our Dock never answered. |
-| the answer | the Dock sends a message to the client's port, the one it got with **96519** (`_DSRegisterClient(dockPort, timeout, psn, port)`: a port descriptor and the psn).  The client side is the MIG subsystem `DockClientDefs` (`_DockClientDefs_server_routine`: ids 97000 ... 97014, the routine table read from the file): **97003 `_XTransactionComplete`** (44 bytes: NDR and three ints: the item, the transaction id, the result; `_DCXTransactionComplete`: the result 0 calls the client's message procedure with kind 8, another result with kind 7, then counts the transaction down and stops the run loop at zero), 97004 `_XTransactionFailed`, **97000 `_XSelectWindow`** (36 bytes: NDR and the window id: kind 1; AppKit `-[NSWindow(NSWindow_Theme) _selectWindow:]` -> `_doRestoreComingFromDock:forceActivation:wantsToBeKey:`: the click on a minimized tile), 97002 CloseWindow, 97005 CopyAppMenu, 97007 CopyWindowMenu, 97008 SetCurrentRectAndTrashWindow, 97009 ShowDesktopEnabled, 97010 HideSprungWindows, 97011 SpringWindow, 97012 MaximizedWindows, 97013 MiniViewMessage, 97014 DoMenuCommandWithDisplay.  The Dock rectangle and the Dock's start reach the client as SkyLight notifications 0x4b1 and 0x4b0 (`_dockClientNotificationProc`). |
+### Reply blocks
 
-pearOS: `apps/dock-cocoa` (`DockServer.m`, `DockMinimize.m`): 96519 is stored (psn -> port), 96508 is read (`DockAlea.m`: every item, with its title), the window is taken off the screen with `SLSOrderWindow(out)` (the Dock's connection may order the windows of every connection, `wsd.c conn_is_dock`), a tile with the application's icon is added between the folders and the Trash (`DockModel.m`), and `97003` goes to the client for each item.  A click on the tile sends `97000` to the application.  Not done: the genie (the real Dock plays about 58 `SLSSetWindowWarp` steps), the window's picture in the tile (the real tile shows the window with the application's icon in a corner: `SLSHWCaptureWindowListToIOSurface` is not served by the window server), a Dock that starts after the application (the application registers again on the SkyLight notification 0x4b0, which our Dock does not send).
+The reply blocks of the service must be called with the arguments of their declared type. BoardServices encodes
+them into the reply; a missing argument is read from a register as an object and the process traps.
+`handleXPCWindowTransaction:completionHandler:` takes one `NSError *` (call `h(nil)`).
 
-### Full screen: the Dock's service com.apple.dock.fullscreen
+## Spaces mode, needed for the menu items
 
-AppKit's full screen does not stay in the process: `-[NSWindow toggleFullScreen:]` -> `_enterFullScreenModeWithTransition:` -> `_NSFullScreenSpace` and `_NSFullScreenDockConnection*` (AppKit 26): an XPC connection to **`com.apple.dock.fullscreen`** (`NSDockConnection`, `sendMessage:synchronous:replyHandler:`), a dictionary per request with the integer **`message`**: 1 enter (`wid`, `spaceName`, `oldtransition`, `displayUUID`, `dawindows`, `backgroundWindows`; reply `success`, `duration`, `spid`, `subspid`, `reduced`), 2 exit (`wid`, `exitForClose`, `oldtransition`, `gotospace`; reply `success`, `duration`, `reduced`, `spid`), 5 create (`spaceName`, `uuid`, `placementAnchorSpaceUUID`, `placementDirection`, `switch`, `displayUUID`; reply `success`, `spid`, `subspid`), 7 remove (`uuid`), 4 title (`name`), 0xc update space, 0xe update subspace, 0x10 can add tile (`wid`, `spid`; reply `add`, `switching`), 0x11 add tile, 0x12 enter ATU, 0x13 maximize tile, 0x14 replace tile.  Read from the functions and their reply blocks (`~/.pear/glass/wmserver/cs.py` lists the C strings of a function).  Our Dock did not provide the service (only looked it up), so every full screen request found nobody.
+`-[NSWindow validateUserInterfaceItem:]` enables Fill, Center, Top, Bottom and the quarters only when
+`SLSGetSpaceManagementMode` is 1 (displays have separate Spaces). The client reads it from the 64 byte page the
+window server gives each connection (made by `d/darwin/wsbridge`): +0 mode, +8 Spaces seed, +0x10 active Space,
++0x18 display of the active menu bar. +0x18 must name the main display, or no menu opens.
 
-pearOS: `DockFullScreen.m` provides it: create makes a space with `SLSSpaceCreate(type 4)`, enter moves `wid` and `dawindows` into it (`SLSMoveWindowsToManagedSpace`), makes it the current space of the display (`SLSManagedDisplaySetCurrentSpace`) and shows it, exit moves them back to space 1; the other requests answer success.  The SkyLight repository (`server/sls_space.c`) turns a space of type 4 into the window server's own full-screen space (server.c `space_shown`: only the windows of the space, the system's and, with the pointer at the top or bottom edge, the menu bar and the Dock show; that was already there for the GNUstep full screen): a window that joins such a space gets its native space number, the shown one is the active space.  The duration (0.5 s) is a guess.
+## The window drag
 
-### The edge drag
+AppKit does not move a window itself: it sends `SLSPackagesDragWindowRelativeToMouse` (30183: window, point in
+the window from the top left, options; no reply port) and the window server moves the window until the button is
+up, sending "window moved" events. Every message without a reply port must still be answered by the server:
+`wsbridge` waits for the answer and stops forwarding otherwise.
 
-`WMEdgeDrag.m` took as the dragged window the one whose move equalled the pointer's within 6 points; the window server starts its drag a moment after the pointer and the two are read apart, so with the 14 steps of the test's drag the match failed or came late.  Now a window under the press whose origin moved while its size stayed is the dragged one; the candidates and the first moves are logged (`/tmp/wm-debug` switches the log on).
+## Minimize
 
-### The real Dock's side (Dock 26.7.2, read with borer; the binary stays outside the repositories)
+`-[NSWindow miniaturize:]` calls `CoreDockMinimizeItemsWithTitle`: message 96508 to `com.apple.dock.server`,
+then it runs the loop in mode `dockmsg-mode` (8 s) until one TransactionComplete (97003) per item arrives on the
+port registered with 96519. See `DOCK-SERVER.md`.
 
-* 96508 is handled by the function that logs "MinimizeManyWindowsWithTitle psn=(0x%x 0x%x) transaction_id=%d" (`0x10004d056`; arguments: the psn, the data and its size, the transaction id): the data is unserialised to an array, every item gives a window id and a title (`setWid:` / `setLabel:`) and whether it animates; windows that do not belong to the sender's psn are refused ("windows do not belong to sender"); when the Dock minimizes into the application (`fMinimizeToApp`) or the item has no animation, each window is answered at once with `0x1000501e9(psn, window, transaction, 1)`; with an animation the answer comes when it ended (`..., 0`).
-* The answer is built by `0x1000502ae`: a MIG message, id 0x17aeb = 97003, 44 bytes, NDR and three ints (window, transaction, result), sent with a 2000 ms timeout to the port that the client registered (`0x10003d308`: a dictionary keyed by the 8 bytes of the psn, the value is a `CFMachPort`).  Same wire as `DockServer.m`.
-* Full screen: the Dock's XPC dispatch (`0x10020f2c3`) maps the opcode (message - 1) to its handlers: 1 enter (`0x10020f668`, finds the space of the display by `displayUUID`), 2 exit (`0x10020f6e0`: `-[... exitAndLockWindowsMode:]` of its spaces object), 5 create (`0x10020fd45`), 7 remove (`0x10020fdb1`, by `uuid` / `subspid`), 4, 6, 12, 14, 16 ... 20 the update / tile requests; its model of spaces is filled from the window server's list (`CopyManagedDisplaySpaces`, `0x10020d8be`: "Unable to create fullscreen space %llu for dictionary") and enter ends in `addFullscreenSpace:forDisplayUUID:` and `CGSMoveManagedSpaceToDisplayIndex`.  How the real Dock makes the space itself (the SkyLight calls behind create) is not read yet: `DockFullScreen.m` creates it with `SLSSpaceCreate`.
+* A minimize is answered with result 1. Result 0 makes HIServices report "back from the Dock" and the window
+  returns.
+* A click on the tile sends 97000 (SelectWindow); the restore request 96509 is answered with result 0 and removes
+  the tile.
+* The SDK's `<servers/bootstrap.h>` must declare the real `bootstrap_check_in`; the Dock build fails without it.
 
-### t41 (2026-12-08, agent wm2): what went wrong, and what the log showed
+Works on pearOS: the window leaves the screen, the tile appears, a click brings it back. No genie and no window
+thumbnail.
 
-s36 16 of 23.  Causes found from `~/.pear/glass/wm2/t41.out` and the agent's log:
+## Full screen
 
-* **The agent was restarted after the Finder.**  The script started the Finder first and killed the tiling agent afterwards: the agent log has one connection and one `action type 14`, then nothing (no window transaction, no tiling request), and the Finder's main thread slept in `machmsg` (Window > Move & Resize, Command-M and full screen all wait for the agent).  Order for a session: Dock, agent, Finder last (and check that the agent log shows the Finder's transactions before testing).  merger4's run with the same agent binary passed the menu tiles (s36 17 of 23), so it is not the agent.
-* **The layout**: the harness was not told `E2E_LAYOUT=glass` (probe "chrome wrong").
-* **The edge drag**: with the probe log, window 126 (the picture window, listed at y 64) never moved in the agent's view and window 125 (the client window of the same AppKit window, listed at **y 0**) did: the old test required the press to be within 60 points under the listed top of the moving window, so 125 never matched.  `WMEdgeDrag.m` now takes the first window under the press that moved with its size kept.
-* The WindowServer of the run was built from `glass/wmserver`, without the glass/all merges: the branch is merged with `origin/glass/all` now (WindowServer fast-forwards to abdfb3e).
+`-[NSWindow toggleFullScreen:]` talks XPC to `com.apple.dock.fullscreen` (dictionary, `message` and all numbers
+XPC uint64). `DockFullScreen.m` serves it: create makes a space (`SLSSpaceCreate` type 4), enter moves the
+windows there and makes it current, exit moves them back. The reply must give the full screen space as
+`subspid` too, or `+[NSCGSSpace spaceWithSpaceID:]` asserts. The window server shows only that space's windows,
+keeps an empty new space for 8 s and sends notification 1401 (space changed), which AppKit's transition waits
+for. The render window of a client window follows its space.
 
-## Third run (agent wm3, 2026-12-08): what the code showed before the VM session
+The real Dock's handlers are read (1 enter, 2 exit, 5 create, 7 remove) but not the SkyLight calls behind create.
 
-Branch `glass/wm3` in apps, SkyLight, WindowServer, docs, pearos-skill.  Read from the code and from the disassembly of AppKit 26.7.2 (`~/.pear/glass/wmserver/stubs.py` names the selectors and callees); the live result of the session `~/.pear/glass/wm3/t44.sh` follows in the next section.
+State on pearOS: entering shows the Finder window full screen on a dark background. Open: the window's layers are
+drawn in wrong places, the menu bar does not appear at the top edge, so leaving through the menu was not tried.
 
-### Minimize: the answer of the agent decides who minimizes
+## Zoom
 
-`-[NSWMWindowCoordinator clientWindowManager:windowMiniaturizationResponse:]` (its block, `___75-...block_invoke`) walks the keys of the answer (window identifiers), finds the window with `+[NSWindow _windowWithWindowIdentifier:]`, and for a window that has `_hasPendingMiniaturize` reads `[value boolValue]`: **YES = the WindowManager has done it, AppKit leaves the window alone; NO = the window is collected and AppKit minimizes it itself**: one window `-[NSWindow _minimizeToDockBypassingWindowManager]` (`_prepareToMinimize`, `_regularMinimizeToDock` = `_copyMinimizeDictionary` + `_minimizeItems` = `CoreDockMinimizeItemsWithTitle`, message 96508, then `_minimizeSucceeded:`), several windows `+[NSWindow _minimizeAllBypassingWindowManager:]`.  `windowDeminiaturizationResponse:` is the same with `-_deminiaturizeBypassingWindowManager`.  The agent of the first runs answered YES for every window ("the WindowManager did it"): AppKit did nothing, the Dock never saw a request (t43: no `minimize request` line, the window stayed).  The agent now answers NO: the real WindowManager answers YES because it does the genie itself; ours leaves it to the Dock.
+Works (AppKit's code). The Finder has no `windowWillUseStandardFrame:`, so it fills the screen instead of fitting
+its content.
 
-### Full screen: AppKit's numbers are XPC uint64
+## Missing
 
-AppKit builds every message of `com.apple.dock.fullscreen` with `xpc_dictionary_set_uint64` for `message`, `wid`, `spid`, `subspid` and `xpc_uint64_create` for the window numbers of `dawindows` / `backgroundWindows` (functions `_NSFullScreenDockConnectionSend*`), and reads the reply with `xpc_dictionary_get_uint64` (`success`, `reduced`, `add`, `switching` bool; `duration` double; `spid`, `subspid` uint64).  `xpc_dictionary_get_int64` answers 0 for a uint64 value (libxpc, ours and Apple's), and `xpc_dictionary_get_uint64` answers 0 for an int64: the first version of `DockFullScreen.m` (int64 both ways) saw opcode 0 in every request (the default branch, "success") and answered a space id 0.  Nothing could happen even when AppKit asked.  Fixed (`dock-cocoa/DockFullScreen.m`, test `dock-cocoa/test/fullscreen_test.m` on a Mac runner).  The View menu of the Finder has "Enter Full Screen" with the key equivalent fn-F only (FCMenu.m, as the Mac reference captures were transcribed): the Control-Command-F of the e2e script reaches no menu item, so the test now uses the menu item (found by OCR) and the green button as well.
-
-The window server: a window that joins a full-screen space is the client's window (the number AppKit sends in `dawindows`); the picture of an AppKit window on the glass path is a **render window** (owner 0) that lies in the ordering group of the client's window (`ogparent`).  It was left in the desktop space and so vanished with the desktop when the full-screen space became the active one.  `space_shown` now takes the space of the ordering group's parent (WindowServer `effective_space`, `test/test_space.c`).
-
-### The edge drag: the dragged window is not the window the agent knows
-
-The agent's candidate list at the press showed `candidate 355 ... level 0 owner 0` without "(known to the server)": the window under the pointer is the render window (owner 0), the agent knows the client window by the number `cgWindowID` of its transaction.  So the drop (`window N has no WindowManager client: not tiled`) found nobody, except when the numbers happened to meet (the top left quarter of t43).  `WMWindowForBox` finds the client's window by its announced size and the nearest origin.  The preview now logs its window, frame and order (`/tmp/wm-debug`).
-
-### The SkyLight spaces change and Window > Fill (t42 / t43)
-
-The only difference between the WindowServer that failed and merger4's is `SkyLight/server/sls_space.c` of `ac82185` (diffed tree against tree on the build VM: WindowServer, Metal, SkyLight identical otherwise).  Every effect of the change is a write into the window server (`ws_window_set_space(wid, 0)` for every Spaces request that names a window, `ws_server_set_space`) that has no visible effect while no full-screen space exists; the cause of the dead menu action is not found by reading.  The change is now inert until a space of type 4 is created (`fs_seen`), and `/tmp/ws-space-debug` switches a trace of the Spaces requests on (`/tmp/ws-space.log`: request id, connection, state).
-
-### Session t44 (GPU VM, 2026-12-08 13:15 - 13:30, `~/.pear/glass/wm3/t44.out`, pictures in `t44/`)
-
-| item | result |
-|---|---|
-| A / B: Window > Fill with merger4's bin, then with the new WindowServer (SkyLight spaces change inert until a type 4 space, render windows follow their window's space) | **both pass** (`ab-base.png`, `ab-ws-new.png`); the tiling agent and the Dock of this branch on top pass as well (`ab-agent-dock.png`).  The wm2 WindowServer was not tried again in this session (it was in t42 / t43: Fill stayed 180 64 920 520); the reason of that failure is still not understood, the change that made it pass is the guard `fs_seen` |
-| Command-M | **AppKit now asks the Dock** (agent answer NO): the Dock logged `minimize request: 1 item(s), psn 0/32776, transaction 2` and answered `TransactionComplete` (97003); the window went off the screen and the Window menu lists it with the minimized mark (`m1.png`, `m-menu.png`).  No tile: the Dock took the order out of the window as failed (`order out error 1333816064`, not a CGError: the unverified `SLSOrderWindow` / `SLSTransactionCommit` prototypes, or the window server refused the Dock's rights: `conn_is_dock` asks `KERN_PROC_PATHNAME`, which has no answer for a program run by darwinator) and refused the tile. Fixed after the session: the tile stays, the window server takes the Dock's rights from the command name of the process |
-| full screen, View > Enter Full Screen | **AppKit's request reached the Dock** (`message` 1, uint64 numbers: the description is in `t44.out`), the Dock made the space (`space 2 created: type 4 by conn 13` in the window server's trace), then **the Dock restarted** (its tiles were empty in `f1.png`) and nothing else came to the window server (no SpaceSetName, MoveWindowsToManagedSpace, ManagedDisplaySetCurrentSpace, ShowSpaces): `SLSSpaceSetName` takes a CFString and the Dock passed a C string.  AppKit never got its answer and left the Finder window half drawn (`f1.png`).  Fixed after the session |
-| edge drag | the preview **is drawn** (`s36-dragTL.png`: rounded outline, frosted, behind the dragged window) and the top left quarter works; the left edge, the top edge and the Option-drag found no window: the candidates are the windows of the window server's list under the press, but the render window (`candidate 225 at 180,64`) never moved in that list while the client's frames followed the pointer (agent log: `drag probe ... window 225 moved +0 +0` for every step) and the client window is listed at its last place, not under the press.  Fixed after the session: the dragged window is the one whose announced frame moved |
-| s36 | 11 of 23 passed; Fill came after the check and Top, Bottom and the three quarters never reached the agent (no tiling request in its log): the window server's trace opened and closed a file for every request of the Spaces family (a slow window server: the menu clicks of the script came too soon) |
-
-### Session t45 (GPU VM, 2026-12-08 15:00 - 15:20, `~/.pear/glass/wm3/t45.out`, pictures and logs in `t45/`)
-
-With the fixes after t44 (Dock keeps the tile, `SLSSpaceSetName` with a CFString, the dragged window found by the announced frames, the trace of the Spaces requests only for the requests the file answers).
-
-| item | result |
-|---|---|
-| Window > Fill, base / new WindowServer / new agent and Dock | pass x3 (`ab-*.png`).  **wm2's WindowServer (the one of t42 / t43) passed this time as well** (`ab-ws-wm2-again.png`): the failure of t42 / t43 is not reproduced; its cause stays unknown |
-| s36 | **17 of 23** (menu tiles: Fill, Left, Right, Top, Bottom, the four quarters, Center, Return: all 12 pass).  The six failures: the left edge, top edge and a later check followed the left edge's frame (height 705 against 699: the visible frame grew by 6 points when the agent's preview window came on the screen: the window server sends the Dock's rectangle stand-in, 65 points high, to a client when its first window is visible), the Option-drag to the right edge (the VNC tablet reaches x 1277 at most, QEMU scales by the width: the hot zone is x 1279; the Mac VM had the same), and the Command-M check (it read the stale frame of the client window, the minimized window is still listed) |
-| edge drag | **found**: `drag found by the announced frames: 147 moved -215 +109`, hot zone and preview logged, the drop tiles (left half, top fill, top left quarter) |
-| Command-M | **works end to end**: `minimize request ... transaction 3` -> the window leaves the screen -> `minimized tile "e2e" at 1152,759` -> a click on the tile (`SelectWindow (97000) window 296`) -> the window is back at 180 64 920 520 (`m2.png`).  The Dock took the order out as fine (`order out error 0`: the window server knows the Dock's rights now) and the tile has the Finder's icon (the application from the request's process serial number) |
-| full screen | AppKit's request, the Dock's space, **`SLSMoveWindowsToManagedSpace`, `SLSManagedDisplaySetCurrentSpace`, `SLSShowSpaces` all reach the window server** (`ws-space.log`: 30328, 30334, 30374, 30359, 30322, active space 2) and the desktop leaves the screen; but the Finder's window is not shown: its window of the space (`window 304 (level 0, off screen) takes the size of its root layer: 1280x800`) is not ordered in yet, and the window server took the empty space for a space whose window had gone and returned to the desktop at once (the Finder's window then stayed in the space, hidden, AppKit believed it was in full screen, the View menu was disabled).  Fixed after the session: the space stays 8 s (or while a window has been there); the connections get SLS notification 1401 (kCGSNotificationSpaceChanged: `_spacesNotificationHandler` of AppKit posts NSWorkspaceActiveSpaceDidChange, which AppKit's full-screen transitions wait for) |
-
-### Session t46 (GPU VM, 2026-12-08 15:40 - 16:00, `t46.out`, `t46/`)
-
-s36 **23 of 25**: every Window menu tile, Center, Return, the drag to the left edge (-1 30 641 699, with the preview), to the top edge (0 30 1280 699), the top left quarter, the Option-drag to the left edge, the preference off, **Command-M with the Dock tile and the click on it** pass (the visible area is kept at 699: the edge tiles are as high as the menu's).  Open: a tiled window dragged away by its title bar does not move (the press at 299,93 on a window tiled to the left half: the pointer moves, no new frame is announced, `size_is` fails and the next check, a drag to 1 pixel from the edge, depends on it).  Window > Fill of the first check after the agent restart came 3 s late once (the request reached the agent, `resize ... to {{0, 30}, {1280, 699}}`, the animation was not over when the picture was read): timing of the slow VM, not a failure of the path.
-
-Full screen, View > Enter Full Screen: the window server now keeps the space and notifies; **the Finder died** at the end of the enter transition (`/tmp/finder-crash.txt`, `t46/finder-crash.txt`): `+[NSCGSSpace spaceWithSpaceID:]` raised an NSAssertionHandler failure, called from `-[_NSEnterFullScreenTransitionController _doSucceededToEnterFullScreen]` with the id of `tileSpaceID` of the `_NSFullScreenSpace`: the "subspid" of the Dock's reply (the tile space of the full-screen space) was 0.  The Dock now answers the full-screen space itself as the tile space (the tile spaces of the window server are not modelled).
-
-### Session t47 (GPU VM, 2026-12-08 16:10 - 16:35, `t47.out`, `t47/`)
-
-Window > Fill (base, new WindowServer, new agent and Dock) pass; s36 23 of 25 again (same two: the tiled window dragged away).
-
-**Full screen, View > Enter Full Screen: the Finder no longer dies and the window server shows the full-screen space** (`f1.png`): the desktop, the menu bar and the Dock are away, the background is the dark one, the Finder window fills the screen (1280 x 800); the Dock showed its calls: `SLSMoveWindowsToManagedSpace` (303, 304, 308) -> space 2, `SLSManagedDisplaySetCurrentSpace` (display 5E1D1A5B-...), `SLSShowSpaces`, each answered.  What is not right: **the window's layers are drawn in the wrong places** (the sidebar at its old place under the toolbar strip, the list missing, the icon of the desktop picture drawn as a grey block) and the exit was not reached in this session (the pointer at y 2 does not reveal the menu bar: the window server's hot edge is y <= 1; the script moves to y 0 now).
-
-### Session t48 (same fixes, only full screen) and what is open
-
-Same picture as t47 (`t48/f1.png`).  The exit was still not reached: with the pointer at y 0 the Dock came back (`f3-menu.png`) but the menu bar did not, so View > Exit Full Screen could not be clicked.  Open for the next run: (1) the reveal of the menu bar in a full-screen space (`space_shown`: the Finder's menu bar window is level 20 in space 0, shown when `reveal_top`; the Dock appeared instead, so the hot-edge test of `ws_server_pointer` or the window's space needs a look); (2) the layers of the full-screen window are drawn at the wrong places (the Finder's own glass-path problem at a new window size, not examined); (3) a tiled window dragged away by its title bar does not move; (4) the cause of the t42 / t43 failure of Window > Fill is unknown (not reproduced in t45 - t48 with either WindowServer).
-
-## Command-M on the ISO images (2026-12-13)
-
-Symptom: e2e s36 failed "Command-M takes the window off the screen" on every run from the ISO (boot25 to ISO 28).  Two causes, both in our code, seen live on a VM booted from ISO 28.
-
-1. **The Dock never checked in `com.apple.dock.server`.**  `<servers/bootstrap.h>` of the SDK repository defined `bootstrap_check_in` / `bootstrap_look_up` as `static inline` stubs that return 1102, and the Dock built on FreeBSD was compiled against it.  `_getDockPort` of HIServices got `NOT FOUND` from launchd, so no application could reach the Dock.  Fix: the header declares Apple's functions for Mach-O builds; `apps/dock-cocoa/build-bsd.sh` fails when the Dock does not import `_bootstrap_check_in`.  (t46 passed because that Dock was built on the Mac.)
-2. **The window came back 8 s later** (shows once 1 is fixed).  The Dock answered `TransactionComplete` with result 0 after a minimize.  HIServices calls the application with kind 8 for result 0 and kind 7 otherwise; kind 8 is AppKit's "back from the Dock": `__DCXTransactionComplete` -> `__NSCGSDockMessageReceive` -> `-[NSWindow _finishDeminiaturizeFromDock:]` -> `makeKeyAndOrderFront:` -> `CoreDockRestoreItem` (message **96509** `_DSRestoreWindowWithOrder`, 56 bytes: NDR, psn at 32, window at 40, two order words, transaction id at 52).  The Dock ignored 96509, so the application waited 8 s in `_waitForTransaction` and ordered the window in again (stack taken with DTrace `ustack()` in the Finder).  Fix (`DockServer.m`): a minimize is answered with result 1; 96509 removes the tile and is answered with result 0.
-
-The real Dock answers a minimize without animation with 1 (`sub_1000501e9`, above); the reading "0 when the animation ended" is not right for a minimize as AppKit takes it.  What the real Dock sends after its genie is still to be confirmed on the Mac (not checked: the Mac VM was off).
-
-Checked on the ISO 28 VM with only the Dock replaced: three minimizes, the window off the screen after 6 s and 18 s each time, the tile click brings it back; e2e s36 passes all minimize checks (it now also checks that the window is still away 10 s later).
-
-"A tiled window dragged away by its title bar does not move" (t46 to t48) passes on ISO 28: no longer open.
-
-Not done: the fix needs a new image.  Seen and not examined: the Dock keeps the tiles of applications that were killed; every Finder logs "Connection Invalid error for service com.apple.hiservices-xpcservice" (no such service; minimize works without it).
-| `WMTiling.c` geometry | host test passes (CI `windowmanager.yml`) |
-| AppKit hooks of the in-process version (`requestTilingForWindow:`, `_cgsWindowSaysSupportsTiling`, `_dragWindowRelativeToMouseDown:options:`) | installed in the Finder (log lines "hooked") |
-| Window > Move & Resize > Left / Return to Previous Size, Window > Zoom | work (AppKit's own code) |
-| Fill, Center, Top, Bottom, quarters in Window > Move & Resize | still disabled with the tag hook alone (what else the validation reads is not found) |
-| server-side window drag in WindowServer (`glass/snap-ws`) and the drag-to-edge preview / tile | **not verified live**: the glass Finder aborted (SwiftUI AttributeGraph, signal 6, a crash that also happens without this work) within seconds of opening a window in the test session |
-| the BSXPC agent (`WMServer.m`) | runs, receives AppKit's transactions, dies at the first reply block (BoardServices trap) |
-| minimize to the Dock, full screen | not done |
-| e2e s22 | written, not run to the end (needs the points above) |
+The Arrange items (they need `bestUserSpaceContainingWindow` from the WindowManager space model), full screen as
+above, the genie. The GNUstep AppKit has its own tiling and popover (`AppKit/back-wsd/WsdResize.m`).
