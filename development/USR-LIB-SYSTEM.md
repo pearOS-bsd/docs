@@ -17,7 +17,7 @@ is no usable Apple source: the code has to be decompiled.
 | libremovefile | open | 14 | 0 | 14 | 6 / 6 | - | - |
 | libsystem_trace | closed | 197 | 0 | 197 | 3 / 3 | - | 2 / 2 |
 | libsystem_coreservices | closed | 18 | 0 | 18 | 2 / 2 | - | 2 / 2 |
-| libcorecrypto | closed (published for review only) | 1088 | 0 | 1088 | - | - | 3 / 3 |
+| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 331 | 757 | - | - | 3 / 3 |
 | libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
 | libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
@@ -82,7 +82,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 | library | source | Apple | ours | missing | commands need / missing | boot need / missing | libSystem init imports / missing |
 |---|---|---|---|---|---|---|---|
 | libsystem_trace | closed | 197 | 197 | 0 | 3 / 3 | - | 2 / 2 |
-| libcorecrypto | closed (published for review only) | 1088 | 0 | 1088 | - | - | 3 / 3 |
+| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 331 | 757 | - | - | 3 / 3 |
 | libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
 | libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
@@ -201,6 +201,20 @@ links it.
   name is reported as "none" (`ENOTSUP`), as Apple's kernel does for an unsandboxed process.
 * dirhelper: `launchd` now answers `0xb86e` and `0xb870` (`d` cd8e905); the directories, modes and owners `0xb870` makes were
   compared with Apple's `dirhelper` on the Mac.  The launchd that serves them was built but not run.
-* **Still missing**: libsystem_containermanager (423), libsystem_networkextension (188), libcorecrypto (excluded),
+* **Still missing**: libsystem_containermanager (423), libsystem_networkextension (188), libcorecrypto (757: RSA, EC, DH, big-number modular arithmetic, newer algorithms),
   libsystem_eligibility (18), libkxld (13), libsystem_symptoms (10), libsystem_darwindirectory (3), libunc (2), and the gaps of
   libsystem_asl (196), dyld (68), commonCrypto (23), dnssd (16) and compiler_rt (7).
+
+## libcorecrypto (ours, 2026-12-25)
+
+Written from the standards and from the behaviour of macOS 26.7.2; no Apple corecrypto source or header.  MD5, SHA-1/224/256, AES, DES, ChaCha20, GHASH from BearSSL
+(MIT), Blowfish and CAST from OpenBSD.  Has: digests, HMAC, PBKDF2, HKDF, NIST CTR-HMAC KDF, X9.63 KDF, random, ECB/CBC/CFB/CFB8/OFB/CTR/XTS, GCM, CCM, CMAC,
+ChaCha20-Poly1305, key wrap, PKCS#7 and CTS padding, DER, number conversion, the fork handlers.  `test/corecrypto.sh` (libsystem) gives 1806 identical lines with
+Apple's library; the same program linked to our dylib gives them under darwinator too.  Behaviour learned by the comparison: AES-CTR counts in the last 64 bits;
+CTS of exactly one block passes it through the cipher twice; `ccn_write_uint` is left-aligned and keeps the top bytes when the buffer is short; DER integers with a
+redundant leading zero are refused also by the non-strict calls.  HMAC-MD2 differs (Apple's is not RFC 2104 over its own MD2).
+
+Of the 312 names that commands, Security and the libSystem libraries import (commonCrypto here is over OpenSSL and does not count), 118 are ours.  Left, in this
+order: EC (41), RSA (24), ML-KEM (23), ML-DSA (20), SAE (13), HPKE (9), DH (7), SIV (7), curve25519/448, Ed25519/448 (16), SPAKE, ECIES, SRP, VRF, scrypt, ccn/cczp.
+libsystem_c, libsystem_trace, libsystem_malloc and libSystem.B import nothing that is missing.  Not checked: a full root with the new library booted.
+
