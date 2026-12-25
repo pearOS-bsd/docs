@@ -1,156 +1,123 @@
-# Desktop services (round 1, 2026-12-15)
+# Desktop services
 
-Stream "desktop-services": the services every Mac program uses and nobody had started: Open and Save panels, clipboard, drag and drop, user notifications, keyboard layouts and input menu, fonts, Spotlight index, printing.  Goal (owner): ours takes the place of Apple's on the Mac VM without anyone noticing (names, paths, wire, file formats, behaviour) and the product needs no Apple file; the cache disk is a development shortcut only.
+The services every Mac program uses: clipboard, drag and drop, Open and Save panels, user notifications,
+keyboard layouts, fonts, Spotlight and printing. The aim is Apple's names, paths, wire formats and behaviour,
+without needing Apple files. The cache disk is a development shortcut.
 
-Evidence below comes from the shared cache of macOS 26.7.2 (`~/.pear/dsc`, `ipsw dyld`, `llvm-objdump` on an extracted image, `ipsw dyld a2s` to name the stubs), the file manifests in `iso/manifest`, and the repositories.  Nothing in this round ran on a live system: the build VM (2222) runs one launchd for the whole machine and another agent's stack was on it all afternoon (load 35-45), the GPU VM is reserved, and the host had 6 GB free (the Mac VM needs 10).  What is proven is therefore stated per row.
+## State
 
-## Summary
-
-| # | Service | What Apple does | What we have | Really ours and tested | Next |
-|---|---|---|---|---|---|
-| 1 | Clipboard (pboard) | `/usr/libexec/pboard`, Mach service `com.apple.pasteboard.1`, XPC dictionaries (below); CFPasteboard in CoreFoundation is the client | Apple's `pboard` from the cache disk runs under our launchd (job `d/darwin/pboard/launchd`); `lsd-stub` answers only `create` when it is missing | **Own daemon** (`d/darwin/pboard`, branch feature/desktop-services): 9 of the 28 messages with arguments + 15 bare answers, **byte-identical to Apple's server code in an in-process A/B (pbwire, section 1)**; host test 20 checks.  **Not run under launchd with a real client yet** | live A/B (below), then the other messages |
-| 2 | Drag and drop | the drag pasteboard is the same daemon (`Apple CFPasteboard drag`, `_CFDragPasteboardStore`); the drag image and cursor are AppKit + window server (`kCGDraggingWindowLevel` 500) | docs `DRAG-AND-DROP.md`; WindowServer has the level and `draggingLocation` matrix | nothing new this round | after 1 is live: Finder to TextEdit drag |
-| 3 | Open and Save panels | AppKit runs them in the XPC service `com.apple.appkit.xpc.openAndSavePanelService` (`AppKit.framework/Versions/C/XPCServices/`), classes `NSRemoteOpenPanel`, `NSRemoteSavePanel`, hosted through ViewBridge (`ViewBridgeAuxiliary`) | `d/bsd/xpcservices`: a GNUstep service with **its own JSON protocol** (not Apple's wire: breaks rule 4); Apple's service is in the manifest and ViewBridge jobs exist (`d/darwin/viewbridge`), QuickLook uses the same machinery and stops at "the Finder sends no real XPC message to the service" (QUICKLOOK.md) | 0 % wire compatible | after the Quick Look ViewBridge fix, run Apple's own service (cache disk) first, then ours |
-| 4 | User notifications | `usernoted` (`/usr/sbin/usernoted`); clients (`UserNotifications.framework`) use `NSXPCConnection` to the Mach service `com.apple.usernotifications.usernotificationservice` (also `com.apple.UserNotifications.OneTimeCodeService`); banners and the list are `NotificationCenter.app` (UI) | `d/darwin/usernoted`: only the Dock badge half (`com.apple.usernoted.dock`, wire compatible, tested on the Mac VM); `d/bsd/usernoted` + `SDK/src/UserNotifications.m`: our own protocol for our own SDK; `apps/notificationcenter-cocoa`: our list UI | the badge half (~10 % of the daemon); no banners for Mac apps | NSXPC listener for `UNUserNotificationServiceConnection` (needs Apple's NSXPC from the cache or ours) |
-| 5 | Keyboard layouts, input menu, emoji | HIToolbox / TIS reads `/System/Library/Keyboard Layouts/AppleKeyboardLayouts.bundle`; input menu = `TextInputMenuAgent`; emoji picker = `CharacterPaletteIM` (`com.apple.CharacterPaletteIM`), input methods `com.apple.inputmethod.*` | WindowServer maps evdev to key codes with xkbcommon (xkb layouts); the Apple bundle comes from the cache disk (`macdeps/system-resources.sh`) | key code to character via xkb only | write our `.keylayout` bundle from xkb data and compare with Apple's for US / ABC (diff test, offline) |
-| 6 | Fonts | `/System/Library/Fonts` (SF, Helvetica, Menlo, Monaco, Lucida, Apple Symbols, LastResort), CoreText matches by name; user fonts through `com.apple.UserFonts` / `com.apple.AllFonts` (CoreText strings), the service `com.apple.fonts` (fontd) | `lsd-stub` serves the name `com.apple.fonts` with empty answers; SF comes from the cache disk | none | owner decision recorded below |
-| 7 | Spotlight index | `mds` (Mach `com.apple.metadata.mds`, legacy `com.apple.metadata.mds.legacy`), `mdworker`, `SpotlightServer`; `Metadata.framework` (MDItem / MDQuery) is the client; store in `/.Spotlight-V100` | `lsd-stub` serves `com.apple.metadata.mds` (empty); our Spotlight UI (`apps/spotlight-cocoa`) searches files itself | none | wire of `mds` from the client side (as done for pboard here) |
-| 8 | Printing | CUPS itself: `/usr/sbin/cupsd`, `/usr/libexec/cups`, `/private/etc/cups`, client `libcups` / `PrintCore` (`com.apple.printingmanager`) over the socket `/private/var/run/cupsd`; PrintingUI | nothing | none | CUPS is Apple's open source (Apache 2.0 with LGPL exception) and FreeBSD has it: run upstream `cupsd` at the Mac paths; the cache disk's `libcups` and `PrintCore` are the clients |
-
-## Pasteboard, corrected with a real client (2026-12-24)
-
-Later measurements with CoreFoundation's `tests/parity/pasteboard.c` against Apple's `pboard` replace what `pbwire` alone suggested below:
-a `refresh-cache` or `request-data` of announced entries (`has-entries`) **does** wait: the server sends the owner `flush-entries`, a message
-that wants a reply (`flushOwnerChangesIfNecessaryInResponseToMessage`); `fulfill-promise` wants a reply too and the reader is answered with the
-data then; `create` returns a new uuid for every CFPasteboardRef and messages to a ref name it; `get-paste-source` is -21 for an unentitled
-client.  `d/darwin/pboard` does all of this now; COREFOUNDATION.md round 10.
-
-## 1. Pasteboard: the wire (decompiled from CoreFoundation 5026.6.7.5, x86_64h)
-
-Client = `__CFPBXPCSendMessageWithReply(Sync)` (`CFPasteboard`), server = `___CFPBStart` -> `___CFPasteboardStartServicingConnection` -> `-[_CFPasteboardStore handle*:]` (general pasteboard: subclass `_CFGeneralPasteboardStore`, adds paste verification, approval dialogs, Biome).  The server code lives in CoreFoundation itself; `pboard` is a 29 KB program that calls `___CFPBStart`.  CoreFoundation also has `___CFPasteboardStartInProcessServer` (used by tests): our CoreFoundation could use the same daemon code in-process, not planned.
-
-Every request is an XPC dictionary `{ "com.apple.pboard.message": <command string>, "com.apple.pboard.pboardName": <xpc string>, "com.apple.pboard.uuid": <xpc uuid> }` made with `_CFXPCCreateXPCObjectFromCFObject` (CFString -> xpc_string, CFUUID -> xpc_uuid, CFData -> xpc_data, CFNumber -> int64 / double, CFDate -> double, CFArray / CFDictionary recursive, CFURL -> dictionary with `com.apple.CFURL.magic/.string/.base`).  Pasteboard names are the strings of CoreFoundation (`Apple CFPasteboard general`, `... find`, `... remote`, `... drag`).
-
-| command (`com.apple.pboard.` + ...) | request keys (all prefixed `com.apple.pboard.`) | reply |
+| Service | Apple | pearOS |
 |---|---|---|
-| `create` | pboardName, uuid | uuid (the pasteboard), generation i64, change i64, isOwner bool |
-| `get-counts` | | generation u64, change u64, error i64 |
-| `begin-generation` | | generation u64, change u64 |
-| `register-entries` | generation u64, change u64, entry-array | change u64 |
-| `has-entries` (no reply) | generation u64 | |
-| `refresh-cache` | change u64, includeAvailableData bool | generation, change, entry-array, error i64 |
-| `request-data` | entry {flavorName, identifier}, generation u64 | entry (with data), error i64 |
-| `barrier`, `release` (no reply), `resolve-all-promises`, `resolve-pboard-promises`, `unique-promise-file`, `set-data-flags`, `make-generation-local`, `set-expiration-date`, `get/set-is-excluded-from-history`, `get-paste-source`, `create-verification-token`, `detect-patterns / -values / -metadata`, `restrict-extension(-process)`, `paste-general-notification` | decompiled names only (28 commands in all) | |
-| daemon to client | `flush-entries`, `invalidate-cache`, `invalidate-entries`, `fulfill-promise`, `show-approval-dialog`, `show-indirect-approval-dialog`, `cancel-indirect-approval-dialog`: message, uuid, pboardName, generation (+ `nonowner`, `entry-uuid`) | |
+| Clipboard | `/usr/libexec/pboard`, `com.apple.pasteboard.1` | The image runs Apple's `pboard` from the cache disk (`d/darwin/pboard/launchd/com.apple.pboard.plist`). Our daemon (`d/darwin/pboard`, job `com.apple.pboard.own.plist`) passes CoreFoundation's parity test against Apple's |
+| Drag and drop | the drag pasteboard of the same daemon; drag image at window level 500 | see `DRAG-AND-DROP.md` |
+| Open and Save panels | XPC service `com.apple.appkit.xpc.openAndSavePanelService`, hosted through ViewBridge | do not appear: `+[NSOpenPanel openPanel]` returns nil (`WEBKIT.md`). `d/bsd/xpcservices` is a GNUstep panel with its own JSON protocol that no Mac program can use |
+| User notifications | `usernoted`, NSXPC, banners by NotificationCenter.app | `d/darwin/usernoted` serves Dock badges and the NSXPC service. No banners, no store on disk |
+| Keyboard layouts | `AppleKeyboardLayouts.bundle`, `TextInputMenuAgent`, `CharacterPaletteIM` | WindowServer maps evdev to key codes with xkb; characters come from Apple's bundle on the cache disk. Four layouts of our own in `HIToolbox/keylayout/` |
+| Fonts | `/System/Library/Fonts`, `com.apple.fonts` | Apple's from the cache disk; `lsd-stub` answers `com.apple.fonts` with empty replies. Substitute builder in `CoreText/fonts/` |
+| Spotlight | `mds`, `mdworker`, `Metadata.framework` | `d/darwin/mds`, see `MDS.md` |
+| Printing | CUPS, `cupsd` | `d/darwin/cups` (configuration and job); not installed in the image |
 
-Entry dictionary: `flavorName` string, `identifier` i64 (item id), `hidden` bool, `dataflags` u64, `promise` bool, `uuid` (promise id), `data` xpc_data.  Other keys seen as strings (not yet placed): `itemIdentifier`, `locale-identifier`, `pid`, `auditToken`, `proposedFileName`, `sandboxExtension`, `url`, `date`, `pasteTelemetry`, `pasteVerificationToken`, `expectPasteVerificationToken`, `success`.
+## Pasteboard
 
-Unknown and to measure on a live system (recorded in `pbcore.c`): the numbers a fresh general pasteboard starts with, the `error` codes of replies, what a promise fulfilment looks like on the wire, the behaviour of `has-entries` against flush timing, whether `request-data` carries more keys than `entry` and `generation` (the client builds that dictionary from a key array that the static reading did not recover).
+The client is `__CFPBXPCSendMessageWithReply(Sync)` in CoreFoundation. The server code is also in
+CoreFoundation (`___CFPBStart`, `-[_CFPasteboardStore handle*:]`); `pboard` is a small program that calls it.
 
-Method note: the extracted CoreFoundation has no stub names; `llvm-objdump` shows `jmpq *GOT`, and `ipsw dyld a2s <cache> <got address>` returns `_ptr._xpc_dictionary_get_uint64` etc. (about 5 s per address).
+A request is an XPC dictionary `{com.apple.pboard.message, com.apple.pboard.pboardName, com.apple.pboard.uuid}`
+built with `_CFXPCCreateXPCObjectFromCFObject` (CFString to string, CFUUID to uuid, CFData to data, CFNumber to
+int64 or double, CFDate to double, arrays and dictionaries recursively, CFURL to a dictionary with
+`com.apple.CFURL.magic/.string/.base`). Pasteboard names are `Apple CFPasteboard general`, `find`, `remote`,
+`drag`. All keys below have the `com.apple.pboard.` prefix.
 
-**What is implemented** (`d/darwin/pboard`): create, get-counts, begin-generation, register-entries, has-entries with owner flush on demand (a refresh or a data request from another client waits until the owner registers; the owner's death releases it), refresh-cache, request-data, barrier, release, invalidate-cache to the other peers, the other 19 commands acknowledged without effect.  That is 9 of the 28 commands, which cover plain copy and paste of data; drag, promises, approval, sandbox extensions and verification tokens are missing.  Fraction really verified against Apple: 0 (host mock test only).
+| Command | Request | Reply |
+|---|---|---|
+| `create` | pboardName, uuid | uuid of the pasteboard, generation, change, isOwner. Each CFPasteboardRef has its own uuid; one connection may hold several |
+| `get-counts` | | generation u64, change u64 |
+| `begin-generation` | | generation, change; pushes `invalidate-cache` to every client, the sender included, before the reply |
+| `register-entries` | generation, change, entry-array | empty dictionary, also for a stale generation |
+| `has-entries` (no reply) | generation | others get `invalidate-entries` |
+| `refresh-cache` | change, includeAvailableData | generation, change, entry-array |
+| `request-data` | entry {flavorName, identifier}, generation | entry with data; error -6 wrong generation, -9 unknown flavor |
+| `set-data-flags` | entry, generation | new random change; errors -5, -6, -9 |
+| `get-is-excluded-from-history`, `get-paste-source`, `restrict-extension`, `restrict-extension-process` | generation | `{isExcluded false}`, -10 (unentitled), `{error 0}` |
+| `barrier`, `release` | | |
 
-**Measured A/B (round 1b, build VM, 2026-12-15): `pbwire`.**  CoreFoundation of the cache contains Apple's whole pboard server (`___CFPasteboardStartInProcessServer`, an anonymous XPC listener, reached with `___CFPasteboardCreateInProcessPboardEndpointForTest`).  `d/darwin/pboard/test/pbwire.c` sends the same raw messages to that server (`pbwire apple`, Apple's code from the cache) and to our `pbcore.c` behind an anonymous listener of the same process (`pbwire ours`) and prints every reply field in canonical form.  No launchd, no Mach name, no running stack touched.  Findings that changed our server (all were different before): a fresh store is at generation 0 with a random 32-bit change count (a new one at every begin-generation); counts are uint64; `get-counts` has no `error` key; `register-entries` answers with an empty dictionary, also for a stale generation, and does not push; `begin-generation` pushes `invalidate-cache` (message, uuid, generation only, no pboardName) to every client **including the sender** before the reply; `request-data` has no `error` key on success, -6 for a wrong generation, -9 for an unknown flavor; entries leave out `dataflags`, `promise`, `uuid` at their defaults; `isOwner` is true for the first client of a fresh store.  Result: 17 steps (`apple-26.7.2.txt`) and the 15 bare commands in one process each (`apple-26.7.2-bare.txt`: error -5 / -6 / -10 / -11 table, `resolve-all-promises` and `unique-promise-file` empty, and **the connection is dropped** on `make-generation-local`, `set-expiration-date`, `set-is-excluded-from-history`, `paste-general-notification` and unknown commands) are **identical** in Apple's server and ours (`sh test/ab.sh DIR`, `sh test/probe-all.sh DIR ours`).  Not found: `create-verification-token` makes Apple's own server crash when sent bare.  Fraction: the 9 implemented commands plus the 15 bare answers match byte for byte in a single-client scenario = about 24 of 28 commands at the "bare" level, but only 9 with real arguments; real arguments of the other 15 (promises, verification, history, sandbox) are not measured.  Two clients (`pbwire SERVER 2`, `apple-26.7.2-two-clients.txt`) are measured too and identical: `isOwner` false for the second creator; `has-entries` and `register-entries` push `invalidate-entries` (message, uuid, generation, `nonowner` false) to the other client only; `refresh-cache` never waits for a lazy owner (empty entry array at once, our earlier design with a wait was wrong); no `flush-entries` seen for a plain refresh (it is kept for `request-data` of a promise, from the decompiled client, not measured).
-**Still open for a real Mac program:** the daemon running as the job `com.apple.pboard` under launchd with a real CFPasteboard client (`test/live.sh`, `pbclient`).  The build VM's only launchd (pid 760) belongs to another agent's stack that serves `com.apple.pasteboard.1` through `lsd-stub`; replacing it was not done (shared machine).  Next: run it on the Mac VM or on a free stack.
+Daemon to client: `flush-entries`, `invalidate-cache`, `invalidate-entries`, `fulfill-promise`,
+`show-approval-dialog`, `show-indirect-approval-dialog`, `cancel-indirect-approval-dialog`.
 
-## 3. Open and Save panels
+Entry dictionary: `flavorName`, `identifier` (int64), `hidden`, `dataflags`, `promise`, `uuid`, `data`;
+defaults are left out. A fresh store is at generation 0 with a random 32-bit change count.
 
-Apple: AppKit's `NSOpenPanel` / `NSSavePanel` are `NSRemoteOpenPanel` / `NSRemoteSavePanel` in the application and the real panel runs in the XPC service `com.apple.appkit.xpc.openAndSavePanelService` (Apple's program, in the manifest under `AppKit.framework/Versions/C/XPCServices`), connected through ViewBridge (`NSViewServiceApplication`, broker `com.apple.ViewBridgeAuxiliary`).  A panel that ran in-process was never what a Mac does.  Ours today (`d/bsd/xpcservices`) hosts a GNUstep panel behind a JSON socket protocol of our own; no Mac program can use it.  The Quick Look work (QUICKLOOK.md) stops on the same layer (ViewBridge hosting), so Open/Save is blocked behind it.  Replacement order: (1) make Apple's service run (cache disk), (2) our own service executable with the same bundle id and the same ViewBridge protocol (NSXPC interface `NSOpenAndSavePanelService` / `NSSavePanelRemoteViewController`, to decompile), (3) delete the JSON service.
+Promises: a promised entry has `promise` true and a `uuid` and no data (a promise without a uuid is dropped).
+A reader's `request-data` sends the owner `fulfill-promise`, which wants a reply; the owner registers the entry
+with the same identifier and uuid, the data and `dataflags` 0x20000000, and the reader is answered. A
+`refresh-cache` or `request-data` of announced entries (`has-entries`) first sends the owner `flush-entries`.
 
-## 4. User notifications
+`make-generation-local`, `set-expiration-date`, `set-is-excluded-from-history`, `paste-general-notification`
+and unknown commands drop the connection of an unentitled client, in Apple's server and ours.
 
-Mach service names found in `UserNotifications.framework`: `com.apple.usernotifications.usernotificationservice` (the client connection, NSXPC, protocol `UNUserNotificationServiceConnection`), `com.apple.UserNotifications.OneTimeCodeService`; the server library is `UserNotificationsCore` (`com.apple.UserNotificationsServer`, repositories for pending and delivered notifications, `com.apple.private.usernotifications.observation`).  `d/darwin/usernoted` answers only `com.apple.usernoted.dock` (badges).  A banner needs: NSXPC listener in usernoted, the store (`~/Library/Group Containers/group.com.apple.usernoted/db2/db`, SQLite, already read for badges), and `NotificationCenter.app` showing banners (our `apps/notificationcenter-cocoa` is the list UI, own look).
+Ours answers only with an acknowledgement or an error: generation-local, expiration, history exclusion,
+verification tokens, detect-*, restrict-extension, unique-promise-file, approval dialogs. Missing: sandbox
+extensions, entitlement checks, file promise names.
 
-**Measured round 1b: the protocol.**  `UserNotifications.framework` (extracted from the cache, `strings` on `__objc_methname`) shows the interface of the service: client calls `requestAuthorizationWithOptions:forBundleIdentifier:completionHandler:`, `addNotificationRequest:forBundleIdentifier:withCompletionHandler:`, `getPending/DeliveredNotificationsForBundleIdentifier:`, `removePending/DeliveredNotificationsWithIdentifiers:forBundleIdentifier:`, `removeAll...`, `removeSimilarNotificationRequests:`, `replaceContentForRequestWithIdentifier:...`, `getNotificationSettingsForBundleIdentifier:`, `getBadgeNumberForBundleIdentifier:`, `setBadgeNumber:/setBadgeString:/setBadgeCount:forBundleIdentifier:`, `getNotificationCategoriesForBundleIdentifier:`, `setNotificationCategories:`, `getNotificationTopics...`, `setNotificationTopics:...`, `addObserver:/removeObserver:forBundleIdentifier:`, `setObservingUserNotifications:`; the daemon calls back `didReceiveNotificationResponse:forBundleIdentifier:withCompletionHandler:`, `willPresentNotification:forBundleIdentifier:withCompletionHandler:`, `didChangeSettings:forBundleIdentifier:`, `didOpenApplicationForResponse:`, `didReceiveDeviceToken:`.  The settings object has up to 20 fields (`settingsWithAuthorizationStatus:soundSetting:badgeSetting:alertSetting:notificationCenterSetting:lockScreenSetting:...`), several init generations (the secure-coding class set must match).  These calls travel as NSXPC invocations (NSKeyedArchiver-style encoding over `com.apple.usernotifications.usernotificationservice`), so the first step for a wire-compatible usernoted is NSXPCConnection / NSXPCListener in our Foundation: not checked whether ours has it (Foundation repo).  Nothing implemented this round.
+Tests:
 
-## 5. Keyboard layouts, input menu, emoji
+* `sh test/run.sh` on any host (mock XPC).
+* `test/pbwire.c` sends the same raw messages to Apple's in-process server
+  (`___CFPasteboardStartInProcessServer`) and to ours and compares every reply field.
+* `test/live-macos.sh` (CI `pboard.yml`, job `live`) replaces Apple's pboard on a macOS runner with ours under
+  the same label and Mach name and compares the results of real clients.
+* CoreFoundation `tests/parity/pasteboard.c` gives the same output with Apple's and our daemon.
 
-Apple: `AppleKeyboardLayouts.bundle` (binary layout database read by HIToolbox / TIS), the menu bar input menu = `TextInputMenuAgent`, emoji and symbols = `CharacterPaletteIM` input method (Control-Command-Space), other input methods `com.apple.inputmethod.{SCIM,TCIM,TYIM,ironwood}` (strings in AppKit).  Ours: xkb in WindowServer for the key codes, the Apple bundle from the disk for the characters.  Plan: our own `.keylayout` XML bundle generated from xkeyboard-config data (MIT-style licence, checked before use) for the layouts of the install media, and a test that feeds the same key sequences to Apple's database and ours (TISGetInputSourceProperty / UCKeyTranslate) and diffs the characters.  Not started (needs the Mac side to read Apple's).
+## User notifications
 
-## 6. Fonts: decision (owner asleep, cleanest option)
+`-[UNUserNotificationServiceConnection _queue_ensureConnection]` connects to
+`com.apple.usernotifications.listener` when the feature flag `UserNotifications/UserNotificationsCoreDesktop` is
+on (it is on macOS 26.7.2) and to `com.apple.usernotifications.usernotificationservice` otherwise. The
+interfaces are `+[UNUserNotificationService serverInterface]` (protocol `UNUserNotificationServerProtocol`, 22
+required and 5 optional selectors) and `clientInterface` (3). `d/darwin/usernoted/unservice.m` serves both
+names.
 
-Apple's fonts cannot ship.  Proposal recorded, not executed: names stay (`.AppleSystemUIFont`, `SF Pro`, `Helvetica Neue`, `Menlo`, `Monaco`, `Lucida Grande`, `Apple Symbols`, `LastResort`); the files are free fonts under SIL OFL / Apache: Inter for the UI and text faces, a free monospace for Menlo / Monaco / SF Mono, Noto for coverage, LastResort from the Unicode project.  CoreText of the cache matches by PostScript name and family: the substitutes must carry the Apple names (fontd answers `com.apple.fonts`), metrics will differ (noted in NO-MAC-INVENTORY).  Prerequisite to measure first: which font names the 14 test applications and our apps actually ask for.
+Implemented: authorization (granted without a dialog), settings, add (now and time interval trigger), pending,
+delivered, remove, replace content, badges, categories, topics, observers and `willPresentNotification`.
+Missing: calendar, location and push triggers, a store on disk, a client identity check, the banner, Focus,
+summaries. Not compared with Apple's `usernoted` on a Mac. Test: `test/build.sh OUT && OUT/unwire` (Apple's
+client class against this service in one process).
 
-Measured round 1b: the cache disk's `/System/Library/Fonts` holds 83 entries (`iso/manifest/system.txt`): SF family (SFNS, SFNSItalic, SFCompact, SFArabic/Armenian/Georgian/Hebrew and rounded variants, SFIndia, SFCamera, SFMono), New York, Helvetica / HelveticaNeue / Helvetica LT MM, Menlo, Monaco, Geneva, Courier, Lucida Grande, Avenir, Optima, Palatino, Marker Felt, Noteworthy, Keyboard, ArialHB, Apple Color Emoji / Apple Symbols, Hiragino, AppleSDGothicNeo, Noto scripts (already Noto: OFL), Kohinoor and Mukta (Indic), LastResort.  The build VM already has Inter (Regular / Medium / Bold) and DejaVu; the laptop has Noto Sans Mono and Noto CJK.  Not done: the substitute files under the Apple file names, the mapping by PostScript name, and a comparison of the metrics of CoreText with the substitutes.
+Dock badges use raw XPC on `com.apple.usernoted.dock` (`DOCK-SERVICES.md`); see also `USERNOTED-OBSERVED.md`.
 
-## 7. Spotlight index
+Banners on macOS go to NotificationCenter.app through `NCNotificationCenterProtocol` over ViewBridge remote
+alerts. Not implemented.
 
-`Metadata.framework` talks to `com.apple.metadata.mds`; indexing `mdworker` plug-ins (`.mdimporter`) write the store.  A first useful step is read-only: `mdfind` / `NSMetadataQuery` over FreeBSD (kqueue, no Apple store) answering the MDQuery wire.  Needs the `mds` message list from `Metadata.framework`, as done for pboard (strings `com.apple.metadata.indexing_notification`, `com.apple.Metadata.fetchattr`, `com.apple.Metadata.storeattr`).
+## Keyboard layouts
 
-## 8. Printing
+Apple's layouts are one private binary, `AppleKeyboardLayouts-L.dat`, in
+`/System/Library/Keyboard Layouts/AppleKeyboardLayouts.bundle`; TIS lists 311 `com.apple.keylayout.*` sources.
+TIS also reads `.keylayout` XML files from `/Library/Keyboard Layouts`, with the id
+`org.unknown.keylayout.<name>`; `TISRegisterInputSource` makes a new file visible at once. `UCKeyTranslate`
+does not depend on the keyboard type.
 
-**Done round 1b** (`d/darwin/cups`, 6 of 6 smoke checks on the build VM, FreeBSD cups 2.4.20): configuration at the Mac's paths (`/private/etc/cups`, socket `/private/var/run/cupsd`), the launchd job `org.cups.cupsd` (launchd owns the socket), `test/smoke.sh` = a private cupsd, a queue on a TCP printer, a raw job whose bytes arrive intact, `lpstat -W completed` lists it.  Apple's cupsd is the same upstream program, so there is no protocol to copy; what is open: install into the image, PDF filters, PrintCore / PrintingUI against it, `lpstat` of the Mac against ours.
+`HIToolbox/keylayout/` has `probe/kbprobe.c` (dumps what Apple answers), `tools/keylayout.py` (`gen`, `eval`,
+`diff`) and ABC, US, Romanian and German layouts. CI `keylayout.yml` on a Mac runner: of 249 layouts generated
+this way, 248 answer as Apple's (the leftover dead key state number ignored). Tibetan-Wylie cannot be written
+in the format, because a `<when>` has `output` or `next`, not both.
 
+pearOS has no TIS of its own, so no layout is served under Apple's ids.
 
-The Mac prints through CUPS; Apple's `cupsd` is upstream CUPS plus Apple's filters.  Path: install FreeBSD `print/cups` (or build upstream CUPS 2.4 / OpenPrinting), put `cupsd.conf` at `/private/etc/cups`, socket at `/private/var/run/cupsd`, run it as a launchd job; the cache disk's `libcups.2.dylib` and `PrintCore` are the clients, `PrintingUI` the dialog.  Test: `lpstat -p` (Apple's binary) against our cupsd; a PDF to a file printer (`cups-pdf` equivalent) from TextEdit.  Not started.
+## Fonts
 
+Apple's fonts cannot ship. Measured on macOS: unknown family names (`SF Pro`, `New York`) resolve to Helvetica;
+the UI font is the hidden `.SFNS-Regular` / `.SFNS-Bold` (family `.AppleSystemUIFont`, ascent 1980, descent 432
+of 2048). Metrics are in `CoreText/fonts/apple-26.7.2-metrics.tsv`.
 
-## Round 2 (2026-12-15): notifications served over NSXPC, pboard real arguments
+`fonts/tools/mksubst.py` builds a substitute under Apple's names from a free font with Apple's vertical metrics,
+scaling widths if a sample differs by more than 1 %. Built and checked (within 0.5 %): `.SFNS-Regular` from
+Inter, `Helvetica` from Liberation Sans, `Menlo-Regular` from DejaVu Sans Mono. Glyph shapes stay those of the
+source font. Missing: the mapping in our CoreText, the other names, and a licence decision on shipping files
+named Helvetica and Menlo.
 
-**User notifications: the wire is now served and tested (`d/darwin/usernoted/unservice.m`, branch feature/desktop-services).**  Evidence (UserNotifications.framework extracted from the cache, `ipsw class-dump`, Ghidra through rea, protocol structs read with a small parser): `-[UNUserNotificationServiceConnection _queue_ensureConnection]` makes `[[NSXPCConnection alloc] initWithMachServiceName:name options:0]` where name is **`com.apple.usernotifications.listener`** when `os_feature_enabled(UserNotifications, UserNotificationsCoreDesktop)` and `com.apple.usernotifications.usernotificationservice` otherwise.  The flag is `FeatureComplete` in `/System/Library/FeatureFlags/Domain/UserNotifications.plist` of macOS 26.7.2, so a current client uses the `listener` name (the round 1 text named only the other one).  Remote interface = `+[UNUserNotificationService serverInterface]` (protocol `UNUserNotificationServerProtocol`: 22 required + 5 optional selectors), exported interface = `clientInterface` (3 selectors), exported object = the connection object.  The exact reply block types came from the protocol's extended type encodings (e.g. `requestAuthorizationWithOptions:forBundleIdentifier:completionHandler:` replies `(BOOL, NSError*)`, `getNotificationSettings...` replies a `UNNotificationSettings`, `getDelivered...` an `NSArray`).  Our server (`unservice.m`, linked into usernoted, weak call from `main`) serves both names and takes Apple's two interface objects from the framework (they hold the secure-coding class lists); without the framework it falls back to `interfaceWithProtocol:` of our own declarations.
-Test `test/unwire.m`: Apple's own client class (`UNUserNotificationServiceConnection`, `setConnection:` with a connection to an anonymous listener of the same process) against our service, no launchd and no Mach name: 18 lines of output, equal to `test/expected.txt`, built and run on the build VM with the cache's Foundation: settings of an unknown application, authorization, settings after, add refused for an unauthorized application (`UNErrorDomain` 1), add now, delivered list with title and body decoded by Apple's classes, a time interval trigger (pending 1 -> pending 0 and delivered 2 after 1.5 s), remove, remove all, badge string / number, categories.
-Real fraction: of the 27 selectors of the server protocol 27 are answered (settings for topics returns an empty dictionary; `setConnectionDetails:` and `invalidateBundleIdentifier:` are no-ops).  Really implemented behaviour: authorization (auto-grant, no dialog), settings fields (defaults not measured on a Mac), add / pending / delivered / remove / replace, time interval trigger, badges, categories, topics, observers + `willPresentNotification`.  NOT: calendar / location / push triggers, a store on disk (memory only), the client's identity (the bundle id of a call is trusted), the banner (`un_present()` logs: NotificationCenter.app is the next step), Focus, summaries, time-sensitive / critical rules.  NOT compared with Apple's usernoted: needs the Mac VM (not started: 8 GB available, the rule asks for 10).  CI: `usernoted.yml` builds both Mach-O files; the run needs the Mac's Foundation.
+## Printing
 
-**pboard: arguments measured (`pbwire SERVER CMD KEY=TYPE:VALUE ... [then CMD ...]`, `probe-args.sh`, `apple-26.7.2-args.txt`).**  New findings, all identical in ours now (49 + 20 lines): `set-data-flags {entry, generation}`: no entry -5, wrong generation -6, unknown flavor -9, success replies only a new random `change` which the store keeps (`get-counts` returns it); the flags are not visible in `refresh-cache` under any key tried; `get-is-excluded-from-history` and `get-paste-source` with the right generation answer `{isExcluded false}` and `-10`; `restrict-extension(-process)` with the right generation answers `{error 0}` for any url / pid; `detect-patterns / -values / -metadata` stay -10 with an entry and a locale; `resolve-pboard-promises` -11, `resolve-all-promises` and `unique-promise-file` empty.  `set-expiration-date`, `set-is-excluded-from-history`, `make-generation-local`, `paste-general-notification` drop the connection with all of about 40 argument variants (keys pid, url, date as xpc date / double / uint64 / int64, success, change, locale-identifier, entry, generation): probably an entitlement check (CoreFoundation has an entitlement cache `_CFPasteboardClearEntitlementCacheForDeadProcess`); ours drops them too, which is what an unentitled client sees.  Fraction now: 14 of 28 commands with real arguments measured and equal (9 + set-data-flags, get-is-excluded, get-paste-source, restrict-extension x2... counting each command once: create, get-counts, begin-generation, has-entries, register-entries, refresh-cache, request-data, barrier, release, set-data-flags, get-is-excluded-from-history, get-paste-source, restrict-extension, restrict-extension-process), 4 drop for an unentitled client in both, 3 answer empty / -10 / -11 in both (promises, detect-*), still not measurable without an entitled client or a promise owner: `create-verification-token` (crashes Apple's server in-process), `show-approval-dialog` and the indirect approval dialogs, `cancel-indirect-approval-dialog`.
-
-## Round 3 (2026-12-15): keyboard layouts through Apple's own TIS, fonts measured
-
-The Mac VM was not started (8 GB free, the rule asks for 10).  Evidence this round comes from macOS CI runners (`macos-26-intel`, macOS 26.7), where Apple's own frameworks answer for a probe program.  The usernoted banners, the pboard live run, Open/Save, printing, Spotlight and drag and drop were **not touched** this round.
-
-### Keyboard layouts (repo HIToolbox, branch feature/desktop-services, `keylayout/`)
-
-**What Apple does (measured).**  The layouts of the Mac are in `/System/Library/Keyboard Layouts/AppleKeyboardLayouts.bundle` (bundle id `com.apple.keyboardlayout.all`): one private binary, `Contents/Resources/AppleKeyboardLayouts-L.dat` (1.5 MB), plus `InfoPlist.loctable` and 40 `.lproj` folders; the Info.plist has no per-layout entries.  TIS lists 311 keyboard input sources `com.apple.keylayout.<name>` (ABC 5032 bytes of `uchr`).  Besides that, TIS reads the public `.keylayout` XML format from `/Library/Keyboard Layouts`: a plain file gets the id `org.unknown.keylayout.<name>` and its compiled `uchr` is smaller (ABC 3424 bytes).  `TISRegisterInputSource(url)` makes a new file visible at once (without it a file dropped in the folder was not listed in the same minute).  Registering a bundle with `KLInfo_<name>` / `TISInputSourceID` listed nothing (3 variants tried), so ids other than `org.unknown.keylayout.*` are not reachable this way.  `UCKeyTranslate` answers do not depend on the keyboard type (40 and 41 identical for all 10 layouts dumped).  After a completed dead key combination Apple leaves a state value in `deadKeyState` (the previous state shifted left by 16 bits, 65536 for state 1); it is recorded as measured and compared only with `--strict`.
-
-**What we have.**  `probe/kbprobe.c` (`list`, `register`, `dump`: every Carbon modifier state 0..31 x key code 0..127, from no dead key state and from every dead key state, plain and shift) and `tools/keylayout.py` (`gen` transcript to `.keylayout`, `eval` our reading of the format, `diff`).  `layouts/` holds ABC, US, Romanian and German as `.keylayout` (written from Apple's answers by `gen`; ids -21001..-21004, group 126); `test/apple/` Apple's four transcripts.
-
-**Proof (CI `keylayout.yml`, all green on the Mac runner).**  Apple's TIS loads our four files and Apple's `UCKeyTranslate` answers for them: ABC, US, Romanian, German = 4704 / 4704 / 4752 / 4768 entries compared, **0 differ** from the answers of Apple's own layouts (text and dead key behaviour; the leftover-state number differs on 34 / 34 / 0 / 20 entries, all of them the shifted previous state).  Our own reader of the format (python3, Linux and FreeBSD) gives the same on the same four, 0 differ.  The committed transcripts equal a fresh Apple run (0 differ).  A sample of 42 layouts (every sixth, generated from Apple's answers, registered, compared): 38 equal, 4 differ (Apache, Geez-QWERTY, Malayalam, UnicodeHexInput; 514 / 8521 / 1542 / 352 entries; cause not found: likely actions with multiple outputs or terminators of a larger state machine than the generator handles).  The full run (workflow_dispatch, run 49595332830) over the 248 layouts that have a `uchr` (of 311 keyboard input sources): **236 equal, 12 not**: 11 differ and 1 generated file (Manipuri-MeeteiMayek) crashes TIS in every process (a segmentation fault; the script now takes such a file out and keeps it as the `all-layouts` artifact).  The differing ones were not listed one by one (the log has the first lines of each in the CI run).
-
-**Real fraction.**  4 of 311 layouts are in the repository and proven equal; 236 of the 248 layouts with a `uchr` generate, load and match (95 %); 0 of the layouts are yet served under Apple's ids (`com.apple.keylayout.ABC`, `KeyboardLayout ID` 252): that has to come from our own TIS / HIToolbox, which does not exist yet.  Input methods, emoji (`CharacterPaletteIM`) and the input menu were not touched.  The `.keylayout` files are generated from what Apple answers (key to character facts, no Apple file is copied); a layout built from xkeyboard-config would be an independent source, not done.
-
-### Fonts (repo CoreText, branch feature/desktop-services, `fonts/`)
-
-`fonts/probe/fontprobe.c` asks Apple's CoreText on the runner; `fonts/apple-26.7.2-metrics.tsv` holds the answers (528 PostScript names, plus what 32 requested names resolve to and the 28 UI font types); `fonts/tools/compare.py` compares them with free candidates (`fonts/candidates.tsv`, fontTools); CI `fonts.yml` green (the two exact matches below are asserted).
-
-Findings (measured):
-- **Unknown family names fall back to Helvetica.**  `SF Pro`, `SF Pro Text`, `SF Pro Display`, `SF Mono`, `New York`, `Inter`, `DejaVuSansMono` and a name that does not exist all resolve to `Helvetica` through `CTFontCreateWithName`; the SF fonts are not reachable by name there.  The system UI font is the hidden `.SFNS-Regular` / `.SFNS-Bold` (family `.AppleSystemUIFont`, ascent 1980, descent 432 of 2048, glyphs 2943), found through `.AppleSystemUIFont` and `CTFontCreateUIFontForLanguage` (type 2 and the bold ones; menu, window title, label types all give `.SFNS-*`; type 0 user font is Helvetica, type 1 fixed pitch is Menlo-Regular, type 14 `.Keyboard`).  A substitute must therefore answer to `.SFNS-Regular` / `.SFNS-Bold` and to `.AppleSystemUIFont`, not to "SF Pro".
-- `Menlo-Regular` equals DejaVu Sans Mono in advance width, ascent and descent (100.0 % each; Menlo is derived from it).  `ArialMT` equals Liberation Sans (100 % each); Helvetica has the **same advances** as Liberation Sans (100.0 %) but another ascent / descent (Helvetica 1577 / 471, Liberation 1854 / 434 of 2048: 117.6 % / 92.1 %); the same for Times-Roman against Liberation Serif (118.8 % / 86.5 %) and Courier against Liberation Mono (110.4 % / 122.0 %).  A renamed copy with the hhea values of Apple's font would be exact in line height; not done.
-- `.SFNS-Regular` against Inter Regular: advance 112.5 %, ascent 100.2 %, descent 114.4 % (Bold 107.4 %): Inter is wider than SF, text would wrap earlier; no free font measured is closer.  Lucida Grande / Geneva / Verdana against DejaVu Sans: 103.5 % / 105.0 % / 100.6 %.  Apple Color Emoji and Apple Symbols have no free equal in the list (Noto Color Emoji is a bitmap font with different metrics).
-- Not done: the substitute files under Apple's names, the mapping inside our stack, a licence check per file (Liberation 2.x, DejaVu and Inter are OFL / Bitstream Vera class; renaming under a reserved font name has to be checked), the comparison of glyph shapes.
-
-### Next
-1. Banners (usernoted to NotificationCenter): the cached NotificationCenter shows that Apple's path is `NCNotificationCenterProtocol` (`ncRequestPresentationOfRemoteAlert:options:withVBEndpoint:` and friends over ViewBridge remote alerts, Swift `ServerConnection` / `EventConnection`), not a private message; needs the Mach name from the binary, so it needs the Mac VM or the binary from the cache disk.
-2. Keyboard layouts: find why 4 of 42 sampled layouts differ, serve `com.apple.keylayout.*` ids from our TIS.
-3. Fonts: build the substitute files (OFL, renamed, hhea of Apple's numbers) and a `.SFNS-*` mapping, then rerun the probe against ours on the FreeBSD VM.
-4. The remaining services of the list above (pboard live, Open/Save through ViewBridge, printing in the image, Spotlight `mds`, drag and drop).
-
-
-## Round 4 (2026-12-15): keyboard layouts to 247 of 248, fonts built, pboard live under launchd on a real macOS
-
-The Mac VM was not started (5 GB available, the rule asks for 10); the evidence is again from macOS CI runners (`macos-26-intel`).  Banners, Open/Save, printing, Spotlight were not touched.
-
-### Pasteboard: ours in place of Apple's under launchd (repo d, branch feature/desktop-services, `darwin/pboard/test/live-macos.sh`, CI `pboard.yml` job `live`)
-
-On the runner (a throw-away Mac, gui/501) the script builds our pboard (plain clang, no SDK needed: `pboard.c` + `pbcore.c`), runs a scenario against **Apple's own pboard** (`/System/Library/LaunchAgents/com.apple.pboard.plist`, `/usr/libexec/pboard`, pid shown by `launchctl print`), does `launchctl bootout gui/501/com.apple.pboard`, bootstraps a job with the same label and Mach service `com.apple.pasteboard.1` that runs **our** binary, runs the scenario again and diffs.  Verification that ours really answered: `launchctl print` shows our program path and state, and the daemon's `-v` log (stderr) lists every request it served with the client pid (188 lines in the run).  Scenario: `pbclient` (Pasteboard Manager of ApplicationServices) set / get / watch across processes, and `nsclient` (NSPasteboard of AppKit) on general, drag, find, font, ruler and a named pasteboard: string, property list, raw data, URL via `writeObjects`, `types`, `readObjectsForClasses`, `canReadItem`, `availableTypeFromArray`, each written by one process and read by another, plus a lazy owner (`NSPasteboardItemDataProvider`).
-Result: **everything is byte-identical (Apple's pboard vs ours) except the lazy owner**: the reader that asks while the owner is alive gets the promised data from Apple's server and `nil` from ours.  The only other difference is the timing of one `watch` line (flaky, not wire).  So: set / get across processes, drag and find pasteboards, the property list, URL, data and change detection work with our daemon in place of Apple's.  Drag and drop between apps uses the same drag pasteboard: this round proves the store side (the `drag` pasteboard behaves as Apple's), not an actual drag.
-Promises (pbwire scenario 3, `pbwire apple|ours 3 [DELAY_MS]`, Apple's server code from CoreFoundation in process): measured: a promise is an entry with `promise` true and a `uuid` and no data (Apple's server **drops an entry that says promise but has no uuid**); `refresh-cache` shows it with `promise` and `uuid`; when another client sends `request-data` for it Apple's server pushes the owner **`{message: fulfill-promise, entry-uuid}`** (nothing else: no pasteboard name, no generation) and answers the reader **-11** at once even when the owner answers 0 ms later.  A real owner (NSPasteboard's provider) answers with `register-entries` whose entry has the same identifier, `promise` true, the same `uuid`, the data and **`dataflags` 0x20000000** (read from our daemon's log).  Ours now sends the same push and -11 (an earlier version sent `flush-entries` and made the owner process crash with an illegal instruction).  Not found yet: how Apple's reader ends up with the data.  Apple's in-process server crashed (illegal instruction) when the owner answered with the promise uuid and no `dataflags` (pbwire 3, delays 100-1500); the last commit makes the answer identical to the real owner's.  Fraction of pboard really compared with Apple on a live system: the whole non-promise path above.  Promise fulfilment: wire of the request known, completion not.
-
-### Keyboard layouts (HIToolbox)
-
-The 12 layouts of round 3 that did not compare equal, named: Adlam-QWERTY (TIS did not load the file), Apache, Cherokee-QWERTY, Chickasaw, Geez-QWERTY, GreekPolytonic, Malayalam, Malayalam-QWERTY, Pahawh-Hmong, Tibetan-Wylie, UnicodeHexInput, and Manipuri-MeeteiMayek (crashed TIS in every process).  Causes found and fixed (CI run on exactly these layouts, then all 248):
-- **Numbering, not behaviour** (Apache, Cherokee, Chickasaw, Malayalam x2): the comparison named dead states in the order of Apple's raw numbers; it now names them by a walk from state 0, and treats states that answer alike as one (TIS copies states for chained dead keys: GreekPolytonic has 64 states in Apple's uchr and 88 in the one TIS compiles from our file, all copies equal).
-- **The probe stopped at 64 dead states** (Greek, Geez, Tibetan): `kbprobe dump` follows up to 16384 now.
-- **Manipuri crash**: Apple answers error -50 (no mapping) for two keys; the generator wrote `output="-50"` into an action and an empty `<terminators>` element; TIS crashed.  Error answers are no answer now, empty terminators are omitted.  No crash since.
-- **Adlam, Pahawh**: `maxout` was counted in characters, the files hold characters outside the BMP (2 UTF-16 units): `maxout` is in UTF-16 units now, and such characters are written as numeric references.
-- **UnicodeHexInput**: its space bar answers a space in a dead state but unmapped keys answer nothing; the terminator is now taken from an unmapped key, not from the space bar.
-- **Tibetan-Wylie** stays different and is listed as inexpressible: Apple's uchr gives text **and** leaves a dead state (`ds=` in the transcript); `<when>` in a .keylayout has `output` or `next`, not both.
-**Result (CI run 49603820551, all layouts, STEP=1): 249 layouts generated from Apple's answers, loaded by Apple's TIS and compared with `UCKeyTranslate`: 248 equal (non-strict: the leftover-state number after a completed combination is ignored), 0 differ or fail, 1 known inexpressible (Tibetan-Wylie: 12328 of 25676 entries differ), 0 crash TIS.**  Round 3 had 236 equal.  Still 0 served under Apple's ids by our own TIS; input methods, emoji and the input menu untouched.
-
-### Fonts (CoreText, `fonts/tools/mksubst.py`, `checksubst.py`)
-
-`mksubst.py` builds a substitute under Apple's names from a free glyf font: PostScript name, family, style, full name, typographic names are Apple's (`.SFNS-Regular` family `.AppleSystemUIFont`, `Helvetica`, `Menlo-Regular`, ...); hhea, OS/2 typo and win ascent / descent / line gap are CoreText's numbers (per 2048 em); if the advance of a sample text differs by more than 1 % every horizontal measure (outlines, composite offsets, advances, side bearings, GPOS pair / anchor values, kern) is scaled by Apple's / ours; hinting programs are dropped.  `checksubst.py` asserts the result against Apple's answers (names, family, ascent, descent, leading, advance within 0.5 %).  Built and checked here: `.SFNS-Regular` from Inter (x scale 0.8908, asc 1979.6 / 1980, desc 432.0 / 432, w 14891.6 / 14891), `Helvetica` from Liberation Sans, `Menlo-Regular` from DejaVu Sans Mono: all within 0.5 %; CI `fonts.yml` (job compare) builds and checks Helvetica, Helvetica-Bold, Menlo-Regular, Menlo-Bold, Courier, Times-Roman.  Cap height and x-height of the Inter-based UI font are Inter's (1489 / 1117 against SF's 1443 / 1040 of 2048): glyph shapes are not SF's.  Licences: Inter OFL 1.1 (no reserved name), DejaVu (Bitstream Vera licence, renaming required: done), Liberation 2.x OFL 1.1 with reserved name "Liberation" (renamed; shipping the Apple trademark names Helvetica / Menlo as font names is the owner's call: the names are what applications ask for).  NOT done: the mapping inside our CoreText, rerun of `fontprobe` on the FreeBSD VM, bold / italic of the UI font, the other 500 names.
-
-### Next
-1. Pasteboard: complete the promise (what the reader receives), then the live run again; real drag (Finder to TextEdit) needs the window server.
-2. Banners (Mach names of NotificationCenter), usernoted against Apple's on the Mac VM when 10 GB are free.
-3. Serve `com.apple.keylayout.*` from our TIS; fonts mapping in our CoreText; Open/Save, printing, Spotlight as before.
+The Mac prints through upstream CUPS with Apple's filters, so no protocol of our own is needed.
+`d/darwin/cups` has `cupsd.conf` and `cups-files.conf` at `/private/etc/cups`, the socket
+`/private/var/run/cupsd` and the job `org.cups.cupsd`; `test/smoke.sh` passes 6 of 6 with FreeBSD cups 2.4.
+Missing: install in the image, PDF filters, PrintCore and PrintingUI against it.
