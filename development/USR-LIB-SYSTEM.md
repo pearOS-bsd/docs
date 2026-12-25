@@ -81,7 +81,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 
 | library | source | Apple | ours | missing | commands need / missing | boot need / missing | libSystem init imports / missing |
 |---|---|---|---|---|---|---|---|
-| libsystem_trace | closed | 197 | 0 | 197 | 3 / 3 | - | 2 / 2 |
+| libsystem_trace | closed | 197 | 197 | 0 | 3 / 3 | - | 2 / 2 |
 | libcorecrypto | closed (published for review only) | 1088 | 0 | 1088 | - | - | 3 / 3 |
 | libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
@@ -125,7 +125,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 | libunc | closed | 2 | 0 | 2 | - | - | - |
 | liblaunch | partly (launchd-842) | 0 | 0 | 0 | - | - | - |
 | libsystem_collections | open (Libc) | 57 | 57 | 0 | - | - | - |
-| **total** | | 11662 | 6689 | 4973 | | | |
+| **total** | | 11662 | 6886 | 4776 | | | |
 
 * **Boot test** (private FreeBSD 14.5 VM, `darwinator` a02933c, `use_cache=0`, at `libsystem` 5f3b858 plus the libraries merged
   after it, with `_os_trace_basesystem_storage_available` supplied by a temporary C stub): `test/run.sh`'s program passes all
@@ -133,8 +133,8 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
   libraries alone: 463 of 869 cases identical to macOS.  329 of the 406 failures (of the 822 cases in the report) are a
   library outside libSystem that we do not build (libutil, libbz2, libxo, libmd, libedit, libncurses); the rest looked at are
   host differences (host name, user, file system order) and commands not on the path.
-* **Open on `main`** (`libsystem_trace` is on branch `feat/libsystem-trace`): `libsystem_darwin` imports `_os_trace_basesystem_storage_available` and no library exports it (it is
-  `libsystem_trace`'s); the full root does not start until it is there.
+* **libsystem_trace** is on `main` (`src/closed/trace`, 197 of 197, `_os_trace_basesystem_storage_available` included, so
+  `libsystem_darwin`'s import binds).  Ran in the full root under darwinator; not verified: what logd receives.
 * **Fixed by the boot test**: libpthread was built with the alloc-once key of libxpc (1; Apple's is 16), so `fork()` crashed in
   any process with libxpc once something had called `pthread_atfork`; libdispatch did not load libobjc.
 * **In the image**: `iso/build.sh` puts the full root in `/usr/share/pearos/system-root` (`SYSTEMLIBS=none` leaves it out).
