@@ -23,7 +23,7 @@ is no usable Apple source: the code has to be decompiled.
 | libremovefile | open | 14 | 0 | 14 | 6 / 6 | - | - |
 | libsystem_trace | closed | 197 | 0 | 197 | 3 / 3 | - | 2 / 2 |
 | libsystem_coreservices | closed | 18 | 0 | 18 | 2 / 2 | - | 2 / 2 |
-| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 554 | 534 | - | - | 3 / 3 |
+| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 884 | 204 | - | - | 3 / 3 |
 | libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
 | libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
@@ -88,7 +88,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 | library | source | Apple | ours | missing | commands need / missing | boot need / missing | libSystem init imports / missing |
 |---|---|---|---|---|---|---|---|
 | libsystem_trace | closed | 197 | 197 | 0 | 3 / 3 | - | 2 / 2 |
-| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 554 | 534 | - | - | 3 / 3 |
+| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 884 | 204 | - | - | 3 / 3 |
 | libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
 | libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
@@ -238,6 +238,14 @@ identical with Apple's library (random draws included where the test counts them
 (no hash of the message, no domain byte); ECIES puts the ephemeral public value first and its GCM modes are told apart by values
 in the mode structure; SAE's commitment scalars are two draws reduced to [1, r-1] between two blinding draws; VRF answers -87
 for a bad point, -88 for a small-order key, -89 for a wrong proof.
+
+884 of 1088 exports (libsystem `e132555`): added ccz/cczp, the mode factories, X-Wing, whole RSA operations, Shamir sharing, the DRBGs and generators, EC signing and key
+forms, ECIES with a shared secret, Ascon-128a, ECVRF proving, hashing to the NIST curves, RSA blind signatures (RFC 9474), RSA keys from their primes or from d.
+`test/corecrypto.sh` runs 17 programs, all identical with Apple's library on macOS 26.7.2; the newest (`_s` to `_z3`) have not been run under darwinator.
+Behaviour learned: EC generation makes several draws from the caller's generator around the candidate; Ascon's MAC restarts the rate block on every call, so the MAC
+of parts differs from that of the whole; the `cch2c` suites are the early-draft SSWU-RO ones (HKDF, not expand_message_xmd) and their info objects are data
+symbols; the RSABSSA blinding factor is drawn as a Montgomery form value.  Missing (204): cche 73, ccsigma 27, ccsrp 21, ccspake 19, cchpke 12, ccckg2 12,
+ccckg 11, ccsae 10, ccec 8 (blinding, compact transform, RFC 6637 diversified wrap), ccapsic 8, `ccrsa_generate_key_deterministic` and two singles.
 
 ## asl, kxld, unc, compiler_rt, and the closed libraries on FreeBSD (2026-12-25, later)
 
