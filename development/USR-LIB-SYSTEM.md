@@ -24,7 +24,7 @@ is no usable Apple source: the code has to be decompiled.
 | libsystem_darwin | closed | 75 | 7 (answers nothing) | 68 | 1 / 1 | - | 3 / 1 |
 | libquarantine | closed | 78 | 12 (answers nothing) | 66 | 5 / 1 | - | - |
 | libsystem_asl | open (syslog) | 219 | 23 | 196 | 3 / 0 | - | 1 / 1 |
-| libsystem_containermanager | closed | 423 | 349 | 74 | - | - | 1 / 1 |
+| libsystem_containermanager | closed | 423 | 380 | 43 | - | - | 1 / 1 |
 | libsystem_sandbox | closed | 167 | 4 (answers nothing) | 163 | 1 / 1 | - | - |
 | libsystem_sanitizers | closed | 57 | 0 | 57 | - | - | 1 / 1 |
 | libsystem_secinit | closed | 5 | 0 | 5 | - | - | 1 / 1 |
@@ -87,7 +87,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
 | libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
 | libsystem_asl | open (syslog) | 219 | 23 | 196 | 3 / 0 | - | 1 / 1 |
-| libsystem_containermanager | closed | 423 | 349 | 74 | - | - | 1 / 1 |
+| libsystem_containermanager | closed | 423 | 380 | 43 | - | - | 1 / 1 |
 | libsystem_sanitizers | closed | 57 | 0 | 57 | - | - | 1 / 1 |
 | libsystem_secinit | closed | 5 | 0 | 5 | - | - | 1 / 1 |
 | libsystem_featureflags | closed | 2 | 0 | 2 | - | - | 1 / 1 |
@@ -255,7 +255,7 @@ for a bad point, -88 for a small-order key, -89 for a wrong proof.
 
 ## libsystem_containermanager (2026-12-25)
 
-`libsystem/src/closed/containermanager`, 349 of 423 exports, written from the decompiled library of macOS 26.7.2.
+`libsystem/src/closed/containermanager`, 380 of 423 exports, written from the decompiled library of macOS 26.7.2.
 
 Wire and formats (all verified against Apple's library and daemon on the Mac):
 
@@ -273,8 +273,14 @@ Checks: `test/closed.sh OUT containermanager` on the Mac: 107 identical lines (p
 queries to Apple's daemon).  Under darwinator on the lab VM (dylib loaded by path, Apple's cache) the same lines except the daemon calls, which fail with error 51
 there because no containermanagerd runs.
 
-Not written: `container_traverse_*`, `container_paths_*`, `container_perfect_hash_*`, log replication and the test seams (used by containermanagerd itself).  The
-library therefore must not replace the cache's copy where Apple's containermanagerd runs.
+Later (2026-12-25): `container_perfect_hash_*` (a minimal perfect hash of 64-bit keys, "PHsh" bytes, read both ways by Apple's library and ours), the test seams
+`CM*SEAM_DEFAULT` / `gCM*Seam` / `container_seam_*` for Dispatch, FS (90 entries), Notify, PWD, Quarantine and Sandbox (entry order as Apple's; this library does not
+call through them), `container_paths_context_*` and `container_paths_copy_part_subpath`.  `test/closed.sh containermanager` on the Mac: 646 identical lines; the
+library builds on FreeBSD (not run there since).
+
+Not written (43): `container_traverse_*` (33), the `container_paths_*` calls that walk the disk or compose root paths (6: copy_container_at, copy_container_from_path,
+copy_container_root_path_for_context, copy_uid_home_relative, create_uid_home_relative, enumerate_containers_at), log replication (3), the container seam
+(needs copy_container_at).  Used by containermanagerd itself; the library must not replace the cache's copy where Apple's containermanagerd runs.
 
 ## The commands on our own root, after the missing parts (2026-12-25, later)
 
@@ -317,7 +323,7 @@ on macOS 26.7.2 (answers and inputs of every domain number 0-229, names, error t
 * How the domain table was made: the library's own functions, with `open` interposed to hand it a plist that answers every domain.
 
 Still missing: libsystem_networkextension (188), libsystem_symptoms (10: a client-side reporting engine with rate filters and its own message
-protocol to `com.apple.usymptomsd`), libsystem_darwindirectory (3: a reader of an mmapped XPC-serialised record store), libsystem_containermanager (74).
+protocol to `com.apple.usymptomsd`), libsystem_darwindirectory (3: a reader of an mmapped XPC-serialised record store), libsystem_containermanager (43).
 
 ## Tip: decompiling a library extracted from the x86_64 cache
 
@@ -356,3 +362,6 @@ missing" entries above.  `test/closed.sh OUT networkextension` prints the same 2
 * Trackers: `/private/var/db/com.apple.networkextension.tracker-info` is a saved `ne_trie`, searched from the end of the name;
   a program that may not read it builds the same trie from nehelper's reply.  A socket to a tracker gets option `0x1125`.
 * Apple's `ne_tracker_validate_domain` stops the process on a negative length; ours answers false.
+
+`_get_user_dir_suffix` (libsystem_coreservices): a sandboxed app gets the name of its container, as on macOS (not checked in a sandboxed process); any caller runs the
+one-time lookup, which is why Apple's leaves errno 34 there.
