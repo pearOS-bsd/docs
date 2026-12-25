@@ -3,15 +3,58 @@
 On FreeBSD, as root:
 
 ```sh
-git clone https://github.com/pearOS-bsd/iso && cd iso
-sh build.sh            # fetches every repository by itself and writes the ISO into iso-out/
+git clone https://github.com/pearOS-bsd/iso
+cd iso
+sh build.sh
 ```
 
-To build with your own checkouts, point the variables at them: `D_DIR`, `SKYLIGHT_DIR`, `WINDOWSERVER_DIR`, `APPKIT_DIR`, `OPEN_DIR`, `SDK_DIR`, `QUARTZCORE_DIR`, `COREUI_DIR`, `LAUNCHSERVICES_DIR`, `APPS_DIR`, `DYLD_DIR`.
+The script downloads the other repositories and writes `pearOS-UltraC0re-<arch>-<YY.MM>.iso` to `iso-out/`. The base system and kernel come from the release of `pearOS-bsd/base` named in `data/base.tag` (see [Base system](development/BASE.md)).
 
-## The Mach stack and the Control Center
-`iso/build.sh` also builds the Mach-O daemons of `d/darwin` (notifyd, wsbridge, carender-stub, lsd-stub, svc-stub) and our Control Center (`apps/controlcenter-cocoa`, clang + ld64.lld on the open SDK) into `/usr/libexec/pearos`.  `rc.d/wsbsd_macstack` starts them when the owner's Mac frameworks are mounted; without them the Control Center of the top bar stays.
+## Variables
 
-## Run the image in a VM (QEMU/KVM) and debug it
-`iso/tools/run-vm.sh PEAROS.iso [CACHE.img]` opens a VM with a window (the cache disk is the owner's Mac frameworks made by `macdeps`).  The GPU is `virtio-vga` (`GL=1`: virgl): the image has a DRM/KMS driver for it and the window server follows the size of the QEMU window.  `-vga std` has no such driver and never resizes.  For debugging: `SERIAL=file:...` (or the default serial socket, login alex / pear), `SSH_KEY=key.pub` (a small GPT disk labelled EFISYS with `ssh.enable`, on the AHCI controller: the image has no USB mass storage driver, so a USB disk is not seen), the QEMU monitor socket (`screendump`, `mouse_move`).  A local build of the ISO takes minutes on a FreeBSD machine that already has the software (`SKIP_SOFTWARE=1`, see `iso/README.md`).
-Known: with the screen as the only console and `boot_mute`, the boot froze at "Feeding entropy" on `virtio-vga`; the serial port is a console too in `loader.conf` now.  The pear boot logo of the kernel needs `WindowServer/src/splash_pear.inc` (`iso/tools/patch_vt_logo.py`).
+| variable | effect |
+|---|---|
+| `OUT=dir` | where the ISO goes |
+| `D_DIR`, `SKYLIGHT_DIR`, `WINDOWSERVER_DIR`, `APPKIT_DIR`, `APPS_DIR`, ... | use your own checkout of that repository |
+| `PEAR_REF`, `PEAR_REF_<repo>` | branch to download (default `main`) |
+| `PEAR_FRESH=1` | download the repositories again when the work directory is reused |
+| `SKIP_SOFTWARE=1` | the software under `/usr/local` is already built; a build takes about 7 minutes |
+| `ROOT_ONLY=1` | stop after the root tree, without an ISO |
+| `PEAR_BASE=freebsd` | use FreeBSD's release tarballs |
+
+## Parts built by us
+
+These default to `own`. Set the variable to `mac` to compare with the file from the Mac, except where noted.
+
+| variable | part |
+|---|---|
+| `SWIFT` | Swift runtime in `/usr/lib/swift` |
+| `RUNTIME` | libobjc, libdispatch, libc++, libxpc |
+| `CACHE_LIBS` | open-source libraries of the dyld cache |
+| `SYSTEMLIBS` | a complete `/usr/lib/system`, installed aside and not used by default (`none` leaves it out) |
+| `ICU_DATA` | ICU data |
+| `FEATUREFLAGS` | `/System/Library/FeatureFlags` |
+| `FONTS` | fonts (`none` leaves them out) |
+| `GLYPHS` | symbol glyphs (`apple` uses Apple's, for debugging) |
+
+No ISO has been built with the Swift runtime or with launchd as the only init.
+
+## The cache disk
+
+Mac programs need the Mac's dyld shared cache, which is not in the image. Make a disk labelled `MACCACHE` from your own Mac with `macdeps` and attach it. Without it the image boots only the GNUstep programs.
+
+## Run the image in QEMU
+
+```sh
+sh tools/run-vm.sh PEAROS.iso CACHE.img
+```
+
+The login is `alex` with password `pear`. The default GPU is `virtio-vga`, which resizes with the window; `GL=1` adds virgl.
+
+| variable | effect |
+|---|---|
+| `SERIAL=file:...` | serial console to a file (default: a socket) |
+| `SSH_KEY=key.pub` | enables sshd for this key: `ssh -p 2224 alex@localhost` |
+| `DISPLAY_OPT=none RES=1920x1080` | no window, fixed screen size |
+
+The QEMU monitor socket in the work directory accepts `screendump`, `sendkey` and `mouse_move`. The image has no USB mass storage driver.

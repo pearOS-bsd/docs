@@ -1,39 +1,47 @@
 # How the pieces fit
 
-```mermaid
-flowchart TB
-    A["A Mac app"] --> O["open — starts the app"]
-    O --> K["AppKit — buttons, text, windows"]
-    K --> S["SkyLight — how apps ask the screen for a window"]
-    S --> W["WindowServer — draws everything"]
-    D["d — background services"] --- K
-    X["darwinator + dyld — let FreeBSD run Mac programs"] --- O
-    W --> F["FreeBSD"]
-    X --> F
+```text
+Mac app
+  open          starts the app
+  AppKit        buttons, text, windows
+  SkyLight      asks the window server for a window
+  WindowServer  draws the screen
+d               background services, launchd
+darwinator, dyld, libSystem   run Mac programs on FreeBSD
+FreeBSD
 ```
 
-| repository | one line |
+## Repositories
+
+| repository | what it holds |
 |---|---|
+| `base` | the FreeBSD base system and kernel of the image |
 | `darwinator` | the kernel module that runs Mach-O programs |
-| `dyld` | the loader side: `machrun`, the cache tools |
-| `macdeps` | takes what Apple owns from *your* Mac (scripts and lists only) |
-| `IOKit` | the hardware registry and input stubs the Mac programs ask for |
-| `d` | launchd, notifyd, wsbridge, LaunchServices, other daemons |
-| `WindowServer` | WindowServer: compositor, input, IPC |
-| `SkyLight` | the window protocol (wire, handlers, client shim) |
-| `QuartzCore` | CoreAnimation |
-| `CoreUI` | the reader of `.car` asset files |
-| `AppKit` | our AppKit |
-| `open` | `open App.app` and the stand-in libraries |
-| `SDK` | compatibility frameworks |
-| `LaunchServices` | icons, file types, pictures |
-| `apps` | Dock, Finder, menu bar, login window, Terminal, TextEdit |
+| `dyld` | Apple's dyld built here, and tools for the dyld cache |
+| `libsystem`, `libdispatch`, `libobjc`, `libcxx`, `libxpc`, `swift-runtime` | the runtime libraries |
+| `CoreFoundation`, `Foundation`, `CoreGraphics`, `Security` and others | frameworks |
+| `IOKit` | the hardware registry and HID in user space |
+| `d` | launchd, notifyd, wsbridge and the other daemons |
+| `WindowServer`, `SkyLight` | the window server and its protocol |
+| `QuartzCore`, `AppKit`, `CoreUI`, `open` | the UI layer and the app launcher |
+| `LaunchServices`, `IconServices` | file types, apps and icons |
+| `apps` | Dock, Finder, menu bar, login window and the applications |
+| `macdeps` | scripts that take Apple's files from your own Mac |
 | `iso` | builds the installer image |
 | `tests` | runs real Mac apps and checks the result |
-| `research` | notes, dumps, experiments |
 
-## Compatible, not similar (the rule behind every piece)
-pearOS is an open-source implementation of macOS, not a lookalike.  When a framework or a daemon has a counterpart on the Mac, ours speaks **the same wire protocol** (MIG subsystems, XPC messages, shared-memory layouts), the same API and ABI, the same file formats and the same preference files, found by decompiling the real one and observing a real Mac, and never a protocol of our own that "does the same".  The check is two-way: a real Apple client works against our daemon, and our client works against the real daemon on a Mac.  Examples that exist: the WindowServer speaks SkyLight's real messages; the Control Center reads and writes the real layout file (`com.apple.controlcenter.bentoboxes`) and takes its list of controls from chronod's real database; the event taps are delivered as the real `CGYEventTap` messages.
+The full list is in [Repositories](development/REPOS.md).
 
-## Display changes (resolution)
-When the connector's mode changes (a VM window resized) the window server (KMS backend) sets the new mode, resizes its surfaces and tells the clients the way the real one does: the notifications 100, 114 and 115 that SkyLight's `initDisplays` registers in every process (`SkyLight/docs/DISPLAY-RECONFIGURATION.md`, decompiled), so that AppKit's `NSApplicationDidChangeScreenParametersNotification` reaches the Finder's desktop window, the Dock and the menu bar.  Until that path is verified on the Mac clients the Dock, SystemUIServer and Finder are also restarted.
+## Compatibility rule
+
+When a framework or daemon has a counterpart on the Mac, ours uses the same wire protocol (MIG subsystems, XPC messages, shared memory layouts), API, ABI, file formats and preference files. We find them by decompiling Apple's binary and observing a real Mac. The goal is to check both directions: an Apple client against our daemon, and our client against Apple's daemon.
+
+Examples: WindowServer answers SkyLight's messages; Control Center reads and writes `com.apple.controlcenter.bentoboxes`; event taps are delivered as `CGYEventTap` messages.
+
+## Process 1
+
+`launchd` is process 1. The image build removes `rc` and `init`. No ISO has been built with this change yet. See [launchd as process 1](development/LAUNCHD-PID1.md).
+
+## Display changes
+
+When the screen mode changes, for example when a VM window is resized, the window server sets the new mode, resizes its surfaces and sends the notifications 100, 114 and 115 that SkyLight registers in every process (`SkyLight/docs/DISPLAY-RECONFIGURATION.md`). AppKit turns them into `NSApplicationDidChangeScreenParametersNotification`. This path is not verified with the Mac clients, so the Dock and the menu bar are also restarted.
