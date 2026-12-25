@@ -9,7 +9,6 @@ The goal is an image that needs no file from a Mac. A Mac is used only as the re
 | dyld | Apple's open source |
 | Swift runtime, libobjc, libdispatch, libc++, libxpc | default in the image scripts |
 | open-source libraries of the dyld cache | `thirdparty` release `cache-libs` |
-| AppKit | ours, in `/open` |
 | cfprefsd, trustd, secd, securityd and other daemons | `d`, `Security` |
 | fonts, symbol glyphs | `fonts`, `glyphs` |
 | ICU data, feature flags, time zones | see [Cache-free items](CACHE-FREE.md) |
@@ -20,6 +19,7 @@ No ISO has been built with the Swift runtime.
 
 - Our `/usr/lib/system` (libSystem and the libraries under it) is installed in `/usr/share/pearos/system-root`. Nothing loads it by default. See [/usr/lib/system](USR-LIB-SYSTEM.md).
 - Our CoreFoundation is installed there and in `/usr/local/lib/pearos-cf`. Mac programs load Apple's from the shared cache. See [Core Foundation](COREFOUNDATION.md).
+- Our AppKit is installed as `/open/AppKit`. Only programs rewritten by `open-patch.py` load it. Other Mac programs load Apple's from the shared cache.
 
 ## Taken from the Mac
 
@@ -27,7 +27,7 @@ No ISO has been built with the Swift runtime.
 
 | item | used for |
 |---|---|
-| dyld shared cache | the Mac frameworks that are not rebuilt, including CoreFoundation, Foundation, CoreGraphics, CoreText, SwiftUI and the private frameworks |
+| dyld shared cache | the Mac frameworks that are not rebuilt, including AppKit, CoreFoundation, Foundation, CoreGraphics, CoreText, SwiftUI and the private frameworks |
 | AppKit, SwiftUI, CoreUI and QuartzCore resources | nibs, asset catalogs, glass shaders |
 | `CoreTypes.bundle`, `SystemAppearance.bundle`, `Keyboard Layouts` | type icons, system colours, keyboard input |
 | fonts | used in place of ours when present; `wsbsd_fonts="own"` in `/etc/pearos.conf` keeps ours |
