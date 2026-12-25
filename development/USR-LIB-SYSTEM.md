@@ -618,3 +618,33 @@ The four `chmod +a` cases need the group `everyone` and `opendirectoryd`, `pgrep
 Running a program in a root whose libraries override the dyld cache (`use_cache=1`) made every later program of the cache
 crash at the `libSystem` initialiser: the first process kept its own entries for the read-only mappings, and what dyld patched
 there went into the object that all share.  Fixed in `darwinator` 2b9d8c9.
+
+## The system libraries by default: started, paused (2026-12-25)
+
+Paused by the owner (work moved to the Swift runtime).  Code: `iso` branch `feat/system-libs-default`.  **Not on main, not tested**: only `sh -n` was run; no
+image root was built and nothing was booted.  `base` needs no change so far.
+
+What the branch does:
+
+| piece | what |
+|---|---|
+| `tools/system-libs.sh` (from `build.sh`, `SYSTEMLIBS=own`, the default) | copies the staged `system-root` dylibs to `/usr/lib` and `/usr/lib/system`, and its frameworks where the image has no file of that name; puts our Mach-O dyld at `/usr/lib/dyld`; rewrites launch agents to the ELF launcher `/usr/local/libexec/dyld`; lists the added files in `/usr/share/pearos/system-libs.list` |
+| `SYSTEMLIBS=aside` / `none` | staged only (the old behaviour) / left out |
+| boot task `boot/wsbsd_systemlibs` (after `macdeps`) | without the cache disk: loads `darwinator`, `kern.darwinator.dyld=1`, `use_cache=0`, disables the Mach-O binmisc handlers |
+| switch back | `wsbsd_systemlibs_enable="NO"` in `/etc/pearos.conf` or `pearos.systemlibs="NO"` at the loader: the ELF launcher is mounted (nullfs, file on file) over `/usr/lib/dyld`, `machrun` stays |
+| `boot/wsbsd_macdeps` (cache disk attached) | removes the listed files from its copies of `/usr/lib` and `/System/Library` before mounting them, so the cache path stays as before |
+| `boot/macdesktop` | ELF programs start through `/usr/local/libexec/dyld` when `/usr/lib/dyld` is a Mach-O |
+
+Open, to check before merging:
+
+* **`machrun`**: with the binmisc handlers off, a Mach-O application that today runs on GNUstep's Foundation and AppKit through `machrun` goes to the real dyld
+  and finds no AppKit.  Measure on a booted image without the cache disk which applications work today; if any do, the handlers cannot simply be switched off.
+* `boot/wsbsd_launchd` and `boot/wsbsd_macstack` start the launchd of `d` when `/usr/lib/dyld` exists and `dyld=1`: without the cache several of its jobs need
+  frameworks we do not have; check for jobs that restart in a loop.
+* Programs that need Apple's cache get no new ability: only libSystem and the libraries of the system root exist without it.  Whether a file of ours in `/usr/lib`
+  can coexist with the cache was not tested; the branch avoids the question by hiding the files.
+* `nullfs` of a file over a file on FreeBSD 14.5: not tried.  The path is a symlink in today's image; our build replaces it with a regular file.
+
+Test plan: a private VM builds the full root (`libsystem/tools/full.sh`); a UFS disk gets the tree of an existing image (`~/.pear/isotest/dv26.iso`, older than
+`launchd` as process 1, so `iso/launchd/install.sh` and `no-rc.sh` are applied to it), the current `darwinator.ko`, and `tools/system-libs.sh`; boot it with and
+without `cache6.img` (read-only): login, jobs, shell, the Apple command replay, screenshot.
