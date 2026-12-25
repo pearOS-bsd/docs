@@ -144,7 +144,7 @@ On a VM with a read-only root, a rebuilt `wsbridge` goes in with `mount -t nullf
 ## Dock reopen
 
 A click on the tile of a running application should send it the Apple Event `'aevt' 'rapp'`, which AppKit turns
-into `applicationShouldHandleReopen:hasVisibleWindows:`. pearOS does not route Apple Events between processes
-(`d/darwin/appleeventsd` only answers the check-in), so the Dock also posts the distributed notification
-`com.wsbsd.dock.reopen` (path, pid) and the Finder handles it. This is not Apple's mechanism and goes away when
-`appleeventsd` routes events. `apps/dock-cocoa/test/aesend.m` sends one event by bundle id.
+into `applicationShouldHandleReopen:hasVisibleWindows:`. Apple Events reach other processes through
+`d/darwin/appleeventsd` (`APPLE-MENU.md`), but whether Launch Services sends `'rapp'` on pearOS is not verified.
+The Dock therefore also posts the distributed notification `com.wsbsd.dock.reopen` (path, pid) and the Finder
+handles it. This is not Apple's mechanism. `apps/dock-cocoa/test/aesend.m` sends one event by bundle id.
