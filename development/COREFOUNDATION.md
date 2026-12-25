@@ -279,3 +279,21 @@ that event (interpose `AECreateAppleEvent` / `AESendMessage`, or watch the AE Ma
 * Methods and protocols seen at run time (responds-to comparison against the Mac's library on the image): Foundation-facing concrete classes
   (`__NSArrayI`, `__NSDictionaryM` ...) do not exist in ours; `NSSharedKeySet` / `NSSharedKeyDictionary` missing.
 * Not done: bookmark resolution, `-[__NSCFString getCString:maxLength:encoding:]` (inherited from Foundation today).
+
+## Round 14 (2026-12-25): CoreFoundation in a root without the Mac cache
+
+Root: libsystem `tools/full.sh`, ICU, our CoreFoundation built as `iso/build.sh` builds it for the system root; `use_cache=0`, no file of Apple's.
+Programs: `tests/parity` as CI builds them on macOS (artifact `parity-apple-plain`).
+
+* Same output as Apple's: types 92/92, collections 40/40, URLs 43/43, private interfaces 86/86 and 15/15, encodings 660/663, enc8 77/77,
+  files 10/10, classes 352/352, spi3 80/81, bundle 15/16, dates 33/34, urlspi 42/43, urlres 13/14, spi2 161/171.
+* The run loop never returned (`run.block`): a darwinator fault, not ours.  Deadlines were measured with `nanouptime`, a program's
+  `mach_absolute_time` reads the TSC through the comm page; after 9 h the two were 634 us apart, the run loop's timeout message came early and
+  CoreFoundation then sleeps for ever (Apple's code, it trusts the kernel).  Fixed in darwinator d98794f (`tests/c/earlytimer.c` fails on the
+  old module, passes with the new one).  With it `runloop` differs from Apple's only in `CFMessagePort` remote (no launchd in the chroot).
+* `strings` and `spi3` need `/usr/share/langid` (an assertion in `LanguageIdentifier.c` without it); the image has it at `/`, a chroot does not.
+  With it: strings 86/95 (character sets and ICU data differ).
+* Host differences: `urlenum` order (APFS returns names sorted, UFS does not), number names in Romanian (ICU data), `fileref` (volfs ids).
+* Open: `pasteboard` needs our `pboard` under launchd; `CFError` descriptions of the Cocoa domain have no `.strings` files here, so the text is
+  the fallback with a literal `\U2019`; `NSURL` hidden flag (`urlres` "ns hidden").
+
