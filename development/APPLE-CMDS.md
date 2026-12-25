@@ -6,37 +6,36 @@ Command Line Tools, lays them out at the paths macOS has them, and compares each
 exit status, stdout, stderr and the file tree afterwards.  They run under `darwinator` with `dyld` and `libSystem` like any Mac program.
 
 ## In the image
-`APPLE_CMDS=DIR sh build.sh` (iso), where `DIR` is the output of `cmds` (`root/`, `root.list`, `COPYING.bash`; CI artifact `apple-cmds`).  Default: unset,
-nothing changes.  With it, the tools are installed under `/usr/libexec/pearos/apple-cmds` with the Mac's layout inside.  FreeBSD's commands are **not**
-replaced: rc and the boot use them, and a Mach-O program cannot run before `rc.d/wsbsd_macdeps` has set up dyld.  `rc.d/wsbsd_applecmds` checks that one
-of the tools runs and then puts these directories first in the `PATH` of login shells (`/etc/zprofile`).
 
-Not done: the tools are not at `/bin`, `/usr/bin` ... themselves.  Doing that for Mach-O processes only, while FreeBSD programs keep FreeBSD's files,
-needs a per-ABI root in `darwinator` (FreeBSD does this for Linux programs with `/compat/linux`).  No image was built with the switch.
+`iso/build.sh` installs the tools by default from the `apple-cmds` release of `cmds`, under
+`/usr/libexec/pearos/apple-cmds` with the Mac's layout inside. `APPLE_CMDS=none` leaves them out. `APPLE_CMDS=DIR` uses
+a tree of your own (the output of `cmds`: `root/`, `root.list`, `COPYING.bash`) and `APPLE_CMDS_TARBALL=<file>` a local
+copy of the release. FreeBSD's commands are not replaced: the boot uses them. Only with `APPLE_CMDS=DIR` are the tools
+put first in the `PATH` of login shells (`/etc/zprofile`, by `boot/wsbsd_applecmds`, after it checks that one of them
+runs).
 
-## Results (2026-12-24)
+The tools are not at `/bin`, `/usr/bin` themselves ([CMDS-IN-BIN.md](CMDS-IN-BIN.md)).
+
+## Results
+
 * 242 targets build (and `zsh`); 5 do not.
-* On macOS 26 (the Mac VM, against the system's tools): 869 cases; the differences are listed in `tests/known-diffs.txt`.
-* On pearOS (`darwinator` main, a private VM with the dyld cache disk, launchd and `opendirectoryd` running): **793 of 869 identical**.
-* A command counts in the table only if it has cases.  `-` means built but with no differential case: its behaviour is **not verified**.
-* The tools stay in their own directory, not at `/bin` (owner's decision, until pearOS has its own `libSystem`).
+* On macOS 26, against the system's tools: 869 cases; the differences are listed in `tests/known-diffs.txt`.
+* On pearOS with the dyld cache disk, launchd and `opendirectoryd`: 793 of 869 identical.
+* A command counts in the table only if it has cases. `-` means built but with no differential case: its behaviour is
+  not verified.
 
-## What darwinator lacked (fixed, in `darwinator` main; checked by `tests/c/syscalls.c` in CI)
-| found by | cause | fix |
-|---|---|---|
-| `ls -l`, `find -size` printed garbage sizes | `getattrlistbulk` did not return `ATTR_FILE_DEVTYPE`, which shifted `fts(3)`'s record | returned (PR 1) |
-| `touch -t`, `cp -p`, `rm -f` on a `uchg` file | `setattrlist`, `fsetattrlist`, `setattrlistat` were `ENOTSUP` | implemented (PR 1) |
-| `rm -r`: Operation not permitted | `unlinkat(AT_REMOVEDIR_DATALESS)` was a plain unlink | a directory removal (PR 1) |
-| `gzip`, `utimes`: Invalid argument | Darwin's `struct timeval` read as FreeBSD's | converted (PR 2) |
-| `stat` printed `st_rdev=4294967295` | FreeBSD's `NODEV` passed on | 0 for non-devices (PR 2) |
-| `cp`, `install` wrote files full of zeros | Darwin's `SEEK_HOLE`/`SEEK_DATA` (3/4) are swapped on FreeBSD | translated in `lseek` |
-| `chmod +a`, `ls -le` | the extended-security calls ignored the list | see below |
+## Kernel calls the tools need
+
+In `darwinator`, checked by `tests/c/syscalls.c`: `getattrlistbulk` returns `ATTR_FILE_DEVTYPE` (`fts(3)` needs it);
+`setattrlist`, `fsetattrlist`, `setattrlistat`; `unlinkat(AT_REMOVEDIR_DATALESS)` removes a directory; Darwin's
+`struct timeval` is converted; `st_rdev` is 0 for non-devices; `SEEK_HOLE` / `SEEK_DATA` (3/4, swapped on FreeBSD) are
+translated; the extended-security calls (below).
 
 ## ACLs
 `darwinator` `src/acl.c` keeps the `struct kauth_filesec` of XNU (`bsd/sys/kauth.h`) in the extended attribute `com.apple.system.Security` (FreeBSD's
 `system` namespace).  `chmod_extended`, `fchmod_extended`, `open_extended`, `mkdir_extended`, `mkfifo_extended` set it, the `*stat_extended` calls
 return it, so `chmod +a`, `chmod -a#`, `chmod -N`, `ls -le` and `cp -p` give the Mac's output (4 of 4 cases).  Names need `opendirectoryd` and the
-`everyone` group (gid 12, added by `iso`).  **The entries are not enforced**: a `deny` rule does not block anything (that needs a MAC policy).
+`everyone` group (gid 12, added by `iso`).  The entries are not enforced: a `deny` rule does not block anything (that needs a MAC policy).
 Also not done: `getattrlist`/`setattrlist` with `ATTR_CMN_EXTENDED_SECURITY`, inheritance from the parent directory.
 
 ## Differences that stay
@@ -44,23 +43,22 @@ Also not done: `getattrlist`/`setattrlist` with `ATTR_CMN_EXTENDED_SECURITY`, in
 * `less`, `more`, `ul` need the terminfo database (`thirdparty/cache-libs` compiles Apple's).
 * `uname`, `hostname`, `logname`, `id -G`: the lab machine, not the command.
 
-`pgrep` and `pkill` work with `sysmond` (d) when signed with `com.apple.sysmond.client` (`cmds` does that). Putting the commands at
-`/bin` and `/usr/bin`: [CMDS-IN-BIN.md](CMDS-IN-BIN.md).
+`pgrep` and `pkill` work with `sysmond` (d) when signed with `com.apple.sysmond.client` (`cmds` does that).
 
-## Built, but not working on pearOS yet
+## Built, but not working on pearOS
+
 | command | what happens | what is missing |
 |---|---|---|
-| `su` | `pam_start: system error` without the dyld cache | `OpenDirectory.framework` for `pam_opendirectory`; the Mac's `/etc/pam.d/su` (FreeBSD programs read the same folder) |
 | `mount -t X` | runs `/Library/Filesystems/X.fs/.../mount_X` | those bundles (listing with `mount` works) |
-| `netstat -s -p udp` | `sysctl: Cannot allocate memory` | the statistics sysctl in `darwinator`'s network layer |
-| `memory_pressure` | `memorystatus_get_level` not implemented | the call in `darwinator` |
+| `netstat -s -p udp` | `sysctl: Cannot allocate memory` | the statistics sysctl in darwinator's network layer |
+| `memory_pressure` | `memorystatus_get_level` not implemented | the call in darwinator |
 | `nvram` | not supported on this system | the NVRAM service |
 
-`nohup` (the launchd of d answers the Background session) and `ipcs` (`kern.sysv.ipcs.*` in darwinator) work since 2026-12-25; the table below keeps the
-older replay numbers.
+`su` needs our `OpenDirectory.framework` and the Mac's `/etc/pam.d` ([CMDS-IN-BIN.md](CMDS-IN-BIN.md)). `nohup` and
+`ipcs` work; the table below has older pearOS results for them.
 
-`ifconfig`, `netstat -rn`, `netstat -i`, `ndp -an`, `mount`, `ipcs`, `getconf` were run by hand and print real data.  The other new tools without a
-case (`passwd`, `chpass`, `reboot`, `shutdown`, `umount`, ...) are **not verified**.
+`ifconfig`, `netstat -rn`, `netstat -i`, `ndp -an`, `mount`, `ipcs`, `getconf` were run by hand and print real data.
+The other tools without a case (`passwd`, `chpass`, `reboot`, `shutdown`, `umount` and so on) are not verified.
 
 ## Not built
 `atrun` (the private `BackgroundTaskManagement` framework), `fs_usage` (`libktrace`), `gcore` (more private headers), `zprint` and `zlog` (the private

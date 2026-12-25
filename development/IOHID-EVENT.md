@@ -1,17 +1,17 @@
 # IOHIDEvent: the event object of IOKit's HID system (keyboard and trackpad as Mac programs see them)
 
-Repo: `IOKit` (`src/hid/IOHIDEvent.c`, `tests/hid/`, `tools/hid/`), branch `iohid-event`, CI `.github/workflows/iohid-event.yml`.
-Goal (owner, 2026-12-15): ours can take the place of Apple's on the Mac VM and nobody notices.
+Repo: `IOKit` (`src/hid/IOHIDEvent.c`, `tests/hid/`, `tools/hid/`), CI `.github/workflows/iohid-event.yml`.
+The aim is a drop-in replacement of Apple's code that programs cannot tell apart.
 
-## Why this slice
+## Why it matters
 
-Keyboard and trackpad reach a Mac program as `IOHIDEvent` objects (`IOHIDEventCreateKeyboardEvent`, pointer / scroll / digitizer / gesture events).  IOKit.framework exports 574 `IOHID*` functions.  The open source (IOKitUser `hid.subproj`) has IOHIDDevice, IOHIDManager, IOHIDQueue, IOHIDElement, IOHIDValue, IOHIDTransaction, IOHIDUserDevice; it has NOT the event object (`IOHIDEvent.c` is a 22 line stub in every release, the header `IOHIDEvent.h` is empty), nor the event system client / service client / session (empty files).  The generated struct headers of IOHIDFamily (`IOHIDEventStructDefs.h` ...) were removed from the open source in 2023.  So the event object is written from observation, which is what this slice does.
+Keyboard and trackpad reach a Mac program as `IOHIDEvent` objects (`IOHIDEventCreateKeyboardEvent`, pointer / scroll / digitizer / gesture events).  IOKit.framework exports 574 `IOHID*` functions.  The open source (IOKitUser `hid.subproj`) has IOHIDDevice, IOHIDManager, IOHIDQueue, IOHIDElement, IOHIDValue, IOHIDTransaction, IOHIDUserDevice; it has NOT the event object (`IOHIDEvent.c` is a 22 line stub in every release, the header `IOHIDEvent.h` is empty), nor the event system client / service client / session (empty files).  The generated struct headers of IOHIDFamily (`IOHIDEventStructDefs.h` ...) were removed from the open source in 2023.  So the event object is written from observation.
 
 ## Inventory (exports of IOKit.framework, macOS 26.7.2 x86_64h, extracted from the dyld cache)
 
 | group | exports | state |
 |---|---|---|
-| `IOHIDEvent*` object (create, fields, tree, serialisation) | 141 | **105 implemented** (74 %), see below |
+| `IOHIDEvent*` object (create, fields, tree, serialisation) | 141 | 105 implemented (74 %), see below |
 | `IOHIDEventSystemClient*`, `IOHIDServiceClient*`, `IOHIDSession*`, `IOHIDEventSystem*`, `IOHIDEventQueue*` | about 170 | not done (needs the `com.apple.iohideventsystem` server, today `IOKit/hid-stub`) |
 | IOHIDDevice / Manager / Queue / Element / Value / Transaction / UserDevice | about 190 | not done here (Apple open source in `IOKit/upstream/IOKitUser`; needs the IOKit user client on darwinator) |
 | all `IOHID*` | 574 | 105 (18 %) |
@@ -35,11 +35,11 @@ Not implemented (36): the sensor creators (Accelerometer(+WithType), Gyro(+WithT
 
 | run | result |
 |---|---|
-| Mac VM (macOS 26.7.2 x86_64), 2026-12-15 | **IDENTICAL**, 19,236 lines |
+| Mac VM (macOS 26.7.2 x86_64) | identical, 19,236 lines |
 | Mac VM, ASan + UBSan, `tests/hid/run-fuzz.sh`: 30,000 mutated serialised events (18,145 accepted) through every accessor | no finding (one undefined double to int conversion found and fixed) |
 | Mac VM, ours put in place of Apple's (`tests/hid/run-override.sh`) | `dladdr(IOHIDEventCreate)` = our dylib, Apple-linked `evdiff` run through it gives the same 19,236 lines as Apple's own code |
-| CI `macos-latest` (macOS 26 arm64), strict | Apple's code converts doubles by the arm64 rules there; ours reproduces both rule sets (`#if defined(__aarch64__)`). Result: see the CI of branch `iohid-event` (runners were queued for 10+ minutes) |
-| CI `macos-15-intel` (macOS 15.8.3) | **not an oracle**: macOS 15's IOHIDEvent differs from 26 (Translation 28 bytes without padding, smaller Digitizer / Pointer / Collection, no HeartRate type, `IOHIDEventCreateArrayOfEventsWithType` and `CollectionEventWithUsage` missing).  So the event layout changed between 15 and 26, which is one more reason the field table is generated from the macOS 26 probe, not copied from old headers |
+| CI `macos-latest` (macOS 26 arm64), strict | Apple's code converts doubles by the arm64 rules there; ours reproduces both rule sets (`#if defined(__aarch64__)`). The result of this job is not recorded here |
+| CI `macos-15-intel` (macOS 15.8.3) | not a reference: macOS 15's IOHIDEvent differs from 26 (Translation 28 bytes without padding, smaller Digitizer / Pointer / Collection, no HeartRate type, `IOHIDEventCreateArrayOfEventsWithType` and `CollectionEventWithUsage` missing).  So the event layout changed between 15 and 26, which is one more reason the field table is generated from the macOS 26 probe, not copied from old headers |
 
 "In place of Apple's": `run-override.sh` builds ours as a dylib in a private path with every exported function renamed `pear_<name>` and a `__DATA,__interpose` table, then `DYLD_INSERT_LIBRARIES` (SIP and AMFI are off on the Mac VM).  Nothing under /System was touched, no snapshot needed.  Limit: calls made inside Apple's IOKit itself (event system client code calling `IOHIDEventCreate`) are direct branches in the cache and are not interposed; only the program's own calls and calls from other images are.
 
