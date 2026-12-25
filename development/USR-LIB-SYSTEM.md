@@ -300,6 +300,8 @@ The 80 that differ: `nohup` (no `_vprocmgr_detach_from_console` in the launchd o
 `ls`, `du`, `df`, `stat`, `mtree`, `pax`, `tar`, `cpio`, `find`, `chmod`/`chflags` + `ls`, host and user names: file system and
 machine (read by group, not each one proven).
 
+Later the same day: `nohup` and `ipcs -M` were fixed ([CMDS-IN-BIN.md](CMDS-IN-BIN.md)); the replay was not repeated.
+
 Not done: an image has not been built with these steps.
 
 

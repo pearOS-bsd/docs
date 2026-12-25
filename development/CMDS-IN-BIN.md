@@ -25,8 +25,8 @@ Goal: the Mac's commands at the Mac's paths, no FreeBSD file there, no Apple cac
 | 6 | `/etc/pam.d` is read by FreeBSD programs (`sshd`, `login`, `sudo`) and by Mach-O ones; the files name different modules | move the FreeBSD consumers to their own folder first, then install Apple's files |
 | 7 | `su`: `pam_opendirectory` needs `OpenDirectory.framework` | our OpenDirectory in the root |
 | 8 | `Security.framework` in the root has two calls | make `Security/framework` load there (needs Foundation and more) |
-| 9 | `nohup` | background session (`_vprocmgr_detach_from_console`) in the launchd of d |
-| 10 | `ipcs -M`, `netstat -s`, `memory_pressure`, `nvram`, `mount -t X` | the sysctls and services listed in [APPLE-CMDS.md](APPLE-CMDS.md) |
+| 9 | ~~`nohup`~~ | done: the launchd of d answers `_vprocmgr_switch_to_session("Background")` |
+| 10 | `ipcs` done (`kern.sysv.ipcs.*` in darwinator); left: `netstat -s`, `memory_pressure`, `nvram`, `mount -t X` | the sysctls and services listed in [APPLE-CMDS.md](APPLE-CMDS.md) |
 | 11 | Many tools have no differential case (`ps`, `sysctl`, `ifconfig`, `mount`, `reboot`, `shutdown`, `passwd`, ...) | cases first, for the ones the boot uses |
 | 12 | `APPLE_CMDS` is unset by default in `iso` | make the artifact of `cmds` an input of the image build |
 
@@ -35,6 +35,41 @@ Goal: the Mac's commands at the Mac's paths, no FreeBSD file there, no Apple cac
 2. Cases for the tools the boot uses (11); gaps 7 to 10.
 3. Move the FreeBSD tools and PAM files aside (3, 6), scripts to full paths (2); boot and test with `/bin` still FreeBSD's.
 4. Only then put Apple's commands at the paths, one folder at a time (`/usr/bin`, `/usr/sbin`, then `/sbin`, `/bin`).
+
+## State, 2026-12-25 (second pass)
+Nothing was switched: the condition (a VM boots with launchd **and the desktop works** with the commands at their paths, without the Mac cache) cannot be met yet.
+The desktop's frameworks still come from the cache disk ([CACHE-FREE.md](CACHE-FREE.md)); without it (`use_cache=0`) there is no desktop to test, and blockers 2 to 6
+are not done.
+
+Done on a private VM (ISO of 2026-12-19 with its cache disk, new module and launchd loaded; not an image build):
+
+| check | before | after |
+|---|---|---|
+| `nohup echo quiet` | `can't detach from console: Invalid argument` | runs, exit 0 |
+| `ipcs -M`, `-S`, `-Q` | no `kern.sysv.ipcs.*` | FreeBSD's limits in the Mac's layout |
+| `darwinator/tests/c/sysvipc.c` | | the same 12 lines as macOS 26.7.2 |
+
+The limits are the machine's own (`shmmax` 536870912 here, 4194304 on the Mac). The full replay of the 869 cases was not repeated.
+
+`su` (blocker 7): there is no `OpenDirectory.framework` of ours. Apple's `pam_opendirectory` needs `ODNodeCreateWithNodeType`, `ODNodeCopyRecord`,
+`ODNodeCopyUnreachableSubnodeNames`, `ODRecordVerifyPassword`, `ODRecordAuthenticationAllowed`, `ODRecordChangePassword`, `ODRecordCopyValues`,
+`ODRecordSetNodeCredentialsWithBootstrapToken`, `ODPasswordExpire`, `kODSessionDefault` and the `kODAttributeType*`/`kODError*` constants. It has to be a client of
+the protocol `opendirectoryd` of d already serves.
+
+### Blocker 3: programs that run a tool by its path
+Found by a text search for `"/bin/...`, `"/sbin/...` and `/usr/(s)bin` in our C, Objective-C, Swift and Python sources (tests and `upstream/` left out). These mean
+FreeBSD's tool and must change before Apple's takes the path:
+
+| file | runs |
+|---|---|
+| `apps/controlcenter-cocoa/CCPlatform.c` | `ifconfig`, `mixer`, `ngctl` |
+| `d/bsd/airportd` (`main.m`, `WSWiFiWpaBackend.m`) | `ifconfig` |
+| `d/darwin/launchd/launchd.c` | `chroot -u -g` (FreeBSD's options) |
+| `apps/finder-cocoa` (`FCGetInfo.m`, `FCGoTo.m`, `main.m`) | `getfacl`, `setfacl`, `mount_nfs`, `mount_smbfs`, `tar` |
+| `apps/loginwindow` (`LoginWindow.m`, `session/SessionEvents.m`) | `shutdown -p`, `acpiconf`, `pkill` |
+| `AppKit/back-wsd` (`WsdMenuBar.m`, `WsdWorkspace.m`) | `acpiconf`, `shutdown`, `pgrep` |
+
+Also: `apps/activitymonitor`, `terminal`, `console`, `archiveutility` run `ps`, `sh`, `tail`, `tar`, which exist on both but differ in options or output.
 
 The other way, a per-program root in `darwinator` (Mach-O programs see Apple's `/bin`, FreeBSD programs their own), avoids 2 to 4
 and 6, but keeps FreeBSD files on the disk at those paths.

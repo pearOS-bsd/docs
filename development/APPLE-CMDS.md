@@ -51,11 +51,13 @@ Also not done: `getattrlist`/`setattrlist` with `ATTR_CMN_EXTENDED_SECURITY`, in
 | command | what happens | what is missing |
 |---|---|---|
 | `su` | `pam_start: system error` without the dyld cache | `OpenDirectory.framework` for `pam_opendirectory`; the Mac's `/etc/pam.d/su` (FreeBSD programs read the same folder) |
-| `nohup` | `can't detach from console: Invalid argument` | the background session in `launchd` |
 | `mount -t X` | runs `/Library/Filesystems/X.fs/.../mount_X` | those bundles (listing with `mount` works) |
 | `netstat -s -p udp` | `sysctl: Cannot allocate memory` | the statistics sysctl in `darwinator`'s network layer |
 | `memory_pressure` | `memorystatus_get_level` not implemented | the call in `darwinator` |
 | `nvram` | not supported on this system | the NVRAM service |
+
+`nohup` (the launchd of d answers the Background session) and `ipcs` (`kern.sysv.ipcs.*` in darwinator) work since 2026-12-25; the table below keeps the
+older replay numbers.
 
 `ifconfig`, `netstat -rn`, `netstat -i`, `ndp -an`, `mount`, `ipcs`, `getconf` were run by hand and print real data.  The other new tools without a
 case (`passwd`, `chpass`, `reboot`, `shutdown`, `umount`, ...) are **not verified**.
