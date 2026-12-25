@@ -22,27 +22,23 @@
     if (title) { e.preventDefault(); e.stopPropagation(); location.href = '/documentation/'; }
   }, true);
 
-  var filter = document.getElementById('filter');
+  // the sidebar of /documentation/: filter (shortcut "/") and show or hide
+  var filter = document.getElementById('filter'), toggle = document.getElementById('toggle');
   if (filter) filter.addEventListener('input', function () {
     var q = filter.value.trim().toLowerCase(), any = false;
-    document.querySelector('main').classList.toggle('filtering', !!q);
-    document.querySelectorAll('main section').forEach(function (section) {
-      var shown = 0, inCategory = section.querySelector('h2').textContent.toLowerCase().indexOf(q) >= 0;
-      section.querySelectorAll('.tech').forEach(function (tech) {
-        var ok = inCategory || tech.textContent.toLowerCase().indexOf(q) >= 0;
-        tech.hidden = !ok; if (ok) shown++;
-      });
-      section.style.display = shown ? '' : 'none'; any = any || !!shown;
+    document.querySelectorAll('.side li').forEach(function (li) {
+      li.hidden = li.textContent.toLowerCase().indexOf(q) < 0; any = any || !li.hidden;
     });
     document.getElementById('none').hidden = any;
   });
+  if (toggle) toggle.addEventListener('click', function () {
+    document.body.classList.toggle(window.innerWidth > 900 ? 'closed' : 'opened');
+  });
 
-  var button = document.createElement('button'), box = document.createElement('div'), index = null, hits = [], on = 0;
-  button.className = 'pear-search-button'; button.type = 'button'; button.innerHTML = '&#8981; <span>Search  Ctrl K</span>';
-  button.setAttribute('aria-label', 'Search the documentation');
+  var box = document.createElement('div'), index = null, hits = [], on = 0;
   box.className = 'pear-search'; box.hidden = true;
   box.innerHTML = '<div class="pear-panel" role="dialog" aria-label="Search"><input type="search" placeholder="Search the documentation" autocomplete="off"><ul class="pear-results"></ul></div>';
-  document.body.appendChild(button); document.body.appendChild(box);
+  document.body.appendChild(box);
   var input = box.querySelector('input'), list = box.querySelector('ul');
   function esc(s) { return s.replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function mark(s, words) {
@@ -71,12 +67,17 @@
     box.hidden = false; input.focus(); input.select();
     if (!index) fetch('/pearos/search.json').then(function (r) { return r.json(); }).then(function (j) { index = j; search(); });
   }
-  button.addEventListener('click', open);
+  // the search button is in the top bar, which swift-docc-render keeps in a shadow tree
+  document.addEventListener('click', function (e) {
+    if (e.composedPath().some(function (n) { return n.hasAttribute && n.hasAttribute('data-pear-search'); })) open();
+  });
   input.addEventListener('input', search);
   box.addEventListener('click', function (e) { if (e.target === box) box.hidden = true; });
   document.addEventListener('keydown', function (e) {
     var typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
-    if (((e.ctrlKey || e.metaKey) && e.key === 'k') || (e.key === '/' && !typing)) { e.preventDefault(); e.stopPropagation(); open(); return; }
+    if (e.key === '/' && !typing && filter) { e.preventDefault(); filter.focus(); return; }
+    // on the pages of swift-docc-render "/" is its own sidebar filter
+    if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); e.stopPropagation(); open(); return; }
     if (box.hidden) return;
     var links = list.querySelectorAll('a[href]');
     if (e.key === 'Escape') box.hidden = true;

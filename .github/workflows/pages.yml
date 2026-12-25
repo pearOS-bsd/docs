@@ -1,12 +1,10 @@
 name: docs site
 # Builds https://docs.pearos.xyz/ with Swift-DocC from the Markdown files of this repository (they stay where
-# they are; see .site/README.md). Runs on every push to main, and daily to pick up new videos.
+# they are; see .site/README.md). Runs on every push to main.
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:

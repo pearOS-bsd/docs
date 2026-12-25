@@ -9,8 +9,8 @@ edited. The script
   1. writes a DocC catalog (_build/pearOS.docc) from copies of the documents: links become DocC links, private
      details are removed (PRIVATE_FILES, REDACTIONS), and every technology of areas.py becomes a collection page;
   2. runs `docc convert` (swift-docc and swift-docc-render, Apache-2.0, from the Swift toolchain);
-  3. adds what swift-docc-render does not have: the developer home page at / (with the videos of our YouTube
-     channel), the technologies overview at /documentation/, full text search, our logo and fonts, and redirects from the addresses of the previous (MkDocs) site;
+  3. adds what swift-docc-render does not have: the developer home page at / (with the videos listed in
+     videos.json), the technologies overview at /documentation/, full text search, our logo and fonts, and redirects from the addresses of the previous (MkDocs) site;
   4. fails if something private is still in the result.
 """
 import datetime
