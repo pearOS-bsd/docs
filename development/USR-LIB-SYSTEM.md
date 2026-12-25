@@ -443,3 +443,36 @@ Not covered: the replay of the Apple commands and the boot test above (run befor
 repeated); libkxld, libunc and compiler_rt have no test; the new collaborative key generation test (`ckg_test`) was not run
 here.  Note: with the cache mapped, `DYLD_LIBRARY_PATH` did put our `libcorecrypto` (and 39 other libraries) in place of the
 cached ones on this darwinator, unlike what `isOverridablePath` suggests for a customer cache; not studied.
+
+## Recount of 2026-12-25, from the built binaries
+
+Full root of `tools/full.sh` (`libsystem` main 41cd41b, FreeBSD 14.5 lab VM): **43 libraries, 0 strong imports unresolved**.  Export tries read with
+`llvm-objdump --exports-trie`, compared with `dyld_info -exports` of macOS 26.7.2 (25G332) for the same 44 libraries, re-exports and `$ld$` names left out
+(`libsystem_kernel`, `_platform`, `_pthread`: the lists in `libsystem/exports`).  **Names only, not behaviour.**
+
+| library | Apple | ours | missing |
+|---|---|---|---|
+| libcorecrypto | 1088 | 862 | 226 |
+| libcorecrypto_trace | 1088 | 862 | 226 |
+| libcorecrypto_noasm | 1073 | 847 | 226 |
+| the other 41 libraries, each complete | 8413 | 8413 | 0 |
+| **total** | **11662** | **10984** | **678** |
+
+Complete: libcache, libcommonCrypto, libcompiler_rt, libcopyfile, libdispatch, libdyld, libkeymgr, libkxld, liblaunch, libmacho, libquarantine, libremovefile, libsystem_asl, libsystem_blocks, libsystem_c, libsystem_collections, libsystem_configuration, libsystem_containermanager, libsystem_coreservices, libsystem_darwin, libsystem_darwindirectory, libsystem_dnssd, libsystem_eligibility, libsystem_featureflags, libsystem_info, libsystem_kernel, libsystem_m, libsystem_malloc, libsystem_networkextension, libsystem_notify, libsystem_platform, libsystem_pthread, libsystem_sandbox, libsystem_sanitizers, libsystem_secinit, libsystem_symptoms, libsystem_trace, libsystem_trial, libunc, libunwind, libxpc.
+
+What is left is `libcorecrypto` only (the same names in its `_trace` and `_noasm` variants).  Another session was still adding to it when this
+was measured, so its three rows are a snapshot.
+
+### The libraries finished in this round
+
+| library | added | checked against macOS 26.7.2 |
+|---|---|---|
+| `libcommonCrypto` (CCCKG, CCCKG2: unpublished, reverse engineered) | 23 | `src/commoncrypto/mac.sh`: the same 72 lines in the four pairings of Apple's and our two parties |
+| `libdyld` | 68 | `test/dyld_test.c` (run on macOS; names all exported) |
+| `libsystem_dnssd` (attribute SPI, `...Ex` calls) | 16 | `src/libdnssd/spi-mac.sh`: the test is its own mDNSResponder, the same 97 lines of request bytes and answers |
+| `libsystem_containermanager` (tree walk, lookups on disk, log replication) | 43 | `test/closed.sh OUT containermanager`: the same 1200 lines |
+| `libcompiler_rt` (`___chkstk_darwin`) | 1 | a jump to `libsystem_pthread`'s routine |
+
+Behaviour of 26.7.2 kept on purpose: `container_paths_copy_uid_home_relative` always answers NULL, `container_paths_create_uid_home_relative`
+of types 2 and 3 (and so enabling log replication) stops the process.  Differences left: the dnssd tracker TLV of Apple's client is not sent, the
+containermanager SPI logs less than Apple's.
