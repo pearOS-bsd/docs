@@ -17,7 +17,7 @@ is no usable Apple source: the code has to be decompiled.
 | libremovefile | open | 14 | 0 | 14 | 6 / 6 | - | - |
 | libsystem_trace | closed | 197 | 0 | 197 | 3 / 3 | - | 2 / 2 |
 | libsystem_coreservices | closed | 18 | 0 | 18 | 2 / 2 | - | 2 / 2 |
-| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 425 | 663 | - | - | 3 / 3 |
+| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 773 | 315 | - | - | 3 / 3 |
 | libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
 | libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
@@ -82,7 +82,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 | library | source | Apple | ours | missing | commands need / missing | boot need / missing | libSystem init imports / missing |
 |---|---|---|---|---|---|---|---|
 | libsystem_trace | closed | 197 | 197 | 0 | 3 / 3 | - | 2 / 2 |
-| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 425 | 663 | - | - | 3 / 3 |
+| libcorecrypto | closed (published for review only); ours in libsystem src/corecrypto | 1088 | 773 | 315 | - | - | 3 / 3 |
 | libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
 | libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
@@ -201,7 +201,7 @@ links it.
   name is reported as "none" (`ENOTSUP`), as Apple's kernel does for an unsandboxed process.
 * dirhelper: `launchd` now answers `0xb86e` and `0xb870` (`d` cd8e905); the directories, modes and owners `0xb870` makes were
   compared with Apple's `dirhelper` on the Mac.  The launchd that serves them was built but not run.
-* **Still missing**: libsystem_containermanager (423), libsystem_networkextension (188), libcorecrypto (663: DH, ECIES, HPKE, SRP, SPAKE, SAE, VRF, post-quantum, big-number modular arithmetic, names nothing imports),
+* **Still missing**: libsystem_containermanager (423), libsystem_networkextension (188), libcorecrypto (315: big-number modular arithmetic, `ccz`, DRBG and other names nothing imports),
   libsystem_eligibility (18), libkxld (13), libsystem_symptoms (10), libsystem_darwindirectory (3), libunc (2), and the gaps of
   libsystem_asl (196), dyld (68), commonCrypto (23), dnssd (16) and compiler_rt (7).
 
@@ -224,8 +224,14 @@ P-521; Ed448 signatures are randomized; `ccrsa_pub_crypt` reduces a value above 
 Known differences: PBKDF2 over MD2; RSA key pairs come from OpenSSL's generator, not the caller's.
 
 Of the 312 names that commands, Security and the libSystem libraries import (commonCrypto here is over OpenSSL and does not count), 206 are ours.
-Left (106): ML-KEM (23), ML-DSA (20), SAE (13), HPKE (9), DH (7), RFC 6637 wrapping, ECIES (5), SPAKE (5), SRP (3), VRF (3), EC private
-keys in DER and deterministic generation (3), `cch2c`, `cclr`, `fipspost`.  Not checked: a full root booted with the new library.
+Later (libsystem `188db03`..`e3a3087`) the other 106 were added: all 312 are ours, 773 of 1088 exports.  DH; ML-KEM, ML-DSA and
+Kyber (pq-crystals in `upstream/kyber`); RFC 6637; ECIES; HPKE (X25519, HKDF-SHA256, AES-128-GCM, sender); ECVRF draft-03
+verification; SRP verifiers; SPAKE2+ P-256 registration; SAE with hash-to-element; EC private keys in DER and deterministic
+generation; `cclr`; `fipspost_post` (our own known answers, not FIPS validated).  `corecrypto_pk_test` then gives 4534 lines,
+identical with Apple's library (random draws included where the test counts them).  Learned: Apple's "Kyber" is FIPS 203's draft
+(no hash of the message, no domain byte); ECIES puts the ephemeral public value first and its GCM modes are told apart by values
+in the mode structure; SAE's commitment scalars are two draws reduced to [1, r-1] between two blinding draws; VRF answers -87
+for a bad point, -88 for a small-order key, -89 for a wrong proof.
 
 ## asl, kxld, unc, compiler_rt, and the closed libraries on FreeBSD (2026-12-25, later)
 
