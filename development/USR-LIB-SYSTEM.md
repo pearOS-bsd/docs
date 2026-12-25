@@ -341,3 +341,18 @@ functions with a Ghidra pre-script and switch off both "Non-Returning Functions"
 * Not tested: the age limit across a reboot, the reconnect back-off delays, the behaviour after a second lost connection.
 * **libsystem_networkextension (188) is still missing.**  It is large (about 18,800 lines of decompiled code without logging:
   `ne_session_*`, `NEHelper*`, `ne_tracker_*`, `ne_trie_*`, the app UUID cache) and needs a task of its own.
+
+## libsystem_networkextension (2026-12-25)
+
+188 of 188 exports (`libsystem/src/closed/networkextension`), written from the library of macOS 26.7.2; this closes the "still
+missing" entries above.  `test/closed.sh OUT networkextension` prints the same 23615 lines with Apple's library and ours.
+`tools/small-libs.sh` builds it on FreeBSD (188 of 188, built only, not run there).
+
+* The test stands for every daemon (`test/networkextension_interpose.c`): it prints each XPC message and answers it, and
+  redirects the files and `net.necp.*`.  Nothing was checked against a live nehelper or nesessionmanager answering for real
+  operations, and pearOS has neither daemon.
+* nehelper: XPC mach service `com.apple.nehelper`, dictionaries with `delegate-class-id` (12: trackers, `tracker-command`
+  1 list, 2 domains of an application).  Sessions go to `com.apple.nesessionmanager` (its flow divert name when sandboxed).
+* Trackers: `/private/var/db/com.apple.networkextension.tracker-info` is a saved `ne_trie`, searched from the end of the name;
+  a program that may not read it builds the same trie from nehelper's reply.  A socket to a tracker gets option `0x1125`.
+* Apple's `ne_tracker_validate_domain` stops the process on a negative length; ours answers false.
