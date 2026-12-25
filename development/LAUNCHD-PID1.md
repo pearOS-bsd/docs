@@ -111,3 +111,6 @@ Not in either half: the per-user LaunchAgents (the session launchd `/usr/libexec
 ## State
 
 * 2026-12-25: this document; implementation started.
+* 2026-12-25: half B converted (iso `launchd/`).  Booted with `init_path=/sbin/launchd` in a throwaway FreeBSD 14.5 VM: DHCP, loopback, syslogd, sshd by `ssh.enable`, devd, `periodic daily`, `newsyslog` and `reboot` work.  Not tested: Wi-Fi, Bluetooth, iPhone, VMware / VirtualBox guest tools, FreeBSD's `mdnsd`, the devd actions on real hot-plug.  Open: `shutdown -r now` does not reboot the machine (`reboot` does).
+* `static_arp`, `static_ndp`, `stf`, `bridge` and `netoptions` have no replacement: the image configured nothing for them.
+* `periodic` times are those of FreeBSD's crontab (03:01 daily, Saturday 04:15, day 1 05:30), not read from a Mac.  `save-entropy` and `adjkerntz -a` of that crontab have no job yet.
