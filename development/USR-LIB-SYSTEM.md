@@ -75,6 +75,71 @@ CoreFoundation (12), libz (12), liblzma (12), libbz2 (12), IOKit (7), libxo (6),
 libsysmon, libresolv.9 (built), libc++ (built), libedit, libarchive, libipsec, libpcap (2 each), libEndpointSecuritySystem,
 SystemConfiguration, libbsm (1 each).
 
+## The full root (2026-12-25, later)
+`libsystem/tools/full.sh` builds every library we have with `PEAR_EXTERNAL=1`, dyld, libobjc, libc++ and a `libSystem.B` that
+re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` c72d5fa):
+
+| library | source | Apple | ours | missing | commands need / missing | boot need / missing | libSystem init imports / missing |
+|---|---|---|---|---|---|---|---|
+| libsystem_trace | closed | 197 | 0 | 197 | 3 / 3 | - | 2 / 2 |
+| libcorecrypto | closed (published for review only) | 1088 | 0 | 1088 | - | - | 3 / 3 |
+| libcorecrypto_trace | closed (variant of libcorecrypto) | 1088 | 0 | 1088 | - | - | 3 / 3 |
+| libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
+| libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
+| libsystem_asl | open (syslog) | 219 | 23 | 196 | 3 / 0 | - | 1 / 1 |
+| libsystem_containermanager | closed | 423 | 0 | 423 | - | - | 1 / 1 |
+| libsystem_sanitizers | closed | 57 | 0 | 57 | - | - | 1 / 1 |
+| libsystem_secinit | closed | 5 | 0 | 5 | - | - | 1 / 1 |
+| libsystem_featureflags | closed | 2 | 0 | 2 | - | - | 1 / 1 |
+| libsystem_c | open (Libc) | 1338 | 1338 | 0 | 425 / 0 | 1 / 0 | 11 / 0 |
+| libsystem_kernel | open (xnu) | 1581 | 1581 | 0 | 239 / 0 | 28 / 0 | 20 / 0 |
+| libsystem_info | open (Libinfo) | 431 | 431 | 0 | 82 / 0 | - | - |
+| libxpc | closed (ours is written) | 800 | 800 | 0 | 9 / 0 | 36 / 0 | 4 / 0 |
+| libsystem_m | open (Libm) partly | 846 | 846 | 0 | 41 / 0 | - | - |
+| libsystem_pthread | open (libpthread) | 209 | 209 | 0 | 19 / 0 | - | 18 / 0 |
+| libdyld | open (dyld) | 218 | 150 | 68 | 7 / 0 | 1 / 0 | 12 / 0 |
+| libcommonCrypto | open (CommonCrypto; corecrypto under it is not usable) | 245 | 49 | 196 | 18 / 0 | - | - |
+| libsystem_malloc | open (libmalloc) | 118 | 118 | 0 | 5 / 0 | 2 / 0 | 11 / 0 |
+| libdispatch | open | 408 | 408 | 0 | 8 / 0 | 2 / 0 | 4 / 0 |
+| libsystem_platform | open (libplatform) | 192 | 192 | 0 | 7 / 0 | - | 1 / 0 |
+| libcopyfile | open | 11 | 11 | 0 | 6 / 0 | - | - |
+| libremovefile | open | 14 | 14 | 0 | 6 / 0 | - | - |
+| libsystem_blocks | open (libclosure) | 19 | 19 | 0 | 4 / 0 | 2 / 0 | - |
+| libquarantine | closed | 78 | 13 (answers nothing) | 65 | 5 / 0 | - | - |
+| libsystem_coreservices | closed | 18 | 9 | 9 | 2 / 0 | - | 2 / 0 |
+| libsystem_darwin | closed | 75 | 75 (answers nothing) | 0 | 1 / 0 | - | 3 / 0 |
+| libmacho | open (cctools) | 90 | 90 | 0 | 3 / 0 | - | - |
+| libsystem_notify | open (Libnotify) | 23 | 23 | 0 | - | 1 / 0 | 1 / 0 |
+| libsystem_sandbox | closed | 167 | 5 (answers nothing) | 162 | 1 / 0 | - | - |
+| libunwind | open (LLVM) | 43 | 43 | 0 | 1 / 0 | - | - |
+| libsystem_networkextension | closed | 188 | 0 | 188 | - | - | - |
+| libcache | closed | 34 | 0 | 34 | - | - | - |
+| libsystem_eligibility | closed | 18 | 0 | 18 | - | - | - |
+| libsystem_dnssd | open (mDNSResponder) | 61 | 45 | 16 | - | - | - |
+| libkxld | open (xnu) | 13 | 0 | 13 | - | - | - |
+| libkeymgr | open (keymgr) | 11 | 0 | 11 | - | - | - |
+| libsystem_symptoms | closed | 10 | 0 | 10 | - | - | - |
+| libcompiler_rt | open (LLVM) | 147 | 140 | 7 | - | - | - |
+| libsystem_trial | closed | 6 | 0 | 6 | - | - | - |
+| libsystem_darwindirectory | closed | 3 | 0 | 3 | - | - | - |
+| libunc | closed | 2 | 0 | 2 | - | - | - |
+| liblaunch | partly (launchd-842) | 0 | 0 | 0 | - | - | - |
+| libsystem_collections | open (Libc) | 57 | 57 | 0 | - | - | - |
+| **total** | | 11662 | 6689 | 4973 | | | |
+
+* **Boot test** (private FreeBSD 14.5 VM, `darwinator` a02933c, `use_cache=0`, at `libsystem` 5f3b858 plus the libraries merged
+  after it, with `_os_trace_basesystem_storage_available` supplied by a temporary C stub): `test/run.sh`'s program passes all
+  its checks in a fresh chroot, and, with the root copied to the real `/usr/lib`, Apple's commands from `cmds` run on our
+  libraries alone: 463 of 869 cases identical to macOS.  329 of the 406 failures (of the 822 cases in the report) are a
+  library outside libSystem that we do not build (libutil, libbz2, libxo, libmd, libedit, libncurses); the rest looked at are
+  host differences (host name, user, file system order) and commands not on the path.
+* **Open at c72d5fa**: `libsystem_darwin` imports `_os_trace_basesystem_storage_available` and no library exports it (it is
+  `libsystem_trace`'s); the full root does not start until it is there.
+* **Fixed by the boot test**: libpthread was built with the alloc-once key of libxpc (1; Apple's is 16), so `fork()` crashed in
+  any process with libxpc once something had called `pthread_atfork`; libdispatch did not load libobjc.
+* **In the image**: `iso/build.sh` puts the full root in `/usr/share/pearos/system-root` (`SYSTEMLIBS=none` leaves it out).
+  Nothing loads it by default.  No image has been built with it.
+
 ## `libsystem_malloc` on a Mac and with the dyld cache
 Not a defect of our library.  dyld replaces a library of the cache with a file on disk only when
 `ProcessConfig::DyldCache::isOverridablePath()` allows it (`dyld/upstream/dyld/dyld/DyldProcessConfig.cpp`): on a customer cache
