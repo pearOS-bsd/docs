@@ -1,10 +1,12 @@
 name: docs site
-# Builds https://docs.pearos.xyz/ from the Markdown files of this repository (they stay where they are;
-# .site/build.py copies them, generates the navigation and folder overviews, and runs MkDocs Material).
-# Every push to main rebuilds it, so a new or changed .md is on the site a minute later.
+# Builds https://docs.pearos.xyz/ with Swift-DocC from the Markdown files of this repository (they stay where
+# they are; see .site/README.md). Runs on every push to main, and daily to pick up new videos.
 on:
   push:
     branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:
@@ -13,7 +15,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,13 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }   # full history: "Last updated" comes from the last commit of each file
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip, cache-dependency-path: .site/requirements.txt }
-      - run: pip install -r .site/requirements.txt
-      - run: python .site/build.py
+      - run: python3 .site/build.py   # docc comes from the swift container image
       - uses: actions/upload-pages-artifact@v3
         with: { path: _build/site }
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: "${{ steps.deployment.outputs.page_url }}" }

@@ -9,8 +9,8 @@ edited. The script
   1. writes a DocC catalog (_build/pearOS.docc) from copies of the documents: links become DocC links, private
      details are removed (PRIVATE_FILES, REDACTIONS), and every technology of areas.py becomes a collection page;
   2. runs `docc convert` (swift-docc and swift-docc-render, Apache-2.0, from the Swift toolchain);
-  3. adds what swift-docc-render does not have: the technologies overview at / and /documentation/, full text
-     search, our logo and fonts, and redirects from the addresses of the previous (MkDocs) site;
+  3. adds what swift-docc-render does not have: the developer home page at / (with the videos of our YouTube
+     channel), the technologies overview at /documentation/, full text search, our logo and fonts, and redirects from the addresses of the previous (MkDocs) site;
   4. fails if something private is still in the result.
 """
 import datetime
@@ -23,6 +23,8 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
+import xml.etree.ElementTree
 
 import areas
 
@@ -33,6 +35,9 @@ CATALOG = os.path.join(OUT, "pearOS.docc")
 SITE = os.path.join(OUT, "site")
 SWIFT_IMAGE = "swift:6.2-noble"
 REPO = "https://github.com/pearOS-bsd/docs"
+ORG = "https://github.com/pearOS-bsd"
+CHANNEL = "https://www.youtube.com/pearos"
+FEED = "https://www.youtube.com/feeds/videos.xml?channel_id=UCPDoVlbiFrjrfqNpPMh__sA"
 ORIGIN = "https://docs.pearos.xyz"
 BASE = "/documentation/pearos"
 SKIP_DIRS = {"_build", "upstream", "node_modules", "site"}
@@ -61,7 +66,7 @@ REDACTIONS = [
 FORBIDDEN = [
     r"alxb421", r"/home/alx", r"BEGIN [A-Z ]*PRIVATE KEY", r"password `pear`", r"`sudo` with `pear`", r"alex / pear",
     r"/Users/alex\b", r"[\w.+-]+@(gmail|outlook|yahoo|proton|pear-software|pearos)\.[a-z]+", r"pear-software\.com",
-    r"gh[pousr]_[A-Za-z0-9]{30,}", r"sk-[A-Za-z0-9_-]{30,}",
+    r"gh[pousr]_[A-Za-z0-9]{30,}", r"\bsk-[A-Za-z0-9_-]{30,}",
 ]
 
 
@@ -253,6 +258,8 @@ def article(doc, heading, docs, images):
     # DocC takes a first paragraph as the abstract; anything else simply has none
     first, _, rest = text.partition("\n\n")
     abstract = first if first and not re.match(r"^\s*([#|>\-*+!`~]|\d+\.|@)", first) else ""
+    if re.search(r"\]\(|<|!\[", abstract):
+        abstract = ""  # DocC allows no link or image in an abstract
     if abstract:
         text = rest
     if text and not text.startswith("## "):
@@ -311,13 +318,14 @@ def catalog(docs, images, organised):
 
 def docc():
     args = ["convert", "pearOS.docc", "--output-path", "site", "--transform-for-static-hosting",
-            "--fallback-display-name", "pearOS BSD", "--fallback-bundle-identifier", "xyz.pearos.docs"]
+            "--fallback-display-name", "pearOS", "--fallback-bundle-identifier", "xyz.pearos.docs"]
     binary = os.environ.get("DOCC")
     if binary:
         command = [binary, *args]
     else:
-        command = ["docker", "run", "--rm", "-u", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
-                   "-v", f"{OUT}:/work", "-w", "/work", SWIFT_IMAGE, "docc", *args]
+        # docc fails in the image as an ordinary user, so it runs as root and hands the result back
+        script = 'docc "$@"; s=$?; chown -R %d:%d /work; exit $s' % (os.getuid(), os.getgid())
+        command = ["docker", "run", "--rm", "-v", f"{OUT}:/work", "-w", "/work", SWIFT_IMAGE, "sh", "-c", script, "docc", *args]
     subprocess.run(command, cwd=OUT, check=True)
 
 
@@ -338,13 +346,98 @@ def page(title, body, extra=""):
             f'<title>{html.escape(title)}</title>{extra}{HEAD}</head><body class="pear-page">{body}</body></html>\n')
 
 
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "docs-build"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read(2_000_000)
+
+
+def videos():
+    """The videos of the channel: its public feed added to the known list (.site/videos.json)."""
+    try:
+        ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
+        entries = xml.etree.ElementTree.fromstring(fetch(FEED)).findall("a:entry", ns)
+        found = [{"id": e.findtext("yt:videoId", "", ns), "title": e.findtext("a:title", "", ns),
+                  "date": e.findtext("a:published", "", ns)[:10]} for e in entries]
+    except (OSError, xml.etree.ElementTree.ParseError) as error:
+        print(f"warning: the YouTube feed cannot be read ({error}); using .site/videos.json only")
+        found = []
+    # the feed sometimes answers with only the newest video: keep what was seen before
+    with open(os.path.join(HERE, "videos.json"), encoding="utf-8") as f:
+        merged = {v["id"]: v for v in json.load(f) + found}
+    found = sorted(merged.values(), key=lambda v: v["date"], reverse=True)
+    found = [v for v in found if re.fullmatch(r"[A-Za-z0-9_-]{11}", v["id"])]
+    for v in found:
+        # thumbnails are served by us: opening the page sends nothing to YouTube
+        v["image"] = ""
+        try:
+            picture = fetch(f"https://i.ytimg.com/vi/{v['id']}/hqdefault.jpg")
+            os.makedirs(os.path.join(SITE, "pearos", "videos"), exist_ok=True)
+            with open(os.path.join(SITE, "pearos", "videos", v["id"] + ".jpg"), "wb") as f:
+                f.write(picture)
+            v["image"] = f"/pearos/videos/{v['id']}.jpg"
+        except OSError as error:
+            print(f"warning: no thumbnail for {v['id']} ({error})")
+    return found
+
+
+def header(brand, home):
+    return (f'<header class="bar"><a class="brand" href="{home}">{brand}</a><nav>'
+            f'<a href="/documentation/">Documentation</a><a href="/#videos">Videos</a>'
+            f'<a href="https://pearos.xyz/bsd/">pearOS BSD</a><a href="{ORG}">GitHub</a></nav></header>')
+
+
+def footer():
+    return (f'<footer><span>Copyright &copy; pearOS contributors. Documentation licensed under BSD-2-Clause.</span>'
+            f'<a href="{REPO}">GitHub</a><span class="scheme" role="group" aria-label="Appearance">'
+            '<button data-scheme="light">Light</button><button data-scheme="dark">Dark</button>'
+            '<button data-scheme="auto">Auto</button></span></footer>')
+
+
+def home(docs, organised, clips):
+    esc = html.escape
+
+    def card(href, eyebrow, title, text):
+        return (f'<a class="card" href="{href}"><span class="eyebrow">{esc(eyebrow)}</span>'
+                f'<strong>{esc(title)}</strong><span>{esc(text)}</span></a>')
+
+    starts = "".join(card(url_of(d["name"]), "Get started", d["title"], areas.GET_STARTED[n])
+                     for n, d in ((n, docs[n + ".md"]) for n in areas.GET_STARTED if n + ".md" in docs))
+    fields = "".join(card(f"/documentation/#{slug(category)}", f"{len(technologies)} technologies", category,
+                          ", ".join(t["title"] for t in technologies)) for category, technologies in organised)
+    recent = sorted((d for d in docs.values() if d["updated"]), key=lambda d: (d["updated"], d["name"]), reverse=True)[:6]
+    latest = "".join(f'<li><a href="{url_of(d["name"])}">{esc(d["title"])}</a><time>{d["updated"]}</time></li>' for d in recent)
+    films = "".join(
+        f'<a class="video" href="https://www.youtube.com/watch?v={v["id"]}">'
+        + (f'<img src="{v["image"]}" alt="" loading="lazy">' if v["image"] else '<span class="blank"></span>')
+        + f'<strong>{esc(v["title"])}</strong><time>{esc(v["date"])}</time></a>' for v in clips)
+    return page("pearOS Developer", f'''{header("Developer", "/")}
+<main>
+<div class="hero home"><img src="/pearos/pear-tile.webp" alt="The pearOS icon" width="180" height="180">
+<h1>Make pearOS with us</h1>
+<p>pearOS BSD is an open-source desktop on FreeBSD that runs real Mac apps. Here is how it works, how to build it and where to help.</p>
+<p class="actions"><a class="button" href="/documentation/">Read the documentation</a><a href="{ORG}">Browse the source</a></p></div>
+<div class="cards">{starts}</div>
+<h2 class="heading">Technologies</h2><div class="cards">{fields}</div>
+<h2 class="heading">Recently updated</h2><ul class="latest">{latest}</ul>
+<h2 class="heading" id="videos">Videos</h2>
+<div class="videos">{films or "<p>No videos yet.</p>"}</div>
+<p><a href="{CHANNEL}">All videos on our YouTube channel</a></p>
+</main>
+{footer()}''', '<meta name="description" content="pearOS BSD for developers: documentation, source code and videos.">')
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
 def overview(docs, organised):
     """The technologies page, in the manner of developer.apple.com/documentation."""
     esc = html.escape
     cards = "".join(
         f'<a class="card" href="{url_of(d["name"])}"><span class="eyebrow">Get started</span>'
-        f'<strong>{esc(d["title"])}</strong><span>{esc(d["blurb"])}</span></a>'
-        for d in (docs[n + ".md"] for n in areas.GET_STARTED if n + ".md" in docs))
+        f'<strong>{esc(d["title"])}</strong><span>{esc(areas.GET_STARTED[n])}</span></a>'
+        for n, d in ((n, docs[n + ".md"]) for n in areas.GET_STARTED if n + ".md" in docs))
     sections = []
     for category, technologies in organised:
         items = []
@@ -353,9 +446,8 @@ def overview(docs, organised):
             count = f'{len(t["docs"])} documents' if len(t["docs"]) > 1 else "1 document"
             items.append(f'<div class="tech"><a class="tech-title" href="{url_of(t["name"])}">{esc(t["title"])}</a>'
                          f'<p>{esc(t["blurb"])}</p><span class="count">{count}</span><ul>{links}</ul></div>')
-        sections.append(f'<section><h2>{esc(category)}</h2><div class="techs">{"".join(items)}</div></section>')
-    return page("Documentation | pearOS BSD", f'''
-<header class="bar"><a class="brand" href="/">Documentation</a></header>
+        sections.append(f'<section id="{slug(category)}"><h2>{esc(category)}</h2><div class="techs">{"".join(items)}</div></section>')
+    return page("Documentation | pearOS BSD", f'''{header("Documentation", "/documentation/")}
 <main>
 <div class="hero"><h1>Documentation</h1>
 <p>A Mac-style desktop on FreeBSD that runs real Mac apps. Browse the technologies of pearOS BSD.</p></div>
@@ -364,10 +456,7 @@ def overview(docs, organised):
 {"".join(sections)}
 <p id="none" hidden>No technology matches.</p>
 </main>
-<footer><span>Copyright &copy; pearOS contributors. Documentation licensed under BSD-2-Clause.</span>
-<a href="{REPO}">GitHub</a><span class="scheme" role="group" aria-label="Appearance">
-<button data-scheme="light">Light</button><button data-scheme="dark">Dark</button><button data-scheme="auto">Auto</button></span></footer>''',
-                '<meta name="description" content="Documentation of pearOS BSD.">')
+{footer()}''', '<meta name="description" content="Documentation of pearOS BSD.">')
 
 
 def redirect(old, new, anchors=None):
@@ -396,11 +485,11 @@ def decorate(docs, images, organised):
                 text = re.sub(r'<link rel="(icon|mask-icon)"[^>]*>', "", text).replace("</head>", HEAD + "</head>")
                 open(path, "w", encoding="utf-8").write(text)
 
-    front = overview(docs, organised)
-    write_file("index.html", front)
-    write_file("documentation/index.html", front)
-    write_file("404.html", page("Page not found | pearOS BSD", '<header class="bar"><a class="brand" href="/">Documentation</a></header>'
-                                '<main><div class="hero"><h1>Page not found</h1><p><a href="/">See all the documentation.</a></p></div></main>'))
+    write_file("index.html", home(docs, organised, videos()))
+    write_file("documentation/index.html", overview(docs, organised))
+    write_file("404.html", page("Page not found | pearOS BSD", header("Developer", "/")
+                                + '<main><div class="hero"><h1>Page not found</h1>'
+                                  '<p><a href="/documentation/">See all the documentation.</a></p></div></main>'))
     index = [{"t": d["title"], "u": url_of(d["name"]), "a": t["title"], "x": d["search"]}
              for _, technologies in organised for t in technologies for d in t["docs"]]
     index += [{"t": docs[n + ".md"]["title"], "u": url_of(docs[n + ".md"]["name"]), "a": "Get Started", "x": docs[n + ".md"]["search"]}
@@ -412,11 +501,11 @@ def decorate(docs, images, organised):
         folder = posixpath.dirname(rel) if rel.endswith("README.md") else rel[:-3]
         redirect(folder + "/index.html", url_of(d["name"]), d["anchors"])
     for folder, name in (("development", "pearos"), ("development/apps", "topic-apps"), ("tools", "topic-libsystem")):
-        redirect(folder + "/index.html", BASE if name == "pearos" else url_of(name))
+        redirect(folder + "/index.html", "/documentation/" if name == "pearos" else url_of(name))
     for rel in images:
         os.makedirs(os.path.join(SITE, posixpath.dirname(rel)), exist_ok=True)
         shutil.copy2(os.path.join(ROOT, rel), os.path.join(SITE, rel))
-    urls = ["/"] + sorted(url_of(d["name"]) for d in docs.values())
+    urls = ["/", "/documentation/"] + sorted(url_of(d["name"]) for d in docs.values())
     write_file("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
                + "".join(f"<url><loc>{ORIGIN}{u}</loc></url>" for u in urls) + "</urlset>\n")
     write_file("CNAME", "docs.pearos.xyz\n")
