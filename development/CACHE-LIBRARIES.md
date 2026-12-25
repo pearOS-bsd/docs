@@ -29,7 +29,7 @@ Status: **started** (code in our repositories), **partial** (shim / reader / sma
 | 21 | CFNetwork, Network | networking | closed | partial: `NSURLSession.m` shim | `CFNetwork` |
 | 22 | HIToolbox, HIServices, ApplicationServices | menus, events, Carbon | closed | none | `HIToolbox` |
 | 23 | Private frameworks used by Finder/Dock/Settings | ~50 names: Accounts, CloudKit, Sharing, TimeMachine, UserManagement, ViewBridge, WidgetObservation ... | closed | partial: shims in `SDK/src` (old GNUstep path) | one repo `PrivateFrameworks` |
-| 24 | Swift runtime (libswiftCore, Concurrency, Foundation overlays) | Swift | open (swift repo) | **partial**: 10 libraries built from Swift 6.3.3, see `swift-runtime/README.md` | `swift-runtime` |
+| 24 | Swift runtime (libswiftCore, Concurrency, Foundation overlays) | Swift | open (swift repo) | **partial**: 19 libraries built (Swift 6.3.3 plus own os/XPC/UTType overlays), see `swift-runtime/README.md` | `swift-runtime` |
 | 25 | libicucore, libxml2, zlib, sqlite3, libcurl ... | third-party | open | **libicucore built** (below); the others none | `thirdparty` |
 | 26 | WebKit, JavaScriptCore | web | open | none | not planned |
 
@@ -50,8 +50,11 @@ Status: **started** (code in our repositories), **partial** (shim / reader / sma
 * **Data file into the image (2026-12-16).**  The `icu` workflow (manual run) now publishes release `icu-78.1` of `pearOS-bsd/thirdparty`: `icu-data-78.1.tar.gz` (`icu/icudt78l.dat` 35 MB, `icutzformat.txt`, `LICENSE.ICU`) and `libicucore-pearos-x86_64.tar.gz`.  `iso/build.sh` (branch `feature/icu-data`) installs the data file as a real `/usr/share/icu` when `ICU_DATA_OURS=1` (`ICU_DATA_TARBALL=<file>` for a local copy), instead of linking Apple's from the cache disk.  Default is unchanged until an image with it has booted and been scored; checked so far: the release download, the tar layout and the install step on the laptop.  Not done: the dylib itself in the image (nothing in the image loads `/usr/lib/libicucore.A.dylib` outside the shared cache, which comes from the disk), arm64.
 
 ## Swift runtime (2026-12-25, `swift-runtime`)
-* libswiftCore, SwiftOnoneSupport, Concurrency, StringProcessing, RegexParser, RegexBuilder, Synchronization (Swift 6.3.3, `Runtimes/` CMake projects) and the Dispatch, ObjectiveC, CoreFoundation overlays (Swift 5.3 sources), x86_64, Apple's install names.
-* Export names against macOS 26.7.2: all of Apple's in Concurrency, StringProcessing, RegexParser, RegexBuilder, OnoneSupport, Synchronization; Core 98.7 %; Dispatch 91 %; ObjectiveC 70 %; CoreFoundation 12 %.
-* Four Mac-built Swift programs print the same as on macOS under darwinator, `use_cache=0`, no Apple file.
-* Finding: a root without CoreFoundation crashes on `objc_retain` of a Block (the Block classes get their methods from CoreFoundation), also from plain C.  The Dispatch test inserts our CoreFoundation and ICU.
-* Missing: Darwin, `_Builtin_float`, os, UniformTypeIdentifiers, XPC, Observation; not in the image.
+* 19 libraries, x86_64, Apple's install names: Core, SwiftOnoneSupport, Concurrency, StringProcessing, RegexParser, RegexBuilder, Synchronization, Observation, `_Builtin_float` (Swift 6.3.3); Dispatch, ObjectiveC, CoreFoundation, Darwin and `_DarwinFoundation1-3` (Swift 5.3 sources); os, XPC, UniformTypeIdentifiers (no published source, our own code).
+* Imports of 17 desktop programs and 5 applications still missing: one name (`swift_task_isCancelledWithFlags`).
+* Export names against macOS 26.7.2: all of Apple's in Concurrency, StringProcessing, Regex*, OnoneSupport, Synchronization, Observation, `_Builtin_float`; Core 98.7 %; DarwinFoundation1 98.5 %; CoreFoundation 98 %; UTType 92 %; Dispatch 92 %; Darwin 90 %; ObjectiveC 72 %; XPC 43 %; os 15 %.
+* Six Mac-built programs print the same as on macOS under darwinator, `use_cache=0`, no Apple file (root holds our CoreFoundation and ICU).
+* os, XPC, UTType overlays are checked against Apple's on macOS only, not under darwinator.
+* XPC `Codable` wire format (observed; `overlays/xpc/Coder.swift`): message {_CodableBody, _CodableOutOfLine, _CodableOutOfLine4CodableObject, _CodableCoderVersion 1, _CodableIsSync}; body = objects separated by 0x15, references count from the object after the root.
+* Finding: a delay-initialised CoreFoundation does not set up the Block classes on our stack, so `libswiftCore` links it normally (Apple: delay-init). A root without CoreFoundation crashes on `objc_retain` of a Block.
+* Not in the image; arm64 not built.
