@@ -45,3 +45,10 @@ SwiftUI `Canvas`, `drawingGroup` and gradients are drawn by Apple's RenderBox on
 
 ## Round 3 (2026-12-16, stream appkit-swiftui)
 OpenSwiftUI was evaluated in round 1 and 2 of the settings stream (`SYSTEM-SETTINGS.md`, "Evaluation: OpenSwiftUI" and "round 2": OpenSwiftUICore builds on Linux, taken by file, not as a package; DarwinPrivateFrameworks: nothing taken).  No SwiftUI code was written in this round: the slice that lets the simplest apps run came first from AppKit (display path of `NSView`, `APPKIT-SAME-AS-APPLE.md` section 3e), because SwiftUI's hosting view sits on `NSView` / `NSWindow` display and layers.  Next for SwiftUI: a Swift toolchain on pearOS is the blocker for OpenSwiftUI itself (no `swift` there), so the S track continues in the settings stream on the Linux/macOS runners.
+
+## Status 2026-12-25: an open SwiftUI of our own to grow
+
+`pearOS-bsd/SwiftUI` now holds an imported open implementation (`upstream/SwiftUI`, MIT, modules under the name
+`SwiftUI` with Apple's ABI module name). It does not replace Apple's yet: 54 % of the declared API of macOS 26.7.2, no
+`List`, `ScrollView`, navigation, `TabView`, `Table` or materials, and it does not run with its own AttributeGraph
+backend. Numbers, method and limits: `pearOS-bsd/research` `docs/openswiftui-coverage.md`.
