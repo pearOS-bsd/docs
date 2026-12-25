@@ -218,3 +218,23 @@ Of the 312 names that commands, Security and the libSystem libraries import (com
 order: EC (41), RSA (24), ML-KEM (23), ML-DSA (20), SAE (13), HPKE (9), DH (7), SIV (7), curve25519/448, Ed25519/448 (16), SPAKE, ECIES, SRP, VRF, scrypt, ccn/cczp.
 libsystem_c, libsystem_trace, libsystem_malloc and libSystem.B import nothing that is missing.  Not checked: a full root with the new library booted.
 
+
+## asl, kxld, unc, compiler_rt, and the closed libraries on FreeBSD (2026-12-25, later)
+
+| library | before | after | check |
+|---|---|---|---|
+| libsystem_asl | 23 of 219 | 219 of 219 (Apple's `syslog`, unmodified) | `test/asl_test.c`: the same lines on macOS 26.7.2 and in the full root (objects, queries, client, `syslog`, `fork`; no syslogd in the root, so delivery is not checked) |
+| libkxld | 0 of 13 | 13 of 13 (xnu `libkern/kxld`) | built only |
+| libunc | 0 of 2 | 2 of 2 (version symbols, values of 26.7.2) | built only |
+| libcompiler_rt | 140 of 147 | 146 of 147 (`__chkstk_darwin` is libsystem_pthread's) | built only |
+
+* `test/closed-freebsd.sh` (full root, darwinator, `use_cache=0`): keymgr, trial and cache print the same lines as Apple's on
+  macOS.  sandbox runs to the end; the calls that depend on the kernel's Sandbox policy answer differently (darwinator has
+  none) and `rootless_preflight` has no manifest to read.
+* **Still missing** (names): libsystem_containermanager (423), libsystem_networkextension (188), libsystem_eligibility (18),
+  libsystem_symptoms (10), libsystem_darwindirectory (3), dnssd (16: newer SPI that the published mDNSResponder does not
+  contain), dyld (68), commonCrypto (23).
+* libsystem_containermanager, analysed but not written: 764 functions; the XPC protocol is a `Command` number plus
+  dictionary keys (create/lookup 0x26, query 0x27, delete 3, references 0x2f, info 0x33, and about 30 single calls).  Query
+  replies of Apple's daemon carry serialised sets (`CSet` with a `SROM` string table and a perfect hash), which the client
+  has to decode.
