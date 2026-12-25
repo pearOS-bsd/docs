@@ -302,3 +302,23 @@ machine (read by group, not each one proven).
 
 Not done: an image has not been built with these steps.
 
+
+## libsystem_eligibility (2026-12-25)
+
+18 of 18 exports (`libsystem/src/closed/eligibility`).  `test/closed.sh OUT eligibility` prints the same 261 lines with Apple's library and ours
+on macOS 26.7.2 (answers and inputs of every domain number 0-229, names, error texts, the three answer files, the daemon calls that change nothing).
+
+* Answers are read, not asked: `/private/var/db/os_eligibility/eligibility.plist` (most domains), `/private/var/db/eligibilityd/eligibility.plist`
+  (seven domains), `.../eligibility_allowlists.plist` (precise locations, with a built-in list of 12 regions).  Changes go to
+  `com.apple.eligibilityd` (`eligibility_message_type` 1-11).  pearOS has no eligibilityd: those calls answer 54.
+* A file that cannot be read is not an error for `os_eligibility_get_domain_answer` (answer 1, the inputs still reported).
+* How the domain table was made: the library's own functions, with `open` interposed to hand it a plist that answers every domain.
+
+Still missing: libsystem_networkextension (188), libsystem_symptoms (10: a client-side reporting engine with rate filters and its own message
+protocol to `com.apple.usymptomsd`), libsystem_darwindirectory (3: a reader of an mmapped XPC-serialised record store), libsystem_containermanager (74).
+
+## Tip: decompiling a library extracted from the x86_64 cache
+
+`ipsw dyld extract` leaves stubs that Ghidra names wrongly (every call of darwindirectory came out as one local function, and the callers were cut off as
+non-returning).  Resolve each `__stubs` slot on the Mac (dlopen the library, read the pointer the stub jumps through, `dladdr`), rename the stub
+functions with a Ghidra pre-script and switch off both "Non-Returning Functions" analysers before analysis.
