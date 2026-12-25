@@ -1,75 +1,103 @@
-# Finder function parity: the Cocoa Finder against the real Finder
+# Finder functions compared with the real Finder
 
-Scope: the FUNCTIONS of `apps/finder-cocoa` (classic window, not the Liquid Glass look) against the real Finder of macOS 26.7.2, feature area by
-feature area.  Evidence: the real Finder on the Mac VM (`reims-ctl start mac`, captures of 2026-12-07 kept in `~/.pear/glass/parity/mac/`, Apple's UI
-stays out of the repositories), its `defaults read com.apple.finder` (keys below), and the accessibility dump of the menus
-(`~/.pear/finder-reference/real-06-menus.txt`).  Tests: `apps/finder-cocoa/test/e2e/scenarios.sh` s22 to s27, all passing on the GPU VM (`FINDER-E2E.md`, section "Parity scenarios s22 to s27").
-Status words: **done** (works and tested), **built** (implemented, run on the GPU VM, not covered by a scenario), **partial** (what is missing is named),
-**missing**, **broken**.
+The functions of `apps/finder-cocoa` against the Finder of macOS 26.7.2. Evidence comes from the Mac VM: screen
+captures, `defaults read com.apple.finder` and the accessibility dump of the menus. The tests are s22 to s33,
+s37 of `FINDER-E2E.md`.
 
-## Evidence from the real Finder (Mac VM 26.7.2, 2026-12-07)
+Status: **done** (works and tested), **built** (implemented and run, no scenario), **partial** (what is missing
+is named).
 
-* **Show View Options** (Cmd-J): a floating utility panel titled with the folder name, 236 pt wide, that follows the window and its view.
-  * Icon view: `Always open in icon view`, `Browse in icon view` (dimmed until the first is on), `Group By` popup, `Sort By` popup (None, Snap to Grid, Name, Kind, Date Last Opened, Date Added, Date Modified, Date Created, Size, Tags), `Icon size: 64×64` slider, `Grid spacing` slider, `Text size` popup (10 to 16), `Label position` Bottom / Right, `Show item info`, `Show icon preview`, `Background` Default / Color / Picture, `Use as Defaults`.
-  * List view: Group By, Sort By, `Icon size` two radios (small, large), `Text size`, `Show Columns:` (iCloud Status, Last Modified By, Shared By dimmed; Date Modified, Date Created, Date Last Opened, Date Added, Size, Kind, Version, Comments, Tags), `Use relative dates`, `Calculate all sizes`, `Show icon preview`.
-  * Column view: Group By, Sort By, `Text size`, `Show icons`, `Show icon preview`, `Show preview column`, `Resize columns to fit filenames`.
-  * Gallery view: Sort By, `Thumbnail size` three radios, `Show preview column`, `Show icon preview`, `Show filename`.
-  * Keys (`defaults read com.apple.finder`): `StandardViewSettings` / `FK_StandardViewSettings` with `IconViewSettings` (arrangeBy, backgroundColorRed/Green/Blue, backgroundType, gridOffsetX/Y, gridSpacing 54, iconSize 64, labelOnBottom, showIconPreview, showItemInfo, textSize 12, viewOptionsVersion), `ListViewSettings` (calculateAllSizes, columns{identifier: ascending, index, visible, width}, iconSize 16, showIconPreview, sortColumn, textSize 13, useRelativeDates), `ExtendedListViewSettingsV2` (the same with `columns` as an array), `GalleryViewSettings` (arrangeBy, iconSize 48, showIconPreview); `FXPreferredViewStyle` (`icnv`), `FXArrangeGroupViewBy`, `RecentsArrangeGroupViewBy` (`Date Last Opened`).
-* **New Tab** (Cmd-T): a native AppKit tab strip under the toolbar (`ShowTabView`), the new tab shows Recents (the default of `New Finder windows show`).
-* **Go to Folder** (Cmd-Shift-G): a 460 x 183 window with one field `Go to Folder` (`NSWindow Frame GoToSheet`) that lists the matching folders below.
-* **Connect to Server** (Cmd-K): a 486 x 234 window (`FXConnectToBounds`), `Server Address:`, `Favorite Servers:`, the buttons +, -, an action popup, `?`, `Browse`, `Connect`; the last address is `FXConnectToLastURL`.  Go > Recent Folders is `FXRecentFolders` (array of `{ name, file-bookmark }`).
-* **Finder Settings**: General has the desktop items, `New Finder windows show:` (popup: Recents, Desktop, Documents, iCloud Drive, home, Computer, Other) and `Open folders in tabs instead of new windows`; Advanced has `Show all filename extensions`, the three warnings, `Remove items from the Trash after 30 days`, `Keep folders on top` (in windows when sorting by name, on Desktop) and `When performing a search:` (Search This Mac, Search the Current Folder, Use the Previous Search Scope).
+## Behaviour of the real Finder
 
+* **Show View Options** (Cmd-J): a utility panel 236 pt wide titled with the folder name that follows the window.
+  * Icon view: Always open in icon view, Browse in icon view, Group By, Sort By (None, Snap to Grid, Name, Kind,
+    Date Last Opened, Date Added, Date Modified, Date Created, Size, Tags), Icon size, Grid spacing, Text size
+    (10 to 16), Label position Bottom/Right, Show item info, Show icon preview, Background Default/Color/Picture,
+    Use as Defaults.
+  * List view: Group By, Sort By, two icon sizes, Text size, Show Columns (Date Modified, Date Created, Date Last
+    Opened, Date Added, Size, Kind, Version, Comments, Tags; iCloud and sharing columns dimmed), Use relative
+    dates, Calculate all sizes, Show icon preview.
+  * Column view: Group By, Sort By, Text size, Show icons, Show icon preview, Show preview column, Resize columns
+    to fit filenames.
+  * Gallery view: Sort By, three thumbnail sizes, Show preview column, Show icon preview, Show filename.
+  * Keys: `StandardViewSettings` / `FK_StandardViewSettings` with `IconViewSettings` (arrangeBy,
+    backgroundColorRed/Green/Blue, backgroundType, gridOffsetX/Y, gridSpacing 54, iconSize 64, labelOnBottom,
+    showIconPreview, showItemInfo, textSize 12, viewOptionsVersion), `ListViewSettings` (calculateAllSizes,
+    columns, iconSize 16, showIconPreview, sortColumn, textSize 13, useRelativeDates),
+    `ExtendedListViewSettingsV2` (columns as an array), `GalleryViewSettings` (arrangeBy, iconSize 48,
+    showIconPreview); `FXPreferredViewStyle` (`icnv`), `FXArrangeGroupViewBy`, `RecentsArrangeGroupViewBy`.
+* **Desktop View Options**: titled Desktop; Stack By (None, Kind, Date Last Opened, Date Added, Date Modified,
+  Date Created, Tags), Sort By, Icon size, Grid spacing, Text size, Label position, Show item info, Show icon
+  preview. Keys `DesktopViewSettings` > `GroupBy` and `IconViewSettings`. Use Stacks (Ctrl-Cmd-0) sets
+  `GroupBy` = `Kind` and `arrangeBy` = `dateAdded`. With stacks, View has Group Stacks By (Ctrl-Cmd-2 to 7) and
+  Clean Up is dimmed. Without stacks Sort By has Ctrl-Opt-Cmd-0 to 7 and Clean Up By has Opt-Cmd-1, 2, 5, 6, 7.
+  A group of one item is not stacked. A click opens a stack into its column; a second click closes it.
+* **Group By**: the column view puts a grey title row above each group, the icon view a rule and title. The
+  gallery view has no Group By.
+* **Tabs**: AppKit's tab strip under the toolbar; a new tab shows Recents.
+* **Go to Folder** (Cmd-Shift-G): a 460 x 183 window with one field and matching folders below
+  (`NSWindow Frame GoToSheet`).
+* **Connect to Server** (Cmd-K): 486 x 234 window (`FXConnectToBounds`): Server Address with a recents popup,
+  Favorite Servers, +, -, gear (Clear Recent Servers), ?, Browse, Connect. Lists:
+  `~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.FavoriteServers.sfl4` and
+  `RecentServers.sfl4`, keyed archives of `{items: [{visibility, CustomItemProperties, Name (the URL), Bookmark,
+  uuid}], properties}`; recents carry `OverrideIcon.OSType` = `srvr` and `MaxAmount` 10. Last address:
+  `FXConnectToLastURL`. Recent Folders: `FXRecentFolders` (array of `{name, file-bookmark}`).
+* **Get Info, Sharing & Permissions**: a Name/Privilege table for owner, group and everyone (Read & Write, Read
+  only, Write only, No Access), with +, -, a gear (Revert changes) and a padlock that asks for the password. +
+  adds an ACL entry (`group:admin allow read,readattr,readextattr,readsecurity`); an entry offers Read & Write
+  and Read only. Owner and group cannot be changed.
+* **Search**: the field suggests Name Contains, Contains (content) and Kinds, which become tokens. The bar reads
+  Search: This Mac, the folder, Save. Save writes `~/Library/Saved Searches/NAME.savedSearch`, an XML plist with
+  `RawQuery` (`((kMDItemDisplayName = "txt*"cdw))`), `RawQueryDict` (`SearchScopes`, `FinderFilesOnly`,
+  `UserFilesOnly`), `SearchCriteria` (`CurrentFolderPath`, `FXCriteriaSlices`, `FXScope` 1396925814,
+  `FXScopeArrayOfPaths`) and `ViewSettings`.
+* **Finder Settings**: General has the desktop items, New Finder windows show, Open folders in tabs. Advanced
+  has Show all filename extensions, three warnings, Remove items from the Trash after 30 days, Keep folders on
+  top, When performing a search. The window is 377 wide; pane heights are General 263, Tags 504, Sidebar 611,
+  Advanced 305 under the toolbar. `FavoriteTagNames` holds the favorite tags.
+* **Services**: with nothing that applies the submenu reads No Services Apply and Services Settings. AppKit asks
+  `pbs` through the XPC service `com.apple.pbs.fetch_services` (`command` = `get_and_update_services_plist`).
 
-## Evidence from the real Finder, second round (Mac VM 26.7.2, 2026-12-07; captures in `~/.pear/glass/parity2/mac/`)
-
-* **Desktop**: Cmd-J on the desktop opens a panel titled `Desktop`: `Stack By:` (None, then Kind, Date Last Opened, Date Added, Date Modified, Date Created, Tags), `Sort By:` (None, Snap to Grid, Name, Kind, Date Last Opened, Date Added, Date Modified, Date Created, Size, Tags), `Icon size` and `Grid spacing` sliders, `Text size`, `Label position` Bottom / Right, `Show item info`, `Show icon preview` (no Group By, no `Always open in`, no `Use as Defaults`).  Keys: `DesktopViewSettings` > `GroupBy` (`None`, `Kind`, ...) and `IconViewSettings` (`arrangeBy`, `iconSize`, `gridSpacing`, `textSize`, `labelOnBottom`, `showItemInfo`, `showIconPreview`).  `Use Stacks` (^Cmd-0) sets `GroupBy` = `Kind` and, in the same step, `arrangeBy` = `dateAdded` (switching it off sets `none` again).  With stacks on the View menu has `Group Stacks By` (None, Kind ^Cmd-2, Date Last Opened ^Cmd-3, Date Added ^Cmd-4, Date Modified ^Cmd-5, Date Created, Tags ^Cmd-7) in the place of `Sort By`, and `Clean Up` / `Clean Up By` are dimmed.  Without stacks `Sort By` has the shortcuts ^Opt-Cmd-0 to 7, `Clean Up By` is Name, Kind, Date Modified, Date Created, Size, Tags (Opt-Cmd-1, 2, 5, 6, 7).  Stacks (Kind): one icon per group of two or more items, titled `Documents` / `Images` / `Folders`; a group of one stays the item itself; the stacks are in Date Added order.  A click opens a stack: the stack icon (with a chevron badge) and its items fill the column, the next stack starts a new column; a second click closes it.
-* **Group By in the column view**: every column gets a small grey title row above each group (`Folders`, `Documents`, `Images`), with a gap before the next group; the Group By pop-up has None, Name, Kind, Application, Date Last Opened, Date Added, Date Modified, Date Created, Size, Tags.  The icon view draws the same titles with a rule above them.  The gallery view has NO Group By (its toolbar button is the sort: Name ... Tags), so there is nothing to draw there.
-* **Get Info, Sharing & Permissions**: a table `Name | Privilege` with `alex (Me)`, `staff`, `everyone` (pop-ups Read & Write, Read only, Write only, No Access), under it `+`, `-`, a gear menu (only `Revert changes`) and a padlock.  The padlock asks for the password ("Finder wants to change permissions on ...", the user's name, a password field); open, `+` shows a `Users & Groups` picker (Administrators, the user; New Person, Cancel, Select) and adds an access control entry (`ls -le`: `0: group:admin allow read,readattr,readextattr,readsecurity`) above the owner row; an entry's pop-up has only Read & Write and Read only; `-` removes it.  **The real Get Info does not change the owner or the group of a file** (no row is editable, the gear has no "make owner").
-* **Connect to Server**: an address field with a pop-up arrow (recent servers) and the placeholder `Server Address`, `Favorite Servers:` with a list, buttons `+` (adds the address, enabled when it is not in the list), `-`, a gear menu (`Clear Recent Servers...`), `?`, `Browse`, `Connect`.  Lists: `~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.FavoriteServers.sfl4` and `RecentServers.sfl4` (keyed archives of `{ items: [ { visibility, CustomItemProperties, Name = the URL, Bookmark, uuid } ], properties }`; recents carry `OverrideIcon.OSType` = `srvr` and `MaxAmount` 10).
-* **Search**: typing in the toolbar field opens suggestions: `Filenames` > `Name Contains "txt"`, `Content` > `Contains "txt"`, `Kinds` > `Text`; a choice becomes a token (`NAME`) in the field; the bar under the toolbar reads `Search:` `This Mac` `"ftest"` with a `Save` button (and a `Kind is Any` criteria row).  Save asks "Specify a name and location for your Smart Folder" (Save As, Tags, Where = Saved Searches, Add To Sidebar) and writes `~/Library/Saved Searches/NAME.savedSearch`: an XML property list with `RawQuery` (`((kMDItemDisplayName = "txt*"cdw))`), `RawQueryDict` (`SearchScopes` = `kMDQueryScopeComputer`, `FinderFilesOnly`, `UserFilesOnly`), `SearchCriteria` (`CurrentFolderPath`, `FXCriteriaSlices` with `criteria` / `displayValues`, `FXScope` 1396925814 = `SCev`, `FXScopeArrayOfPaths`), `ViewSettings` > `WindowState`.  The window then shows the saved search under its name and the sidebar gets the entry (gear icon) under Favorites.
-* **Finder Settings**: the window is 377 wide and changes height with each pane (General 263, Tags 504, Sidebar 611, Advanced 305 pt under the toolbar).  Tags: `Show these tags in the sidebar:` a list of the tags (colour dot, name, checkbox), `+` and `-`, "Drag your favorite tags to the area below to make them available for quick use in Finder menus.", the Favorite Tags box (`Tags...`, seven dots), `Tint folders based on tags` with a switch (`FavoriteTagNames` holds the favorites).  Sidebar: `Show these items in the sidebar:` a scrolling list in four groups: (no title) Recents, Shared; Favorites: Applications, Desktop, Documents, Downloads, Movies, Music, Pictures; Locations: iCloud Drive, Cloud Storage, the home folder, the computer, Hard disks, External disks, CDs, DVDs, and iOS Devices, AirDrop, Bonjour computers, Connected servers, Trash; Tags: Recent Tags (defaults on except Movies, Music, Pictures, the computer).
-* **Services**: the Finder menu's Services submenu with nothing that applies reads `No Services Apply` and `Services Settings...` (also with a plain text file selected on this VM).  AppKit reaches `pbs` through the XPC service `com.apple.pbs.fetch_services` (message `command` = `get_and_update_services_plist`, `__NSServicesModificationBarrier`).
-
-## The checklist
+## Checklist
 
 | Area | State | Notes |
 |---|---|---|
-| Show View Options, icon / list / column / gallery, desktop | built | `FCViewOptions.m`.  The panel follows the front window and its view; every control is applied at once (icon size, grid spacing, text size, label position, item info, list columns incl. order and widths, relative dates, calculate all sizes, preview column, thumbnail size, filename) and saved: the folder's `.DS_Store` (`icvp`, `lsvp` + `lsvP`, `clvp`, `glvp`), `Use as Defaults` writes `StandardViewSettings`.  The Desktop has its own panel (Stack By, Sort By, icon size, grid spacing, text size, label position, item info, icon preview; keys `DesktopViewSettings`); icon size, grid spacing, text size, Stack By, Sort By, label position Right and the item count of folders (Show item info) are applied.  Not applied: icon-view background Picture, column view text size / show icons / resize to fit (kept in the record, the NSBrowser does not use them yet), `Always open in` / `Browse in` have no effect beyond the stored flag. |
-| Sort By / Group By | done | Sort By (None, Snap to Grid, Name, Kind, Date Last Opened, Date Added, Date Modified, Date Created, Size, Tags) in icon, list, column and gallery; Group By makes titled sections in the icon view (title rows), the list view (outline rows) and the column view (a title row in every column, `FCColumnView.m`; s29); the titles of Kind are the real ones (Folders, Documents, Images ... `FCKindGroupTitle`).  The gallery view has no Group By in the real Finder (its toolbar button is the sort), nothing to draw. |
-| Show Path Bar / Status Bar / Tab Bar / Preview | done | path bar and status bar existed (`s08`); the tab bar is AppKit's (Show Tab Bar, Show All Tabs in the Window menu); the preview column of the column and gallery views follows `Show preview column`. |
-| Tabs (Cmd-T, drag a tab) | built | AppKit window tabbing (`tabbingMode`, `tabbingIdentifier`): Cmd-T, Open in New Tab, Cmd-Shift-] / [ , Move Tab to New Window, Merge All Windows are the system's.  New tab = `New Finder windows show`. |
-| Go to Folder (Cmd-Shift-G) | built | own non-modal panel with completion (NSAlert.runModal gives no answer on pearOS); Tab completes, Return goes, Esc closes, an unknown folder says "The folder can't be found." |
-| Connect to Server (Cmd-K) | built | window of the real size and places, address field with the recents pop-up, Favorite Servers list with + / -, gear (Clear Recent Servers), ?, Browse, Connect (s30).  The lists are the real files: `~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.FavoriteServers.sfl4` and `RecentServers.sfl4`, keyed archives of the same structure (NSKeyedArchiver and the URL bookmark of Foundation work on pearOS).  smb / nfs run `mount_smbfs` / `mount_nfs` onto `/Volumes/<share>` (untested against a server: none on the VM), other schemes go to Launch Services; Browse opens the (empty) Network window. |
-| Recents / Applications / Utilities / Shared / AirDrop / Network shortcuts | partial | Recents = files used in the last 30 days (a scan of Desktop, Documents, Downloads, Pictures, Movies, Music), grouped by Date Last Opened; Shared, AirDrop and Network are empty windows (no service behind them); iCloud Drive opens only when its folder exists. |
-| Recent Folders | built | `FXRecentFolders` kept on every navigation, shown in Go > Recent Folders, Clear Menu. |
-| Get Info (Cmd-I, Opt-Cmd-I inspector) | partial | Written back: name, Hide extension, Comments (`com.apple.metadata:kMDItemFinderComment`), tags, Locked (`UF_IMMUTABLE`).  Sharing & Permissions is the real table now (`FCPermView`, s33): Name / Privilege with the owner, group and everyone (pop-ups = chmod), access control entries above them (`getfacl` / `setfacl`; tested on a UFS image mounted with `acls`: the VM's /Users is tmpfs, which has no ACLs, and the + button is then dimmed), `+` with a Users & Groups picker, `-`, the gear's Revert changes and the padlock (a password panel; the password is checked and used through `sudo -S`, pearOS has no security agent behind Authorization Services).  **Owner and group are not editable, as in the real Get Info (Mac VM: no row can be edited, the gear has only Revert changes).**  Missing: Stationery pad, Open with changing the application, multiple selection summary, Apply to enclosed items. |
-| Quick Look | done | `QUICKLOOK.md`, s20. |
-| Rename, Tags, colour labels | partial | Rename existed in icon and list views (Return, menu); the column and gallery views have no rename.  Tags… panel (colours and free tags), the File menu colour row, Get Info tags field and the toolbar Edit Tags button write the files' user tags; the Tags column of the list shows them.  Colour label dots on icons are not drawn. |
-| New Folder with Selection | done | existed; tested in s25. |
-| Make Alias, Compress, Duplicate | done | existing; opening a zip now expands it (Archive Utility's behaviour). |
-| Move to Trash, Put Back, Empty Trash | built | Put Back reads `ptbL` / `ptbN` of the Trash's `.DS_Store` which Move to Trash now writes; the File menu and the context menu show Put Back for items in the Trash. |
-| Eject | done | existed. |
-| Drag and drop between windows, modifiers, spring-loaded folders | partial | drag between windows and onto folders existed (s12); spring-loaded folders now open the folder under a resting drag (`com.apple.springing.enabled` / `delay`).  Option copies; Option-Command alias is missing. |
-| Type to select, keyboard navigation | built | type-ahead in the icon grid (and the list's NSOutlineView); arrows, Cmd-Up, Cmd-Down, Return rename existed. |
-| Finder Settings | built | an `NSTabViewController` with the toolbar tab style (what AppKit does for a preferences window); the four panes have the real heights (General 263, Tags 504, Sidebar 611, Advanced 305 under the toolbar) and draw right (s32).  General: desktop items, New Finder windows show (`NewWindowTarget`), Open folders in tabs (`FinderSpawnTab`); Advanced: extensions, warnings, Keep folders on top, search scope (`FXDefaultSearchScope`); Tags: the tag list with the sidebar checkboxes (`SidebarTag<name>`), + / - for own tags (`FCCustomTags`), favorite tags box, Tint folders switch (`FCTintFoldersByTag`; stored, not applied); Sidebar: the real four groups, each checkbox applied to the sidebar (`SidebarShow<Item>`; Cloud Storage, CDs and Connected servers are stored only).  Checkboxes, + / - buttons and pop-ups are drawn by the program (`FCSCheck`, `FCSPlainButton`, `FCSPopup`): the classic-SDK cells do not draw a checked regular checkbox or a pop-up's arrows on pearOS. |
-| Search | built | the toolbar field searches names below `This Mac` (home and /Applications) or the folder the search started in; the bar under the toolbar is the real one (Search:, This Mac, the folder, Save); typing shows the suggestions Name Contains / Contains (content) / Kinds and a choice puts a token in the field (`NAME`, `CONTENTS`, `KIND`; a search by Kind finds Folder, Image, Document, Text, PDF, Movie, Music, Application, Archive); Save writes `~/Library/Saved Searches/NAME.savedSearch` in Apple's format and adds the entry to the sidebar (gear icon); a `.savedSearch` opens a window that runs it (s31).  Missing: the criteria row (Kind is Any, + / -), dates and sizes as criteria, a Spotlight index (the search walks the folders). |
-| Services menu | done | the Finder is the Services requestor as the real one (decompiled `TBaseBrowserViewController validRequestorForSendType:returnType:` / `writeSelectionToPasteboard:types:`): it registers `NSFilenamesPboardType` and `public.file-url` with `registerServicesMenuSendTypes:returnTypes:` (AppKit asks the responder chain only for registered types; without that no file service is ever offered), answers only those two send types (never a string type) while something is selected, and writes `NSURL`s with `writeObjects:`.  The list comes from `pbs` (`d/darwin/pbs`, PBS.md); AppKit's `Services.loctable` (titles Text / Pictures / Files and Folders / `Services Settings…`) comes from the Mac through `macdeps/framework-resources.sh`.  e2e `s37` 14/14: text file with the test application's service (heading Text), image (`Set Desktop Picture`, Pictures), folder (`New Terminal at Folder`, Files and Folders).  Open: the Mac also lists `Folder Actions Setup...` for a folder (its application is not in the image); the context-menu Services submenu is not checked yet. |
-| Share menu | built | File > Share…, the toolbar button and the context menu open Apple's `NSSharingServicePicker`; the sharing services behind it are not in the image, so the list can be empty. |
-| AirDrop row | partial | opens the AirDrop window (empty). |
-| Desktop: stacks, clean up, sort | built | Use Stacks (^Cmd-0) and Group Stacks By (the six keys of the real menu, ^Cmd-2 to 7) group the items into stacks (a stack icon of the first icons piled up, titled with the group; a group of one stays the item); a click opens and closes a stack; `GroupBy` / `arrangeBy` change as the real Finder's do; Clean Up and Clean Up By are dimmed with stacks and have Date Created and Tags now (s28). |
-| Dock Finder menu, Cmd-Tab, Cmd-` | partial | Cmd-` (Cycle Through Windows) existed; the Dock's menu is the Dock's. |
+| View Options, all views and desktop | built | `FCViewOptions.m`. Applied at once and saved in the folder's `.DS_Store` (`icvp`, `lsvp`+`lsvP`, `clvp`, `glvp`); Use as Defaults writes `StandardViewSettings`. Stored but not applied: icon view background picture, column view text size / show icons / resize to fit, Always open in / Browse in |
+| Sort By, Group By | done | all sort keys; group titles in icon, list and column views |
+| Path bar, status bar, tab bar, preview column | done | |
+| Tabs | built | AppKit window tabbing |
+| Go to Folder | built | own panel with completion |
+| Connect to Server | built | real `.sfl4` lists. smb and nfs run `mount_smbfs` / `mount_nfs` to `/Volumes/<share>` (not tested against a server); other schemes go to Launch Services; Browse opens an empty Network window |
+| Recents, Applications, Shared, AirDrop, Network | partial | Recents is a scan of the home folders for files used in the last 30 days; Shared, AirDrop and Network are empty; iCloud Drive opens only if its folder exists |
+| Recent Folders | built | |
+| Get Info | partial | writes name, Hide extension, Comments, tags, Locked, permissions and ACLs (`getfacl`/`setfacl`, needs a file system mounted with ACLs; the VM's `/Users` is tmpfs, which has none). The password is used through `sudo -S` (no security agent). Missing: Stationery pad, changing Open with, multiple selection summary, Apply to enclosed items |
+| Quick Look | done | `QUICKLOOK.md` |
+| Rename, Tags, colour labels | partial | rename in icon and list views only; colour dots on icons not drawn |
+| New Folder with Selection, Make Alias, Compress, Duplicate | done | opening a zip expands it |
+| Trash, Put Back, Empty Trash | built | Put Back uses `ptbL`/`ptbN` in the Trash's `.DS_Store` |
+| Eject | done | |
+| Drag and drop | partial | Option copies; Option-Command alias is missing. Spring-loaded folders work (`com.apple.springing.enabled`, `delay`) |
+| Type to select, keyboard navigation | built | |
+| Finder Settings | built | `NSTabViewController` with the toolbar tab style, four panes. Stored but not applied: Tint folders, Cloud Storage, CDs, Connected servers |
+| Search | built | asks Spotlight through `MDQuery`, answered by `mds` (`MDS.md`); tokens, saved searches. Missing: the criteria row, date and size criteria. Not verified since the switch to Spotlight |
+| Services menu | done | registers `NSFilenamesPboardType` and `public.file-url` with `registerServicesMenuSendTypes:returnTypes:` and writes `NSURL`s; the list comes from `pbs` (`PBS.md`); titles come from AppKit's `Services.loctable` taken from the Mac by `macdeps`. Open: Folder Actions Setup (application not in the image), context menu submenu not checked |
+| Share menu | built | `NSSharingServicePicker`; the sharing services are missing |
+| Desktop stacks, clean up, sort | built | |
+| Cmd-` | built | |
+| Live update | built | FSEvents stream per folder (`FCWatch.m`) plus a vnode source, because native FreeBSD programs make no FSEvents |
 
-## Findings that are not features
+## pearOS differences the Finder works around
 
-* **`NSPropertyListSerialization dataWithPropertyList:format:options:error:` returns nil on pearOS** (binary and XML, no error), so the Finder never wrote a `bwsp` (window bounds, sidebar / status / path bar state) or any other plist record into a `.DS_Store` before this work: `FCDSStore.m` now uses `CFPropertyListCreateData` / `CFPropertyListCreateWithData` (`FCPlistData`, `FCPlistFromData`).  Found by the first View Options test (the icvp record was missing), proved by the Finder log lines `ds setPlist ./bwsp: 0 bytes, error (null)`.  Root cause in Foundation / CF of pearOS not investigated.
-* **A view that is hidden when it is first committed stays blank when it is shown later** (known, `FCBrowser.m toggleStatusBar`): the Go to Folder completion rows are therefore added when needed, the View Options panel is rebuilt, and a panel whose size changes is made anew (a resized panel left the old picture on the screen).
-* **NSAlert.runModal gives no answer** (`FCConfirmPanel`): Go to Folder, Connect to Server, Tags and Rename are panels of their own.
-* **The Finder Settings window drew scrambled because its content view was swapped by hand** (`window.contentView = pane`, `setContentSize:`, `setFrameOrigin:` on every tab click): the window server keeps the old picture of a window whose size changes under a replaced content view.  The real window is an AppKit `NSTabViewController` with the toolbar tab style; AppKit swaps the panes and resizes the window itself, and it draws right on the VM (s32).  (parity2)
-* **Classic-SDK cells draw an incomplete control**: a regular checkbox in the ON state, the title of a small `+` button and the arrows of an `NSPopUpButton` are not drawn on pearOS (the small View Options checkboxes are).  `FCPanels.m` draws these three controls itself (`FCSCheck`, `FCSPlainButton`, `FCSPopup`, blue box with a white tick as the real one; the NSButton is flipped here, the tick is drawn for both).  An NSButton whose enabled state changes also did not repaint (Connect to Server): the drawn button does.  Root cause in the cell assets of the classic AppKit path not investigated.  (parity2)
-* **The test aids stopped when the Finder restarted**: the `/tmp/finder-do` timer started with the first window; a Finder that the harness restarted answered no aid command before a window existed.  It starts with the application now (`FCStartTestAid`).  (parity2)
-* The e2e harness reboots the shared GPU VM when `probe_window` calls the window server degraded (`lib.sh reboot_vm`); scripts that share the VM should override `reboot_vm` and `wait_boot_reports`.
+* `NSPropertyListSerialization dataWithPropertyList:format:options:error:` returns nil. `FCDSStore.m` uses
+  `CFPropertyListCreateData`. Cause not known.
+* A view that is hidden when first committed stays blank when shown, and a resized panel keeps its old picture.
+  Bars and rows are added when needed and resized panels are made anew.
+* `NSAlert runModal` returns at once without a dialog. The Finder uses its own panels.
+* With the classic SDK, a checked checkbox, the title of a small + button, popup arrows and enabled state changes
+  are not drawn. `FCPanels.m` draws those controls itself.
 
 ## What is left
 
-The checklist above has the details: rename in the column and gallery views, the Services list (`pbs`), criteria rows and dates in search, Option-Command alias drag, stationery / open with in Get Info, colour label dots on icons, the Tint folders switch.
+Rename in column and gallery views, search criteria, Option-Command alias drag, Stationery and Open with in Get
+Info, colour dots on icons, Tint folders.
