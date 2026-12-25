@@ -112,7 +112,7 @@ libcopyfile (`libsystem`).
 | libcompression, libDiagnosticMessagesClient, libfakelink and the rest of `/usr/lib` | no published source |
 | CommonCrypto, libnotify | part of the libSystem family (`libsystem`) |
 
-## Real programs (lab VM, 2026-12-23)
+## Real programs (lab VM)
 
 A private launchd started as the image's `rc.d/wsbsd_macstack` does with `wsbsd_cachelibs="own"`:
 
