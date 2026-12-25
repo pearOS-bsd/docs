@@ -576,3 +576,45 @@ measurements).  What was missing is below them.
   the same before and after this change.
 * macOS answers `__mac_syscall("Sandbox", 4)` with `ESRCH` in a forked child that has not executed a program; darwinator says `ENOTSUP`.
 
+
+## The last differences on FreeBSD (2026-12-25, evening)
+
+Private FreeBSD 14.5 VM, `use_cache=0`, `libsystem` c329383 full root, expectations recorded the same day on macOS 26.7.2.
+
+### `networkextension_test`: 942 lines of difference, now 291
+
+The library was not the cause: Apple's `libsystem_networkextension` run on the same darwinator differs from ours in 3 lines
+(two asynchronous events that depend on timing, one dyld message).
+
+| lines | cause | state |
+|---|---|---|
+| about 650 | darwinator ignored `SO_NECP_ATTRIBUTES` and the tracker marks, and answered an ignored socket option for a descriptor that is not a socket | fixed (`darwinator` d543315; `tests/c/xnuanswers.c`, the same 44 lines pass on macOS) |
+| about 285 | no `nesessionmanager`: the manager is not running, so sessions have no status and no events | missing service |
+| 2 | `kern.osversion` is `23G0` in darwinator, `25G332` on the Mac | not changed (decision) |
+| 4 | signing identifier of process 1 and `CS_OPS_CDHASH` of an ad-hoc program | darwinator gap, open |
+
+### The Apple command cases: 79 of 869 differ
+
+With the full root, `cache-libs`, ICU, CoreFoundation, `SecTask` and OpenDirectory at the Mac's paths, `launchd`, `notifyd`,
+`opendirectoryd`, `sysmond`, the group `everyone` and `/Library/Developer`.  Without the daemons and the group: 86.
+No difference is in one of our libraries or commands.
+
+| cases | cause | kind |
+|---|---|---|
+| 29 `ls`, 21 `du`/`stat`/`mtree` | UFS directory sizes, link counts, block counts and access times | machine |
+| 11 `pax`/`tar`/`cpio`/`find` | directory order (the sorted output is the same) | machine |
+| 6 `df` | device names, no APFS data volume | machine |
+| 2 `cp -c` | UFS has no clones | machine |
+| 3 `id`, `logname`, `hostname` | other user and host | machine |
+| 2 `ipcs` | the clock | machine |
+| `shar` | `/bin/sh` is FreeBSD's, not the `bash` of macOS (its `echo -n` prints `-n`) | test setup |
+| `su`, `what`, `whereis` | no PAM stacks in this root, `/usr/bin/true` and compressed manual pages are FreeBSD's | test setup |
+| `uname -srm` | darwinator says Darwin 23.6.0 | decision |
+
+The four `chmod +a` cases need the group `everyone` and `opendirectoryd`, `pgrep` needs `sysmond`, `nohup` needs `launchd`.
+
+### The shared cache was polluted by a program that overrides it (fixed)
+
+Running a program in a root whose libraries override the dyld cache (`use_cache=1`) made every later program of the cache
+crash at the `libSystem` initialiser: the first process kept its own entries for the read-only mappings, and what dyld patched
+there went into the object that all share.  Fixed in `darwinator` 2b9d8c9.
