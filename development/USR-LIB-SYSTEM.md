@@ -525,3 +525,30 @@ set); `task_info(TASK_DYLD_INFO)` and `proc_info` `SET_DYLD_IMAGES` as XNU; `SO_
 root or `com.apple.private.network.socket-delegate` (`EACCES`), `getsockopt` of them is `ENOPROTOOPT`.  `dyld_test`: the process info and
 snapshot calls now succeed, but list fewer images than on the Mac (images of the shared cache are missing; not looked at; the test VM's
 dyld and cache were not checked to be a matching pair).  Still different: `ATTR_DIR_LINKCOUNT` is `st_nlink` (APFS: 1).
+
+## Behaviour pass of 2026-12-25 (full root of `main`, private VM, `use_cache=0`)
+43 libraries, 0 strong imports unresolved. `test/expected.sh` (on a Mac) records what the programs of `test/` print, `test/expected-freebsd.sh`
+runs the same binaries in the root. `test/base_test.c` is new: libdispatch, pthread, platform, libc, removefile, unwind, the XPC object API and
+notifications had no behaviour test. Under launchd of `d` with `notifyd`, every line is the same as on macOS 26.7.2 (with the Mac's time zones
+and `ro_RO` locale copied into the root; without them local time and the locale differ).
+
+Fixed:
+* `mach_error_string()` answered from a zeroed table; `libsystem_kernel` now builds xnu's `error_codes.c`.
+* `_dyld_process_info_create()` about the caller itself returned NULL; `_dyld_process_snapshot` had no bytes (the published `AAREncoder.cpp` is
+  emptied; `dyld/src/AAREncoder.cpp` is ours). darwinator answers `mach_vm_remap_new`.
+* `pthread_setname_np()` failed under darwinator, so `pthread_getname_np()` was empty.
+* `kern.bootsessionuuid` was missing.
+
+The same as macOS: `run.sh` (0 failed), the closed libraries secinit, sanitizers, keymgr, trial, cache, eligibility, darwindirectory, symptoms,
+unc, compiler_rt, kxld, and darwin, macho, blocks, asl, commoncrypto (both), the trace suites.
+
+Differences left, from the machine or from a missing service (not from the libraries): featureflags `_os_feature_enabled_simple_impl` answers the
+caller's default (there is no feature table); coreservices and sysdir (no dirhelper outside launchd, root against a user); quarantine and sandbox
+(no kernel policy); containermanager (uid, file system order and sizes); networkextension (the kernel has no NECP attributes); dnssd (no
+mDNSResponder); copyfile (UFS sizes and times); libinfo (other users and groups); libm (at most 2 ulp, except the documented `tgamma`, `lgamma`
+and simd predicates). `malloc_test`: `malloc_size` of a `posix_memalign` aligned to 256 KiB is 65536 instead of 36864 since `libsystem_kernel`
+has the error tables; the size depends on where the allocator places the block.
+
+The Apple command cases: 90 of 869 fail on this bare root without launchd, the same set with the libraries before and after this pass (UFS
+against APFS, no `sysmond`, no `opendirectoryd`, no `/Library/Developer`, other users). `libsandbox.1` is still missing.
+`iso/build.sh` installs the whole `usr/lib` of the full root into `/usr/share/pearos/system-root`; nothing loads it by default.
