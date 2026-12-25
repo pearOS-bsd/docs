@@ -1,141 +1,237 @@
 # mds: the Spotlight metadata server
 
-Goal (owner, 2026-12-23): our `mds` is complete and 1:1 with Apple's: same wire (Mach, MIG, XPC), same Spotlight store and index files, same `mdutil`, `mdfind`, `mdimport`, `mdworker` behaviour, same attributes, importers, ranking, query language, volume/privacy/exclusion handling and preference files.  No protocol of our own.  Anything that cannot be known is a question to the owner, not a guess.
-This page is the map of Apple's mds and the status of every item.  Code: repository `d`, `darwin/mds`.  Test method as for [FSEVENTSD.md](FSEVENTSD.md): Apple's real client (built on the Mac VM, macOS 26.7.2 build 25G332) against our daemon on the lab VM, outputs diffed with the Mac's.
+Code: repository `d`, `darwin/mds` (`mds`, `mdworker`). The goal is Apple's mds exactly: the same wire (Mach, MIG, XPC),
+store and index files, tools, attributes, importers, query language, exclusions and preference files. The test method is
+that of [FSEVENTSD.md](FSEVENTSD.md): Apple's clients against our daemon, output compared with macOS 26.7.2.
 
-Status words: **done** (works, tested against Apple's client) · **both ways** (also checked the other direction, our tool against Apple's server, or Apple's encoder against ours) · **partial** · **not yet** · **unknown** (needs the owner or more evidence).
+## Status
 
-## 1. The pieces on the Mac (evidence: Mac VM, `launchctl print system`, `/System/Library/LaunchDaemons`)
-| Piece | What it is | Status |
+| part (on the Mac) | what it is | pearOS |
 |---|---|---|
-| `Metadata.framework` (CoreServices, in the dyld cache) | client library: MDQuery, MDItem, MDLabel, MDSchema, MDImporter, `_MDConfig*` SPI, `_mds*` MIG stubs | read (symbols kept): this page |
-| `MetadataUtilities.framework`, `MDSChannel.framework` | `_MDPlistBytes` (md03 format), `_MDStoreOIDArray`, RLE oid arrays; channel RPC (also SMB/WSP for network volumes) | md03 done; rest not yet |
-| `mds` (`.../Metadata.framework/Versions/A/Support/mds`, 2.5 MB x86_64) | the server: configuration, volumes, store life cycle, importer scheduling, XPC query front end | partial: config + file name queries (§3, §4) |
-| `mds_stores` (835 KB) | one process per user/system: owns the Store-V2 index files, runs queries, `mds.index` services | not yet |
-| `mdworker_shared`, `mdworker` (1.1 MB) | sandboxed importer host, runs `.mdimporter` plug-ins | partial: our `mdworker` runs the Mac's plug-ins (§3.7); not sandboxed, not Apple's XPC job |
-| `mdbulkimport`, `mdflagwriter`, `mdwrite`, `mdsync`, `corespotlightd`, `managedcorespotlightd`, `coreimportd` | bulk import, flag/xattr writer (`xpcs:///com.apple.metadata.mdwrite/...`), sync, CoreSpotlight daemons | not yet |
-| `/usr/bin/mdfind`, `mdutil`, `mdimport`, `mdls`, `mdcheckschema` | command line tools (Apple's run unchanged on ours) | mdfind (file name queries) and mdutil -a -s **both ways**; mdls, mdimport not yet |
-| `/System/Library/Spotlight/*.mdimporter` (18: Application, Archives, Audio, Automator, CoreMedia, Font, iCal, Image, iPhoto, iPhoto8, iWork, Mail, MIDI, Office, PDF, PS, RichText, vCard) | importer plug-ins (Apple files, taken from the Mac by macdeps, never in a repo) | partial: loaded and run (§3.7); RichText and Image checked |
-| `Spotlight.app` (Cmd-Space), Finder search field | clients: Finder uses MDQuery with scopes, Spotlight.app uses the query + `corespotlight` + SpotlightKnowledge | partial: our Finder search field and Spotlight ask `MDQuery` (§3.8) |
+| `Metadata.framework` (in the dyld cache) | client library: MDQuery, MDItem, MDImporter, `_MDConfig*`, `_mds*` MIG stubs | Apple's, unchanged |
+| `mds` | configuration, volumes, store life cycle, importer scheduling, queries | configuration calls, queries, live index, importers |
+| `mds_stores` | owns the Store-V2 index files | not yet |
+| `mdworker_shared`, `mdworker` | importer host | our `mdworker` runs the Mac's plug-ins; not sandboxed |
+| `mdbulkimport`, `mdflagwriter`, `mdwrite`, `mdsync`, `corespotlightd`, `coreimportd` | bulk import, xattr writer, sync, CoreSpotlight | not yet |
+| `mdfind`, `mdls`, `mdutil`, `mdimport`, `mdcheckschema` | tools (Apple's run unchanged) | `mdfind`, `mdls`, `mdutil -s/-a/-i/-E`; `mdimport` not yet |
+| `/System/Library/Spotlight/*.mdimporter` (18) | importer plug-ins (Apple files, taken from the Mac by macdeps) | loaded and run |
+| Spotlight.app, Finder search | clients of MDQuery | ours ask `MDQuery` (`apps/common/MDSearch.h`) |
 
-## 2. Services and launchd jobs (Mac)
-Jobs: `com.apple.metadata.mds` (Mach services `com.apple.metadata.mds`, `.legacy`, `.xpcs`, `.cachedelete`; xpc activities `mds.repeatingHealthCheck`, `mds.abandonedIndexDeletion`, both 6 days), `com.apple.metadata.mds.index` (+ `.readonly`, one per store, runs `mds_stores`), `.scan`, `.spindump`, `com.apple.msrpc.mdssvc`, `com.apple.corespotlight.receiver.coreduet`, `com.apple.diagnosticextensions.osx.spotlight.helper`.  Our job plist `darwin/mds/launchd/com.apple.metadata.mds.plist` has the first one with the same keys: **done**; the others **not yet**.
+## In the image
 
-## 3. Wire, found by decompiling `Metadata.framework` and by running Apple's framework
-### 3.1 Connection (done, both ways for the config calls)
-1. The client opens an XPC connection to `com.apple.metadata.mds` and sends `{message: "GetClientPort"}`; the reply carries `clientPort` (a Mach send right).  If that fails it falls back to a raw MIG call `mdsClientCheckin` (id 10031, reply 10131) on `com.apple.metadata.mds.legacy`, which returns the same kind of port.  Ours: XPC listener (libxpc API), raw port handed out; the checkin fallback is implemented but not yet exercised.  **done**
-2. It also sends `{MSG_TYPE: "SetLanguages", LanguageArray: <md03 array>}` (the Apple languages).  Ours: accepted, ignored.  **partial**
-3. All configuration calls are raw MIG on `clientPort`.
+`iso/build.sh` builds `fseventsd`, `mds` and `mdworker` and installs the jobs `com.apple.fseventsd` and
+`com.apple.metadata.mds` (the static keys of Apple's plists, without the two XPC activities). `/usr/bin/mdfind`,
+`mdls`, `mdutil`, `mdimport` link into the cache disk, where `macdeps/system-resources.sh` puts Apple's slices and the
+importers. Stores: `/`, the data volume and other disks; pseudo, memory, nullfs and union mounts are not stores. The
+index is built beside the queries, which answer with what is indexed so far.
 
-### 3.2 MIG routines (ids from the stubs in Metadata.framework; request id N, reply N+100)
-10030 `mdsServerBootstrap` · 10031 `mdsClientCheckin` · 10032 `mdsManageCheckin` (empty request, reply: send right) · 10033 `mdsPeerCheckin` · 10036 `mdsFetchAccessTokenIDForUID` · 10038 `mdsPreheatIndex` · 10039 `mdsRequestVolume` · 10040 `mdsSuspendIndexing` · 12000 `mdsChannelRequest` (OOL request data, channel id; reply 12100 OOL) ·
-14000 `mdsPingServer` · 14001 `mdsCopyExclusionList` · 14002 `mdsSetPathExclusion` · 14003 `mdsImportDirectory` · 14005 `mdsUserListChange` · 14006 `mdsFetchFilterRules` · 14007 `mdsCreateStore` · 14008 `mdsRemoveStore` · **14009 `mdsCopyStoreAttributes`** · 14010 `mdsSetStoreAttributes` · 14011 `mdsIssueStoreCommand` · **14012 `mdsCopyStorePaths`** · 14014 `mdsCopyImporterUIDs` · 14015 `mdsCopyImporterInformation` · 14016-14021 `mdsBackup{Begin,IndexFile,End,Cancel,FinishedForVolume,QuiescentForVolume}` · 14022 `mdsGetIndexSize` · 14023 `mdsClearStoreUUID` · 14024/14025 `mdsRegister/UnregisterMountPoint` · 14026 `mdsFlushAuditLog` · 14027-14030 `mdsPerf*` · 14031 `mdsFindImporterPluginPath` · 14032 `mdsPrepareForSoftwareUpdate` · 14033 `mdsCopyImportInfo` · 14034 `mdsSoftwareUpdateComplete` · 14035 `mdsSetAttributesForMail` · 14039 `mdsIgnoreFileOperations` · 14040 `mdsHealthCheckDirectory` · 14041 `mdsPrepareForSnapshot` · 14042 `mdsWaitForServerDeath` · 14043 `mdsImportFile` · 14044 `mdsCopyImporterUTTypes` (ids 14004, 14013, 14036-14038 have no stub in the client: server-only or unused).
-Layout facts verified (decompiled and by Apple's client accepting our replies): header bits `0x1513` request; reply = id+100; error reply size 0x24 with the code at +0x20; OOL reply `0x3c` bytes with a return code (14009) or `0x38` without (14012); inline strings are `NDR(8), 0, length incl. NUL, bytes`.
-Status: 14009 and 14012 **both ways** (Apple's `_MDConfigCopyStoreAttributes` / `_MDConfigCopyStorePaths` / `mdutil -a -s` against ours give the Mac's shape, `test/vm-run.sh`).  Everything else **not yet** (14011 `mdsIssueStoreCommand` is what `mdutil -i on|off|-E` uses; 14010/14007/14008 create/modify stores).
+On a private VM with the current files: `mdutil -s /` answers `Indexing enabled.`; `mdfind -name`, content queries,
+image size queries and `mdls` answer in 0.2 to 0.5 s after the scan (about 70,000 items, 46 to 62 MB of memory, about
+30 s of CPU); live updates and content search work; Command-Space and Finder search show results. No image has been
+built and booted with these changes.
 
-### 3.3 md03 plist bytes (`_MDPlistBytes`, done, both ways)
-Header `"432130dm"` (the string `md031234`), `A` = slots after the magic, `B` = slots before the table; 8-byte slots; markers for containers and strings, inline scalars, a table of kinds at the end.  Full description in `darwin/mds/mdplist.h`.  Our encoder is **byte identical** to Apple's `_MDPlistBytesAppendPlist` for strings (ASCII, UTF-16 with BOM, 0..41 bytes), int64 runs, bool, arrays, dicts, nested, uuid, empty containers (`test/plist_test.c`, CI on a macOS runner), and Apple's decoder reads ours back.  Not yet seen/implemented: double, date, data, null at top level (types known from Apple's output: 0x85, 0x86, 0x0b, type 0 value 1), multi-plist blobs.
+Open:
 
-### 3.4 Query (done for file name queries, both ways on a test tree)
-All over the XPC connection of 3.1 (messages are dictionaries with a `message` key; synchronous ones are answered with a reply that carries `status` = 0):
-| Client message | Reply / what the server sends | Status |
+* An on-demand import (`mdls` on an application) can wait 30 to 60 s ("session receive" timeouts): launchd ignores the
+  job's top-level `MultipleInstances` and starts a job only on a look-up.
+* The PDF importer has no `com.apple.CoreGraphics.CGPDFService`.
+* Native FreeBSD programs make no file events.
+* Spotlight's panel does not resign key when another application is clicked (window server).
+
+## Jobs on the Mac
+
+`com.apple.metadata.mds` (services `com.apple.metadata.mds`, `.legacy`, `.xpcs`, `.cachedelete`; XPC activities
+`mds.repeatingHealthCheck` and `mds.abandonedIndexDeletion`), `com.apple.metadata.mds.index` (+ `.readonly`, one per
+store, runs `mds_stores`), `.scan`, `.spindump`, `com.apple.msrpc.mdssvc`, `com.apple.corespotlight.receiver.coreduet`,
+`com.apple.diagnosticextensions.osx.spotlight.helper`. We have the first.
+
+## Connection and MIG
+
+1. The client opens an XPC connection to `com.apple.metadata.mds` and sends `{message: "GetClientPort"}`; the reply has
+   `clientPort`. It falls back to MIG `mdsClientCheckin` (10031) on `com.apple.metadata.mds.legacy` (implemented, not
+   exercised).
+2. It sends `{MSG_TYPE: "SetLanguages", LanguageArray: <md03>}` (accepted, ignored).
+3. Configuration calls are raw MIG on `clientPort`. Request id N, reply N+100, header bits `0x1513`, error reply size
+   0x24 with the code at +0x20; an out-of-line reply is 0x3c bytes with a return code (14009) or 0x38 without (14012);
+   inline strings are `NDR(8), 0, length incl. NUL, bytes`.
+
+| ids | routines |
+|---|---|
+| 10030-10040 | `mdsServerBootstrap`, `mdsClientCheckin` (10031), `mdsManageCheckin` (10032), `mdsPeerCheckin`, `mdsFetchAccessTokenIDForUID` (10036), `mdsPreheatIndex` (10038), `mdsRequestVolume`, `mdsSuspendIndexing` (10040) |
+| 12000 | `mdsChannelRequest` |
+| 14000-14015 | `mdsPingServer`, `mdsCopyExclusionList`, `mdsSetPathExclusion`, `mdsImportDirectory`, `mdsUserListChange` (14005), `mdsFetchFilterRules` (14006), `mdsCreateStore`, `mdsRemoveStore`, **`mdsCopyStoreAttributes` (14009)**, **`mdsSetStoreAttributes` (14010)**, `mdsIssueStoreCommand` (14011), **`mdsCopyStorePaths` (14012)**, `mdsCopyImporterUIDs` (14014), `mdsCopyImporterInformation` |
+| 14016-14044 | backup calls (14016-14021), `mdsGetIndexSize`, `mdsClearStoreUUID`, mount point register and unregister (14024, 14025), `mdsFlushAuditLog`, `mdsPerf*`, `mdsFindImporterPluginPath` (14031), software update (14032, 14034), `mdsCopyImportInfo`, `mdsSetAttributesForMail` (14035), `mdsIgnoreFileOperations` (14039), `mdsHealthCheckDirectory`, `mdsPrepareForSnapshot`, `mdsWaitForServerDeath`, `mdsImportFile` (14043), `mdsCopyImporterUTTypes` |
+
+14004, 14013 and 14036-14038 have no client stub. The three bold ones work against Apple's framework
+(`_MDConfigCopyStoreAttributes`, `_MDConfigCopyStorePaths`, `mdutil`); the rest are not done. The caller of 14011 is
+not known (`mdutil -p/-r/-t` do not reach it).
+
+### md03 plist bytes (`_MDPlistBytes`)
+
+Header `"432130dm"` (the string `md031234`), `A` = slots after the magic, `B` = slots before the table; 8-byte slots,
+markers for containers and strings, inline scalars, a table of kinds at the end (`darwin/mds/mdplist.h`). Our encoder is
+byte identical to Apple's `_MDPlistBytesAppendPlist` for strings, int64, bool, date, double, arrays, dicts, uuid and
+empty containers (`test/plist_test.c`, 19 cases, CI on macOS). Not done: data, top level null, multi-plist blobs.
+
+## Queries
+
+All messages are dictionaries with a `message` key on the XPC connection; synchronous ones are answered with
+`status` = 0.
+
+| client message | reply |
+|---|---|
+| `openQuery` {`streamConnection` (endpoint), `params` (md03)} | `{status}`, then `queryResults` on the endpoint |
+| `requestAllStoresProperties` | `plistBytes` (one md03 dict per store, with `kMDSStoreDevice`, `kMDSStoreSnapshots` (24 bytes), `kMDSStoreSupportsVolFS`, `kMDSStoreUUID`) and `storeTokens` (u64 per store: token << 32 \| 0x0ade0000) |
+| `FetchItems` {md03 `[path]`} | `oids`: per path a header `store << 32 \| 0xadd << 16 \| 1`, then the item id (inode) |
+| `FetchAttributeNames` {`oids`} | md03 array of the item's attribute names |
+| `FetchAttributes` {`fetchParams` (names, `{_showAllExtensions}`), `oids`} | one md03 plist `[null, [values of oid 1], ...]` |
+
+`params` of `mdfind`: `kMDQueryString`, `kMDScopeArray`, `kMDAttributeArray`, `kMDQueryUniqueId`, `kMDQueryPID`,
+`kMDQueryQoSClass`, `kMDQueryFilters`, `kMDQueryBatch{First,Progress,Update}{Count,Delay}`, `kMDQueryFlatScopes`,
+`kMDQueryIsLowPriority`, `kMDQueryMatchSupportFiles`, `_showAllExtensions`. `mdfind` turns numbers into strings
+(`kMDItemFSSize>"2"`).
+
+**Result stream** `{message: "queryResults", status, oidVector, valueArray}`: `oidVector` is u64 sequences with a header
+`store << 32 | command << 16 | n`. Commands: `0xadd` n results, `0xe01` end of a store (store 0 ends the query),
+`0xde1`/`0xde5` results without values / remove all, `0xadf`/`0xbad` attribute array / store properties (valid range
+0xadd to 0xfed). `valueArray` has one md03 plist per sequence (`[null, [null x attributes] x n]` for 0xadd, `[null]`
+for 0xe01). An oid is `0x0fffffff00000000 | inode`. Values are fetched later with `FetchAttributes`. An XPC error on the
+stream makes the client restart the query.
+
+A fetch imports a file only when more than the file index is asked for, so `mdfind` answers at once after boot.
+
+**Stores.** The Mac's tokens are `0x6b000000 | index << 21` (`/` = `0x6b200000`, data volume `0x6b400000`); the token
+with bit 20 set is the file-system-only store of the volume. Items the index holds (not hidden, not inside a package,
+not in temporary or log folders) come from the first; other items are answered from the second, which has only the 15
+`kMDItemFS*` attributes.
+
+**Query language** (`kMDQueryString`): `attr ==|!=|<|>|<=|>= "value"`, wildcards `*` `?` (a pattern of only wildcards
+matches nothing), `**`, modifiers `c d w`, `-name`, `&& || !`, parentheses, `$time.now(s)`, `$time.today(d)`, number and
+date comparisons, escaped `\*` `\"`; `kMDItemTextContent` is searched by words. 16 reference queries give the Mac's
+output (`test/queries.sh`). The attribute queries of `test/queries-attrs.sh` have no Mac answers yet.
+
+Not yet: sorting and grouping, live query updates, `closeQuery`, `kMDQueryScope*` names (Computer, AllIndexed, Home,
+MyFiles, Network...), `kMDQueryFilters` rewriting, `InRange`, ranking and result groups, query completion.
+
+## Attributes
+
+`kMDItemPath`, `FSName`, `DisplayName` (`.app` hidden), `_kMDItemDisplayNameWithExtensions`, `FSSize`/`LogicalSize`/
+`PhysicalSize` (none for folders, 0 for packages), `ContentType`, `ContentTypeTree`, `Kind`, content, creation and
+added dates and their `_Ranking` dates, `FSOwnerUserID`/`GroupID`, `FSInvisible`, `FSIsExtensionHidden`, `FSLabel`,
+`FSFinderFlags`, `DocumentIdentifier`, `FSCreatorCode`/`FSTypeCode`, `FSNodeCount`. Built-in readers give the pixel
+size and colour data of PNG, JPEG, GIF; sample rate, channels, duration of AIFF and WAVE; pages and version of PDF;
+`Info.plist` data of applications. For these `mdls` output is identical to the Mac's on the 31 items of
+`test/items-tree.sh`.
+
+Content types, conformance trees and kind strings come from tables made by `tools/gen-uti.py` from
+`LaunchServices/uti_table.json` and `tools/kinds.tsv`. An unknown extension gets the `dyn.` identifier (algorithm of
+`SDK/src/UTI.m`). Names are reported decomposed (NFD); a non-ASCII name and an application have
+`kMDItemAlternateNames`. The order of the attribute name list is kept per kind of item (`darwin/mds/items.h`).
+
+Not yet: the other attributes (EXIF, video, mail, office documents), `kMDItemUsedDates` and last used.
+
+## Live index
+
+mds is a client of `FSEvents.framework` (FileEvents and NoDefer, latency 0.1 s) on each volume. An event on a path makes
+it forget the path and everything below and read it again; `MustScanSubDirs` rebuilds the index; `.Spotlight-V100` and
+`.fseventsd` are skipped. darwinator reports only operations of Mach-O processes. Test `test/live-run.sh`.
+
+## Configuration and `mdutil`
+
+* `mdsCopyStoreAttributes` returns `kMDConfigCurrentSearchLevel`, `kMDConfigSearchLevel` (`ReadWrite`, `ReadOnly`,
+  `FSSearchOnly`, `Off`, `Forbidden`, `Transitioning`) and `kMDStoreProperties` (13 keys). A path that is not a store
+  root gets `{kMDConfigFailure: "Store not marked as root"}`; a volume mount point or firmlink root gets the attributes.
+  The data volume store carries the Mac's 18 `kMDSStoreFirmlinkMappings`, and its paths are reported in firmlink form
+  (`/Users/a`). `_MDConfigCopyStoreInformation` (91 keys) is not done.
+* `mdsSetStoreAttributes` (request: an out-of-line md03 dict, NDR, the path, the plist size; success reply 0x28 bytes):
+  `-i off` sends `kMDConfigSearchLevelFSSearchOnly`, `-i on` ReadWrite, `-E` `{kMDConfigErase: true}`. Ours sets the
+  level, writes `VolumeConfiguration.plist` and on erase makes a new store UUID and rebuilds.
+* `mdutil -s` prints the path through the firmlink (`/System/Volumes/Data/...`), as on a Mac.
+* Not tested: `mdutil -i` on real mount points, a real nullfs data volume, a Preboot store.
+
+## Importers and the worker protocol
+
+Wire between `mds` and `mdworker_shared` (ours: `darwin/mds/mdwire.h`):
+
+1. Job `com.apple.mdworker.shared` (on demand, `MultipleInstances`, as the user): `mdworker_shared -s mdworker -c
+   MDSImporterWorker -m com.apple.mdworker.shared`. It refuses to run as root.
+2. The worker looks up `com.apple.metadata.mds.legacy`, calls `mdsClientCheckin(port, 0, 9, ...)` and asks for the debug
+   levels (MIG 15000; failure tolerated).
+3. **46000** (to the worker, one way): a session send right and the settings plist, NDR, profile name `mdworker`, the
+   plug-in's file name. Settings: `IS_ANCHOR_APPLE`, `TEMP_DIRECTORY_IDENTIFIER`, `FILE_EXTENSION_FULL_PATHS`. One
+   plug-in per worker process.
+4. **44000** (from the worker, a call): its temporary and cache directories. Reply (0x68 bytes): an out-of-line item
+   plist (`FILE_PATH`, `QOS_LEVEL`, `IMPORT_SOURCE`, `IS_BACKUP`, `ALLOW_PLUGIN_RUN_BTM`, `ALLOW_EMBEDDING_GENERATION`,
+   `SANDBOX_EXTENSION`, `FSONLY_ATTRIBUTES`), NDR, three u32 0, u64 item flags (0x24 plain file), u32 size, seven u32
+   (`61800021 40000008 1a 0 1 0 0` plain file). An empty reply ends the worker.
+5. **44001** (from the worker, one way): the attributes (md03 `[null, {attributes}]`) and a report (`PluginPathURL`,
+   `UtiTypeString`, `ImporterResult`, performance keys).
+
+The plists of 46000, the item and the report are MDPlistContainer bytes (magic `de ba 00 01`), written with
+`MetadataUtilities`' own `_MDPlistContainer*` functions.
+
+Apple's `mds` drives our `mdworker` on a Mac, and our `mds` with our `mdworker` imports text, HTML and images. Apple's
+`mdworker_shared` under our `mds` returns images but not text files (`_kMDItemImportFailureError` 14), and sometimes
+exits after check-in; the cause is not known.
+
+`mdworker` loads a plug-in as a CFPlugIn (type `8B08C4BF-415B-11D8-B3F9-0003936726FC`, interface
+`6EBC27C4-899C-11D8-84AE-0003936726FC`, or URL interface `13F60F02-3622-4F35-9891-EC10E6CD08F8`), 30 s alarm, new
+process after 500 files. mds reads `CFBundleDocumentTypes[].LSItemContentTypes` of `/System/Library/Spotlight` and
+`/Library/Spotlight`. An item is imported when asked for; regular files under `/Users` up to 4 MB also in the
+background.
+
+Not done: the item flag words, MIG 15000, 46001, 50000/50001 (sizing), 57000, the bundle finder protocol with
+`mdbulkimport`, the sandbox extension per item, `mdimport`, importers inside applications, a sandbox, most plug-ins
+checked one by one.
+
+## Store and files
+
+| item | Apple | pearOS |
 |---|---|---|
-| `openQuery` {`streamConnection` (endpoint), `params` (md03 dict)} | reply `{status:0}`; then the server connects to the endpoint and sends `queryResults` messages (below) | **done** |
-| `requestAllStoresProperties` {`timeout`} | reply `{status, plistBytes (one md03 dict per store, appended: kMDSStoreDevice, kMDSStoreSnapshots (24 bytes of data), kMDSStoreSupportsVolFS, kMDSStoreUUID), storeTokens (u64 per store: token << 32 \| 0x0ade0000)}` (captured from the Mac with lldb) | **done**; the 24 snapshot bytes are copied from the Mac (meaning **unknown**, APFS snapshot ids?) |
-| `FetchAttributes` {`fetchParams` (2 md03 plists: [attribute names], {`_showAllExtensions`}), `oids` (sequences `store << 32 \| 0xfec << 16 \| n`, then n oids), `timeout`} | reply `{status, plistBytes: [null, [values of oid 1], [values of oid 2], ...]}` (one md03 plist; captured with `mdls` on the Mac) | **done** for one oid and several; kMDItemPath, FSName, DisplayName, FSSize, ContentType, Kind; the other attributes **not yet** |
-| `SetLanguages` | none | accepted |
-`params` of `mdfind` (decoded): `kMDQueryString`, `kMDScopeArray`, `kMDAttributeArray`, `kMDQueryUniqueId`, `kMDQueryPID`, `kMDQueryQoSClass`, `kMDQueryFilters`, `kMDQueryBatch{First,Progress,Update}{Count,Delay}`, `kMDQueryFlatScopes`, `kMDQueryIsLowPriority`, `kMDQueryMatchSupportFiles`, `_showAllExtensions`.  `mdfind` rewrites numbers into strings (`kMDItemFSSize>2` arrives as `kMDItemFSSize>"2"`).
-**The result stream** (`{message: "queryResults", status, oidVector, valueArray}` on the endpoint, captured from the real mds with lldb at `_MDQueryCallback`; decoded by `_MDStoreOIDArrayApplyFunction`, `_queryOIDArrayApplier`): `oidVector` is an array of u64; a sequence starts with a header word `store << 32 | command << 16 | n` followed by n words. Commands: `0xadd` add n results (words = oids), `0xe01` end of the results of a store (n = 0; store 0 ends the query: this is what makes the client finish), `0xde1`/`0xde5` (results without values / remove all results of a store), `0xadf`/`0xbad` (attribute array / store properties, plist driven); valid commands are 0xadd..0xfed.  `valueArray` is one md03 plist per sequence, in order: for 0xadd with n oids `[null, [null x attributes] x n]`, for 0xe01 `[null]`.  The store is the token of `requestAllStoresProperties`; an oid is `0x0fffffff00000000 | inode` (seen on the Mac: `0x0fffffff000a91db`).  The values are not sent with the hits: the client fetches them with `FetchAttributes` (on the Mac `kMDItemPath` is computed from the oid with `fsgetpath`; on the lab VM that is not available and the client asks the server: our answers are used).  An XPC error on the stream makes the client restart the query.
-Evidence: lldb scripts of 2026-12-23 on the Mac VM (breakpoints at `_MDQueryCallback` and in `_sendServerMessageWithTimeout`, `po $rdx/$rcx`, `memory read` of the reply data), decompiled `_queryOIDArrayApplier`, `__MDQueryCallback`, `_tryProcessUpdates`, `_sendServerMessageWithTimeout`, `__xpc_dictionary_create_oidarray`, `_MDStoreOIDArrayApplyFunction`.
-Query language implemented (`kMDQueryString`): `attr ==|!=|<|>|<=|>= "value"` with `*`/`?` wildcards and modifiers `c` (case), `d` (diacritics), `w` (word, `-name`), `&&`, `||`, `!`, parentheses; a pattern of only wildcards matches nothing (as on the Mac).  Attributes: `kMDItemPath`, `kMDItemFSName`, `kMDItemDisplayName` (`.app` hidden), `kMDItemFSSize` (none for folders), `kMDItemContentType` (extension table, case-insensitive), `kMDItemKind`.  **Test**: 16 queries on the same tree (`test/tree.sh`) on the Mac and through Apple's `mdfind` against our mds on the lab VM give **identical** output (`test/queries.sh`, `expected-queries-apple.txt` = `expected-queries-pearos.txt`).
-Not yet: the other attributes (dates, `kMDItemContentTypeTree`, text content, EXIF...), the real `kMDItemKind` strings (LaunchServices; a few built in), UTI table from the system (6 dozen extensions missing), sorting/grouping, live queries (updates), `kMDQueryScope*` meta scopes for non-root volumes, restart/`closeQuery`, query rewriting `kMDQueryFilters`, `$time` and date predicates, user-query parser features that need text content.
-Lab notes: (1) `mdfind -name WORD` crashed on the lab inside `_findDatesInText`: the lab lacked `/usr/share/icu/icudt78l.dat` and `icutzformat.txt` (Apple data files of the Mac, copied to the VM for tests; `macdeps/system-resources.sh` already fetches `usr/share/icu` for the image, only this lab VM had not been provisioned); with them `-name` works and gives the Mac's list.  (2) About one client in 20 gets no answer on the lab: cause found, see 3.4.3 (darwinator's workqueue emulation, not mds); `queries.sh` has an opt-in `QRETRY`.  (3) `mdutil -s PATH` / `-i` / `-E` on a test volume print `Spotlight server is disabled.` / `Error: Index is already changing state.`: mdutil resolves the path to `/System/Volumes/Data/...` through the lab's firmlink emulation and the store path scopes do not match it; the same calls on the real mount point are **not yet tested**.
+| `<volume>/.Spotlight-V100/VolumeConfiguration.plist` | `Annotations`, `ConfigurationVolumeUUID`, creation and modification data, `Exclusions`, `Options`, `Stores.<UUID>` (`IndexVersion` 102, `PartialPath`, policy keys) | writes `Annotations.DefaultStore_*`, `ConfigurationVolumeUUID`, `Exclusions`, `Options`, `Stores.<UUID>.{IndexVersion,PartialPath,PolicyLevel}` |
+| `Store-V2/<UUID>/` | the index of `mds_stores` | only the folder is made |
+| `.metadata_never_index`, `.noindex`, Privacy exclusions | honoured | not yet |
+| `com.apple.Spotlight`, `com.apple.SpotlightServer.plist`, `/private/var/db/Spotlight`, `Spotlight-V100` | preferences and caches | not yet |
 
-### 3.4.1 Live index through fseventsd (done, both with the stand-in and with the real kernel)
-`mds` is a client of Apple's `FSEvents.framework` (CoreServices, `FSEventStreamCreate` with `kFSEventStreamCreateFlagFileEvents | NoDefer`, latency 0.1 s, dispatch queue) on the mount point of every volume; our `fseventsd` ([FSEVENTSD.md](FSEVENTSD.md)) serves it.  An event on a path makes `mds` forget the path and everything below it and look at the file system again (create, mkdir, rename (both paths), remove); a `MustScanSubDirs` event rebuilds the index; `.Spotlight-V100` and `.fseventsd` are skipped.  Test `test/live-run.sh` (output `expected-live-pearos.txt` with the `fsfeed` stand-in, `expected-live-real-kernel-pearos.txt` with the real `/dev/fsevents` of darwinator `feat/fsevents-kernel`): Apple's `mdfind` does not find `fresh.txt`, finds it after the create, finds `moved.txt` after the rename and not `fresh.txt`, finds a file in a new folder, and does not find a removed file.  Note: darwinator only reports operations of **Mach-O processes** (the hooks are in its Darwin syscall layer): FreeBSD tools such as `touch` produce no events; the test does the operations with `fsfeed` (a Mach-O).  The lab VM had darwinator without the fsevents branch; I loaded `feat/fsevents-kernel` (built in `/root/mds/dar`, previous module saved as `/root/mds/darwinator-before.ko`; sysctls unchanged: use_cache 1, two_volumes 2, entitlements 0).  Status: **done**; the Mac's own batching/coalescing (4.1 s window) is fseventsd's, not ours.
+The index is held in memory (the index of a 1.25 million entry `/` took 280 MB and 5.5 minutes).
 
-### 3.4.2 `mdutil -i on|off` and `-E` (MIG 14010, done on test volumes)
-`mdsSetStoreAttributes` (id 14010, reply 14110): request = header, one OOL descriptor (md03 dict of the attributes), NDR, the path string, then the u32 byte count of the plist; the **success reply is 0x28 bytes** (return code 0 and one out value), a 0x24-byte reply is an error.  `mdutil -i off PATH` sends `{kMDConfigSearchLevel: kMDConfigSearchLevelFSSearchOnly}`, `-i on` ReadWrite, `-E` `{kMDConfigErase: true, kMDConfigSearchLevel: <current>}`.  Ours: sets the level (queries ignore stores below ReadOnly), writes `VolumeConfiguration.plist`, on erase makes a new store UUID and rebuilds the index.  Apple's `mdutil` prints `Indexing disabled.` / `Indexing enabled.` as on the Mac (strings of the binary).  `mdsIssueStoreCommand` (14011) is **not yet** used by any tool tried.
-**Paths** (the question "path rewrite"): not a bug.  On the Mac `mdutil -s /Users/alex` prints `/System/Volumes/Data/Users/alex:` too (it resolves firmlinks), and `_MDConfigCopyStoreAttributes` answers `{kMDConfigFailure: "Store not marked as root"}` for any path that is not a store root (`/usr/bin`, `/Users/alex`, `/System/Volumes/Data/Applications/Safari.app`) and the full attributes for a volume mount point or a firmlink root (`/Applications`, `/System/Volumes/Data/Users`); `mdutil` then prints `Error: unknown indexing state.`.  Ours does the same since 2026-12-23 (`/root/mds/vol/a/docs` -> failure dict, `/root/mds/vol/a` -> attributes).  On the lab VM paths under `/root` are shown as `/System/Volumes/Data/root/...` by darwinator's two-volume emulation (as the Mac shows firmlinked paths); the daemon accepts both forms.  **Real mount points (2026-12-23, lab VM, mds started without `MDS_VOLUMES`)**: the stores are the mounted file systems of `getfsstat` (devfs, tmpfs, fdescfs... skipped).  On the lab that is `/` (UFS) and the emulated `/System/Volumes/Data`; the index of `/` took 1,255,730 entries in 5.5 min and 280 MB of memory (in-memory index until Store-V2 exists, 4.2).  Apple's `mdutil -a -s` lists both, `mdfind -name COPYRIGHT`, `mdfind -onlyin /bin -name chmod` and `mdls /bin/chmod` (content type, tree `public.unix-executable, com.apple.application-icon, public.data, public.item, public.executable`, kind) give the Mac's answers.  The walk never descends into another store's mount point (a nullfs Data volume under `/` would otherwise be indexed twice), the **data volume store** (`/System/Volumes/Data`) carries the Mac's 18 `kMDSStoreFirmlinkMappings` (`test/firmlinks.sh`: identical to the Mac's `_MDConfigCopyStoreAttributes` output), and `kMDItemPath` / query scopes of its items use the firmlink form (`/Users/a`, not `/System/Volumes/Data/Users/a`) as `fsgetpath` does on the Mac.  **Not yet tested**: a real nullfs data volume and a Preboot store (the lab has neither; the image's rc mounts them, see WEBKIT.md), `mdutil -i` on the real mount points, MIG 14011: `mdutil -p`, `-r`, `-t` were run under lldb on the Mac with a breakpoint on `mdsIssueStoreCommand` and **do not reach it** (`-p` prints `Error: datastore publishing not implemented.` client side), so the caller of 14011 is still unknown (not `mdutil`).
+Users and modes (as on the Mac): `_mds_stores` 308 and `_spotlight` 89 (`/usr/bin/false`, `/var/empty`);
+`.Spotlight-V100` and `Store-V2` `drwx--x---` root:_mds_stores, the store folder `drwxrwx---`,
+`VolumeConfiguration.plist` 0600. The image creates the users and mds writes these modes.
 
-### 3.4.3 The flake of the lab (cause found: not mds)
-About 1 in 20 launches of an Apple client of `mds` (`mdfind`, `mdutil`, `mdcfg`) blocks in `mach_msg` receive while the server logs nothing.  Evidence (2026-12-23): `procstat -kk` of a hung client: main thread in `recv_msg`, three worker threads idle; with the daemon replaced by a 30-line XPC echo service named `com.apple.metadata.mds` (`test/xpcecho.c`, no mds code) Apple's client still loses 6 of 100 connections (the service never sees them), while the same echo service answered 300 of 300 connections of a client we wrote and our daemon answered 100 of 100 to it; raw MIG pings (`test/rawping.c`) 100 of 100; without any server the client never hangs.  Moving the raw receive loop of mds into dispatch sources made no difference.  So the loss is between Apple's `Metadata.framework` client and the lab's Mach/workqueue emulation: darwinator's workqueue finds events by polling parked threads (comment in `darwinator/src/syscalls_workq.c`: "XNU asks for a thread when an event comes ... here the events are found by the parked threads that poll"), and a dispatch worker that should send the connection's first message is not started.  Fix belongs to darwinator (`kern.darwinator.wq_spare`, `wq_trace`); mds has no workaround; **Fixed in darwinator main e63a146** (`WORKQ.md`: a thread request that libdispatch updated while a pool thread judged the old one was dropped; with the fix 1000 of 1000 `mdcfg` connections to the echo service answered, 0 lost).  The `QRETRY` workaround of the test scripts is removed.
+### Store-V2 (not yet written)
 
-### 3.4.4 Attributes (2026-12-23, second block)
-`FetchAttributes` now answers: `kMDItemPath`, `FSName`, `DisplayName` (`.app` hidden), `_kMDItemDisplayNameWithExtensions`, `FSSize` / `LogicalSize` / `PhysicalSize` (none for folders, 0 for packages), `ContentType`, `ContentTypeTree`, `Kind`, `FSContentChangeDate` / `ContentModificationDate`, `FSCreationDate` / `ContentCreationDate` / `DateAdded`, the `_Ranking` dates (midnight UTC), `FSOwnerUserID` / `GroupID`, `FSInvisible`, `FSIsExtensionHidden`, `FSLabel`, `FSFinderFlags`, `DocumentIdentifier`, `FSCreatorCode` / `FSTypeCode` (""), `FSNodeCount` (folders); anything else is a null.  The names, types and values were read with `mdls` on the Mac VM (plain file, folder, application).  Content types, their conformance trees (DFS pre-order over the conformances, each type once: matches the Mac for `.sh`, `.pdf`, `.app`) and the kind strings come from **generated tables**: `tools/gen-uti.py` turns `LaunchServices/uti_table.json` (2407 types, the Mac's) and `tools/kinds.tsv` (667 extensions: `LSCopyKindStringForTypeInfo` on the Mac VM, `tools/kinds.c`) into `uti_gen.h`; extension lookup is case-insensitive (`Hello.TXT` is plain text).  Array attributes match when one value matches (`kMDItemContentTypeTree == "public.text"`).  The md03 encoder gained date and double records (byte identical to Apple's, `plist_test`: 19 cases ok).  The 16 reference queries are still identical to the Mac; the new queries (`test/queries-attrs.sh`) have our answers and **no Mac answers yet** (the Mac VM was at load 200: Spotlight there did not index the fresh test tree; record `expected-queries-attrs-apple.txt` when it is quiet).  Not yet: unknown extensions give `public.data` where the Mac builds a `dyn.` identifier (`SDK/src/UTI.m` has the algorithm), the other ~150 attributes (EXIF, audio, text content...), `kMDItemKind` for bundles/aliases beyond the table.
-### 3.6 `mdls PATH`: FetchItems, FetchAttributeNames, FetchAttributes (2026-12-23, **both ways** for the test tree)
-Sequence of Apple's `mdls PATH` (captured with lldb on the Mac VM at `_sendServerMessageWithTimeout`, macOS 26.7.2): (1) `requestAllStoresProperties`; (2) `FetchItems` {`fetchParams` = md03 `[path]`, `timeout`}: reply `{status, oids}` where `oids` is a u64 vector, one sequence per path: header `store << 32 | 0xadd << 16 | 1`, then the item id (the inode, as the file id of the volume); (3) `FetchAttributeNames` {`oids`}: reply `{status, plistBytes}` = md03 array of the names that item has; (4) `FetchAttributes` {`fetchParams` = [names], `oids`}: the values (3.4).  `mdls` prints the names it got from (3) sorted, so the set of names is what makes the output identical.
-Stores: the tokens of the Mac are `0x6b000000 | index << 21` (`0x6b200000` for `/`, `0x6b400000` for the data volume); the same token with bit 20 set (`0x6b500000`) is the **file-system-only store** of that volume.  An item the index holds (not hidden, not inside a package, not in the temporary/log folders: measured with `mdfind`) comes from the first; any other item (a dot file, a file inside an `.app`, `/private/var/...`) is still answered by `FetchItems`, from the file-system-only store, which has only the 15 `kMDItemFS*` attributes (`kMDItemFSName`, `FSSize`, `FSCreationDate`, `FSContentChangeDate`, `FSOwnerUserID`, `FSOwnerGroupID`, `FSNodeCount`, `FSInvisible`, `FSTypeCode`, `FSCreatorCode`, `FSFinderFlags`, `FSHasCustomIcon`, `FSIsExtensionHidden`, `FSIsStationery`, `FSLabel`; those the item lacks are listed with a null).  The order of the name list was captured per kind of item (folder, plain file, image, audio, PDF, application) and is kept in `darwin/mds/items.h`.
-Values read from the file itself, as Apple's importers do (verified identical to `mdls` of the Mac on `test/items-tree.sh`): PNG/JPEG/GIF (pixel size, bits per sample, colour space, alpha, orientation, DPI, ICC profile name), AIFF/WAVE (sample rate, channels, bit rate, duration), PDF (pages, version, security), applications (`Info.plist`: bundle id, version, copyright, executable architectures `arm64` first).  Names are reported **decomposed** (NFD) whatever bytes the file system holds, and a non-ASCII name (and an application) has `kMDItemAlternateNames`.  Unknown extensions get the `dyn.` content type identifier (algorithm of `SDK/src/UTI.m`), e.g. `Y.QQQ` -> `dyn.ah62d4rv4ge81c6pv`, with the tree `public.item`, the `dyn.` id, `public.data`.
-**Test**: `test/items-tree.sh` (31 items: plain files, odd extensions, folder with a dot-extension, hidden file, symlink, images, audio, PDF, a fat application, a non-ASCII name) and `test/items.sh`: Apple's `mdls` on each item; the Mac's output is `test/expected-items-apple.txt`, ours (Apple's `mdls` against our daemon on the lab VM, `test/items-run.sh`) is **identical** (dates, owners and allocated sizes are filtered: they differ between machines).  Other direction (our client against Apple's server) is not applicable: `mdls` is Apple's.  **Not yet**: the other attributes (EXIF, text content, video, mail, office documents: these come from importers, step 3 of the plan), `kMDItemUsedDates`/`LastUsed` (need the usage database).
+A store of a Mac data volume has 182 entries (430 MB), mode 0600:
 
-### 3.7 Importers and the worker protocol (2026-12-24, **both ways**)
-**The wire between `mds` and `mdworker_shared`** (decompiled from `mdworker_shared` and captured from Apple's `mds` with lldb on the Mac VM, macOS 26.7.2; ours: `darwin/mds/mdwire.h`).
-1. Job `com.apple.mdworker.shared` (LaunchAgent, on demand, `MultipleInstances`, run as the user): `mdworker_shared -s mdworker -c MDSImporterWorker -m com.apple.mdworker.shared`.  The worker refuses to run as root.
-2. At start the worker looks up `kMDServerPortName` (= `com.apple.metadata.mds.legacy`), calls `mdsClientCheckin(port, 0, 9, ...)` (MIG 10031), asks for the debug levels (MIG 15000; failure tolerated, ours answers an error) and checks in its own service.
-3. **46000** (server to worker, one way): descriptors (a send right of the server's session port; the settings plist), NDR, profile name `mdworker`, a u32 0, an empty string, the plug-in's file name, the plist size.  Settings plist: `IS_ANCHOR_APPLE`, `TEMP_DIRECTORY_IDENTIFIER` (the plug-in's bundle identifier), `FILE_EXTENSION_FULL_PATHS` ([plug-in path]); also seen in the code: `MIGRATION_HOME`, `MDWORKER_TYPE_EXTENSION`, `FILE_EXTENSION_PARTIAL_PATHS`.  One plug-in per worker process.
-4. **44000** (worker to server, a call): two strings, the worker's temporary and cache directories + `/com.apple.metadata.mdworker`.  **Reply** (0x68 bytes): one out-of-line item plist, NDR, three u32 (0), u64 item flags (0x24 for a plain file; bits 1 and 2 are tested), u32 size, seven u32 (`61800021 40000008 1a 0 1 0 0` for a plain file; single bits not known).  Item plist: `FILE_PATH`, `QOS_LEVEL`, `IMPORT_SOURCE`, `IS_BACKUP`, `ALLOW_PLUGIN_RUN_BTM`, `ALLOW_EMBEDDING_GENERATION`, `SANDBOX_EXTENSION`, `FSONLY_ATTRIBUTES` (27 file system attributes; `PLUGIN_PATH_EXTENSION` in the code).  An empty reply ends the worker.
-5. **44001** (worker to server, one way): two out-of-line blobs: the attributes (md03 `[null, {attributes}]`, the FSONLY ones included: Apple's `mds` stores exactly this) and the report (`PluginPathURL`, `UtiTypeString`, `EmbeddingGeneration`, `TotalPerformance`, `PluginPerformance`, `ImporterResult`, `NeedsSizing`, `ContainerMismatch`).  Then the worker calls 44000 again.
-The plists of 46000, the item and the report are **MDPlistContainer** bytes (magic `de ba 00 01`); both sides of ours use `MetadataUtilities`' own `_MDPlistContainer*` functions, so the format is Apple's by construction.
+| file | first bytes |
+|---|---|
+| `.store.db` | `8tsd`, a page file |
+| `0.directoryStoreFile(.shadow)`, `live.N.*` | `01 00 00 00`, varint records |
+| `0.indexHead`, `0.shadowIndexHead` | `66 00 00 00`, varints, OS build and Spotlight version |
+| `0.index{Ids,Arrays,Positions,Postings,BigDates,Groups,Directory,CompactDirectory}` | inverted index, not studied |
+| `0.indexId`, `0.indexUpdates`, `0.ivf-vector-indexes`, `indexState` | small little-endian records |
+| `dbStr-N.map.{header,header.shadow,buckets,data,offsets}` (N 1 to 6) | magic `PataD`; hash string tables |
+| `journalAttr.NNN`, `journals.*` | records start `0xf02dfeed` |
 
-**Verified**: Apple's `mds` drives our `mdworker` on the Mac VM (our binary loaded as the job in place of Apple's, then restored): `mdfind 'kMDItemTextContent == ...'` and `mdls` show what our worker imported.  Our `mds` drives Apple's `mdworker_shared` on the lab VM: check-in, 46000, 44000, 44001 work and an image came back with its pixel size; text files came back with `_kMDItemImportFailureError` 14 from inside Apple's worker, and in later runs Apple's worker exited after the check-in without calling 44000 (**not explained**; lab environment with a private launchd; not tried on a booted image).  Our `mds` with our `mdworker`: text, HTML and images (`test` run on the lab).
-**Not recovered / not done**: the meaning of the item flag words; MIG 15000 and the worker's other routines (46001, 50000/50001 sizing, 57000 spindump); the bundle finder's XPC protocol with `mdbulkimport` (the plug-in list comes from the `Info.plist`s); the sandbox extension Apple's `mds` issues per item (ours sends none); `ImporterResult` and performance fields of the report (ours omits them).
+The writer is `SpotlightIndex.framework` (symbols kept): `db2_*` (pages compressed with ZSTD), `data_map_*` (string
+tables), `bt_*` (term trie), `index*`, `pager_*` and journal, `PR*` query engine. `_indexWriteShutdowState` writes 16
+bytes at offset 0 of an index file with `pwrite` and `fsync`. The files are read only by Apple's `mds_stores`, so the
+test is a store of ours mounted on a Mac and queried there. The files must be in Apple's format.
 
-`mdworker` loads the plug-in as a CFPlugIn (`Importer.h`: type `8B08C4BF-415B-11D8-B3F9-0003936726FC`, interface `6EBC27C4-899C-11D8-84AE-0003936726FC`, or the URL one `13F60F02-3622-4F35-9891-EC10E6CD08F8`); 30 s alarm, replaced after 500 files.  `mds` reads `CFBundleDocumentTypes[].LSItemContentTypes` of `/System/Library/Spotlight` and `/Library/Spotlight` (124 content types from the Mac's 18 plug-ins).  An item is imported when asked for; regular files under `/Users` up to 4 MB also in the background after the scan and after changes.  Without the plug-ins the built-in readers of 3.6 answer.  **Not yet**: the other plug-ins one by one against the Mac, `mdimport` itself, importers inside application bundles, a sandbox.
+## Entry points not yet mapped
 
-Query language added with this: `*` / `**` (name, text, title, authors, kind), `$time.now(seconds)` / `$time.today(days)`, comparisons of numbers and dates, the `w` modifier, escaped `\*` `\"`, the `d` modifier over decomposed names; `kMDItemTextContent` is searched by words.
+`MDItemCreate`/`CopyAttributes`, `MDItemSetAttribute` (the `mdwrite` services `MDPublicXattrServices`,
+`MDPrivateXattrServices`, `MDLabelServices`), `MDLabel`, `MDSchema*`, `mdsImportFile`, CoreSpotlight
+(`com.apple.corespotlight.*`), the notifications `com.apple.metadata.queryrestart`, `exclusions_changed`,
+`indexing_notification`, `Spotlight.ConfigChangedNotification`, TCC (`kMDSStoreSupportsTCC`, access tokens), backup and
+software update calls, network volumes (MDSChannel SMB/WSP), health check.
 
-### 3.8 On a booted system (the image)
-`iso/build.sh` builds `fseventsd`, `mds` and `mdworker` and installs the jobs `com.apple.fseventsd` and `com.apple.metadata.mds` (the static keys of the Mac's plists, read on macOS 26.7.2; not the two xpc activities); `/usr/bin/mdfind`, `mdls`, `mdutil`, `mdimport` are links into the cache disk, where `macdeps/system-resources.sh` puts Apple's x86_64 slices and the importers.  Stores: `/`, the data volume (`/System/Volumes/Data` is the root mounted again, so it is walked once and the firmlinked folders belong to it) and other disks; pseudo, memory, nullfs and union mounts are not stores.  The index is built beside the queries (they answer with what is indexed so far).  The Finder's search field and Spotlight ask `MDQuery` (`apps/common/MDSearch.h`).
+Unknown: the 24 bytes of `kMDSStoreSnapshots`, the meaning of the first `null` of result plists, oids of non-APFS
+volumes.
 
-**Verified on a booted system** (2026-12-24, before the worker spoke Apple's protocol (3.7), which was not re-run on a booted system; private VM from `dv26.iso` + the cache disk, the current files copied over it through nullfs/unionfs mounts, no ISO built): `mdutil -s /` and `-a -s` answer `Indexing enabled.` for `/` and `/System/Volumes/Data`; `mdfind -name`, content queries (`kMDItemTextContent`), image size queries and `mdls` (with the Mac's RichText, Image and PDF importers) answer in 0.2 to 0.5 s once the scan is over (first scan of the image: about 70,000 items, mds 46 to 62 MB of memory, about 30 s of CPU); Command-Space shows the applications and the files mds finds; the Finder's search field shows the files.  **Not verified on that run**: live updates (the module of `dv26.iso` is older than `/dev/fsevents`; verified on the lab VM, 3.4.1), a boot of an image built with these changes.
-Seen there and not fixed: clicking another application does not make Spotlight's panel resign key on pearOS (window server, not mds), and the panel may stay drawn after it is hidden.
+## Test and CI
 
-### 3.5 Other entry points to map (all **not yet**)
-`MDQueryCreate*`, `MDQuerySetSearchScope`, sort/grouping/`MDQuerySetBatchingParameters`; `MDItemCreate`/`MDItemCopyAttribute(s)` (`_MDItemCopyAttributesBulk_Internal` uses id 10000-series and the channel); `MDItemSetAttribute` (xattr writes via `mdwrite` XPC services `MDPublicXattrServices`, `MDPrivateXattrServices`, `MDLabelServices`); `MDLabel`; `MDImporter*` / `MDImport`; `mdsImportFile`; CoreSpotlight (`CSSearchableIndex`, receivers `com.apple.corespotlight.*`); `kMDQueryScope*` names (Computer, AllIndexed, ComputerIndexed, Home, MyFiles, Network...); `kMDQueryCompletion*` (Spotlight suggestions); `com.apple.metadata.queryrestart`, `exclusions_changed`, `indexing_notification`, `Spotlight.ConfigChangedNotification` notifications (notifyd); `MDSchema*` (schema plist in the framework resources; `mdcheckschema`).
-
-**Booted image, 2026-12-25** (private VM, current main, no ISO): `mdfind` printed nothing for the first minutes after a start, because `FetchAttributes` imported every hit while the client waited.  `mds` now imports on a fetch only when more than the file index is asked for (d `fac7842`): `mdfind` answers at the first try after boot.  Live updates and content search on a new file work; about 500 worker runs, none aborted.  **Open:** an on-demand import (`mdls` on an app) can wait 30-60 s ("session receive" timeouts: a worker never calls in; launchd ignores the job's top-level `MultipleInstances` and starts a job only on a look-up); the PDF importer has no `com.apple.CoreGraphics.CGPDFService`; native FreeBSD programs make no file events.
-
-## 4. Store and files
-| Item | Apple | Ours |
-|---|---|---|
-| `<volume>/.Spotlight-V100/VolumeConfiguration.plist` (XML plist: `Annotations` with `Creation_Predicates`, `DefaultStore_{Effective,Requested}Search`, `ConfigurationVolumeUUID`, `ConfigurationCreation/ModificationDate/Version`, `Exclusions`, `Options.ConfigurationType`, `Stores.<UUID>` with `CreationDate`, `CreationVersion`, `CreationVolumeFlags`, `IndexVersion` (102 on 26.7.2), `PartialPath`, `PolicyDate/Level/Process/Version`, `UpdateVolumeFlags`) | read from the Mac with sudo | written and read with the keys `Annotations.DefaultStore_*`, `ConfigurationVolumeUUID`, `Exclusions`, `Options`, `Stores.<UUID>.{IndexVersion,PartialPath,PolicyLevel}`; the rest of the keys (dates, predicates, flags, policy process) **not yet** |
-| `<volume>/.Spotlight-V100/Store-V2/<UUID>/` (126 entries on the Mac data volume: `.store.db`, `0.directoryStoreFile(.shadow)`, `0.index{Arrays,BigDates,CompactDirectory,Directory,Groups,Head,Id,Ids,Positions,Postings,Updates}`, `0.shadowIndex{Groups,Head}`, `0.ivf-vector-indexes`, `dbStr-N.map.{buckets,data,header,header.shadow,offsets}`, `Cab.{created,modified}`, `Cache/`, ...) | the proprietary index of `mds_stores` | **only the directory is created; the files are not Apple's format**.  Nobody but `mds_stores` reads them, but 1:1 is the goal: reverse engineering `mds_stores` (835 KB) is a large, separate work item.  **not yet** |
-| `/.Spotlight-V100` mode `drwx--x---` root:_mds_stores, files `-rw-------` | Mac | we use 0700/0770 root; user/group `_mds_stores` **not yet** |
-| `/.metadata_never_index`, `.metadata_never_index_unless_rootfs`, `.noindex` folder suffix, `.Spotlight-V100/.../VolumeConfiguration` exclusions, Privacy list (`Exclusions`), `mdutil -E`, `-d` | Apple behaviour | **not yet** |
-| Preferences: `com.apple.Spotlight` (user: `orderedItems`...), `/Library/Preferences/com.apple.SpotlightServer.plist`, `/var/db/Spotlight-V100`, `/private/var/db/Spotlight` | seen by name in the binaries | **unknown/not yet** |
-
-Config answers (done): `mdsCopyStoreAttributes` returns `kMDConfigCurrentSearchLevel`, `kMDConfigSearchLevel` (`kMDConfigSearchLevelReadWrite` | `ReadOnly` | `FSSearchOnly` | `Off` | `Forbidden` | `Transitioning`), `kMDStoreProperties` with 13 keys (`kMDSDiskStoreIsLowLatency`, `kMDSDiskStorePolicy`=3, `kMDSDiskStoreSpindleNumber`=1, `kMDSStoreDevice`, `kMDSStoreFirmlinkMappings` (18 entries on the Mac data volume, empty on `/`, empty on FreeBSD), `kMDSStoreHasPersistentUUID`, `kMDSStoreIsBackup`, `kMDSStoreMetaScopes` (Computer, AllIndexed, ComputerIndexed), `kMDSStorePathScopes`, `kMDSStoreSupportsTCC`, `kMDSStoreSupportsVolFS`, `kMDSStoreUUID`, `kMDSVolumeUUID`; both UUIDs are CFUUIDs); `_MDConfigCopyStoreInformation` returns a 91-key dict (counters, queues `Queue_Corespotlight`, ...): **not yet**.  Ground truth of the Mac: `darwin/mds/test/expected-apple.txt`.
-`mdutil` (Apple's, run on the lab VM): `-a -s` prints the Mac's text for every volume (**done**); `-s PATH` resolves the path through the lab's firmlink emulation to `/System/Volumes/Data/...` and prints "No index." for a test volume (a lab path effect; needs a run on the real mount, **open**); `-i on|off`, `-E`, `-X`, `-d`, `-p`, `-t`, `-L` **not yet**.
-
-### 4.1 Users, groups and modes (read on the Mac VM, 2026-12-23: `id`, `dscl . -read`, `ls -le`)
-`_mds_stores`: uid 308, gid 308 (primary group `_mds_stores`, member `_mds_stores`), shell `/usr/bin/false`, home `/var/empty`, RealName "Spotlight File Metadata Index Daemon".  `_spotlight`: uid 89, gid 89, shell `/usr/bin/false`, home `/var/empty`, RealName "Spotlight".  `/System/Volumes/Data/.Spotlight-V100` is `drwx--x---` root:_mds_stores (no ACL, no flags), `Store-V2` `drwx--x---` root:_mds_stores, the store folder `drwxrwx---` root:_mds_stores, `VolumeConfiguration.plist` `-rw-------` root:_mds_stores.  Also: `/private/var/db/Spotlight` (`drwx------` root:wheel: `meCard.501.plist`, `schema.501.plist` 2.8 MB, `schema.89.plist` 2.7 MB: per user schema caches) and `/private/var/db/Spotlight-V100` (`drwx--x---` root:_mds_stores with `BootVolume/` and `Preboot/`).  The Preboot volume has **no** `.Spotlight-V100` on the Mac although `mdutil` lists it.  Status: **done** for the image (`iso` branch `feat/mds-users`, `build.sh`: `_mds_stores` 308 and `_spotlight` 89 with the Mac's names, homes and shells) and for the modes/owner of `.Spotlight-V100`, `Store-V2`, the store folder and `VolumeConfiguration.plist` (written by `mds` as root:308 with the Mac's modes); the store files themselves (owner `_mds_stores`, 0600) come with the Store-V2 work.
-
-### 4.2.1 Where the engine is (2026-12-23)
-The index files are written by `SpotlightIndex.framework` (private, 7.8 MB, **13383 symbols kept**), not by `mds_stores` itself: `db2_*` / `db_*` (datastore objects, pages compressed with an embedded **ZSTD**, `_page_compress`, `_db2_page_uncompress_swap`), `data_map_*` / `data_map32/64/ext` (the `dbStr-N.map.*` string tables), `bt_*` (the term trie, `_bt_insert`, `_bt_openTrie`), `index*` (`_indexShadowFiles`, `_indexCommitShadow`, `_index_header_write`, `_indexWriteShutdowState`, `_indexStoreToBuffer`), `pager_*` + `journal` (`_pager_open_journal`, `_pager_playback`), `fsi_*` (file system items), `sdb_*`, `sqlite_*` (36 sqlite functions) and the query engine `PR*` (`PRAstBuilder`, ranking).  `_indexWriteShutdowState` writes 16 bytes `{idx+4, 0, idx+0x24, idx+0x30}` at offset 0 of an index file with `pwrite` + `fsync` (decompiled).  REA/Ghidra needs `ghidra.startup_timeout_ms` raised for this binary (set to 1 500 000 at runtime; first analysis takes about 15 minutes).  A 1:1 writer needs: the page/record layouts of `db2`, ZSTD (we have `upstream` candidates: zstd is BSD), the varint postings/positions coding, the trie, the string maps and the journal; each verified against files of the Mac's store (kept in `~/.pear/wf/mds/store/small`, 143 files).  **Not started beyond this map.**
-
-### 4.2 Store-V2 survey (a real store of the Mac VM, read with sudo on 2026-12-23; goal: 1:1 files, **not yet started**, owner decision: no own format)
-The data volume store `E5F4794D-...` has 182 entries and 430 MB (`du`), owned `_mds_stores:_mds_stores` mode 0600 (some 0400: `0.indexCompactDirectory`, `0.indexDirectory`), the folder `drwxrwx---` root:_mds_stores.  Files and what their first bytes say:
-| File | Size (here) | Magic / first bytes |
-|---|---|---|
-| `.store.db` | 19 MB | `38 74 73 64 00 09 02 00 ...` = `8tsd` (a page file, 0x1000 / 0x8000 / 0x4000 in the header) |
-| `0.directoryStoreFile`, `.shadow`, `live.N.*` | 2 MB | starts `01 00 00 00 ...`, then varint-looking records (`80 80 80 01`) |
-| `0.indexHead`, `0.shadowIndexHead` | 4096 | `66 00 00 00 ...`, varints, the OS build string `25G332` and `2418.6.3.9.403` (Spotlight version) stored inside |
-| `0.indexIds`, `0.indexArrays`, `0.indexPositions`, `0.indexPostings`, `0.indexBigDates`, `0.indexGroups`, `0.indexDirectory`, `0.indexCompactDirectory` | 0.1-82 MB | postings/positions of the inverted index (not looked at yet) |
-| `0.indexId` (2 bytes), `0.indexUpdates` (43), `0.ivf-vector-indexes` (16), `indexState` (28 bytes: u32 array `5, 0x42c, 0x361, 1, 5, 1, 5`) | tiny | little-endian u32 / varints |
-| `dbStr-N.map.{header,header.shadow,buckets,data,offsets}` N = 1..6 | 56-106 KB | header magic `00 50 61 74 61 44` (`PataD` reversed = "DataP"), u32 fields (13, 2, 1, 0x1537, 0x400, 0xbb ...): hash string tables |
-| `journalAttr.NNN`, `journals.*` (11 folders), `Cab.created/modified`, `Glow.created`, `Lion.created`, `Cache/`, `journalExclusion` | | journal records start `ed fe 2d f0` (`0xf02dfeed`) |
-Our daemon creates only the store folder.  Work plan (each step = read `mds_stores` with Ghidra, compare with the Mac's files before and after a known file operation, write the writer and a reader test against `mdutil`/`mdfind` of the Mac VM using a store written by us): (1) `indexState`, `0.indexId`, `0.indexUpdates` (small); (2) `dbStr-N.map.*`; (3) `.store.db` pages; (4) the index files; (5) journals; (6) importers (`mdworker`).  **Status: all not yet** (engine located, see 4.2.1).  The Mac's `mds_stores` reads the store of a volume only through `mds` (never a client), so the files can only be verified by the Mac's `mds_stores` itself (e.g. a store written by us mounted on the Mac VM and queried by Apple's mdfind): that is the real 1:1 test.
-
-## 5. Behaviours still to do (all **not yet** unless noted)
-Filename and basic attribute index (`kMDItemFSName`, `kMDItemDisplayName`, `kMDItemContentType`, `kMDItemContentTypeTree`, `kMDItemKind`, `kMDItemPath`, `kMDItemFSSize`, `kMDItemFSCreationDate`, `kMDItemFSContentChangeDate`, `kMDItemLastUsedDate`...; the complete schema is in the framework resources); query language (predicate grammar of `kMDQueryString`, `$time`, `InRange`, wildcards, modifiers `cdwt`, `*` queries, `kMDItemTextContent`); live updates through `fseventsd` ([FSEVENTSD.md](FSEVENTSD.md) is done and gives the stream); initial scan and catch-up scan; importers via `mdworker_shared` and the 18 importers (their plug-in interface: `MDImporter` CFPlugIn `GetMetadataForFile`, UTI based, `mdsFindImporterPluginPath`, `mdsCopyImporterUTTypes`); ranking and result groups (`kMDQueryResult*Relevance`, top hit, Spotlight.app grouping); privacy/TCC (`kMDSStoreSupportsTCC`, access token `mdsFetchAccessTokenIDForUID`), per-user stores and the `_mds_stores` user; Time Machine/backup calls, snapshots, software update calls; network volumes (MDSChannel SMB/WSP); health check and abandoned index deletion; `mds.index`/`mds.scan` jobs; CoreSpotlight; Finder search field and Spotlight.app (Cmd-Space) not hanging (needs 3.4 first).
-
-## 6. Test and CI
-`darwin/mds/test/`: `mdcfg.c` (Apple's framework as a client; `attrs`, `paths`, `info`, `decode`), `plist_test.c` (encoder byte for byte), `vm-run.sh` (lab VM, private launchd, test volumes `/root/mds/vol/{a,b}` through `MDS_VOLUMES`), `expected-apple.txt` (Mac).  Workflow `.github/workflows/mds.yml` in `d` (Mach-O build on Linux, encoder test against Apple's framework on a macOS runner).  Research aids in the daemon: `MDS_LOG=1` (logs requests and prints XPC messages), `MDS_DUMP=file` (writes the `params` of `openQuery`).
-
-## 7. Decisions and open questions
-Decided by the owner (2026-12-23): `Store-V2` files must be in Apple's format (no own format); work order: queries finish and return rows (**done**), file name index driven by fseventsd (**done**, 3.4.1), `mdutil -i/-E` (**done**, 3.4.2), then the real file format of `mds_stores` (4.2, **not yet**), users/groups in the image (**done**), the flake (cause found, 3.4.3).  User and group ids are the Mac's (4.1).
-Open: the 24 bytes of `kMDSStoreSnapshots`; what the first `null` of the result plists is (a score/ranking slot?); the exact token/oid composition for non-APFS volumes (inode in the low 32 bits on the Mac, `0x0fffffff` in the high half).
-
-## 8. Lab VM state (2026-12-23)
-darwinator on the lab VM is the build of `feat/fsevents-kernel` (`/root/mds/dar`, loaded by the mds work; previous module `/root/mds/darwinator-before.ko`); **leave it loaded**.  Other agents run launchd test loops on the same VM (securityd, secd): a second launchd at the same moment makes the start of ours fail (`bootstrap_check_in ... failed`, listener `Connection invalid`); `~/.pear/wf/mds/up.sh` retries until the log is clean (needed 1-8 tries).  The Mac VM disk is held by another agent's `xpcmac` VM (ssh port 2231); it was at load average 200 during this block.
+`darwin/mds/test/`: `mdcfg.c` (Apple's framework as a client), `plist_test.c`, `vm-run.sh` (private launchd, test
+volumes through `MDS_VOLUMES`), `queries.sh`, `items.sh`, `live-run.sh`, `expected-*.txt`. CI `.github/workflows/mds.yml`
+in `d`. `MDS_LOG=1` logs requests, `MDS_DUMP=file` writes the `openQuery` params. A lab VM with only one bootstrap
+launchd cannot run two test launchds at once.
