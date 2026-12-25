@@ -87,7 +87,8 @@ policy does not mark by itself.  Instead:
 - `mkrootless -r / rootless.conf /usr/bin /usr/libexec ...` walks only the given trees and puts the marks the
   configuration gives (6 s for the whole system);
 - `mkrootless -w SECONDS -r / rootless.conf /System /usr ...` watches the counter and marks only unmarked objects when
-  it moves.  It needs `com.apple.rootless.install` on its own protected executable.  The image does not start it.
+  it moves.  It needs `com.apple.rootless.install` on its own protected executable.  The image's launchd job `org.pearos.rootless` starts it
+  (`mkrootless -w 10`) when protection is on.
 
 So an updater must be a static, protected program with `com.apple.rootless.install` that runs `mkrootless` over the
 directories it changed before it ends.  Until the marks are there, the new files are writable by root (the directory
