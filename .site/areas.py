@@ -71,7 +71,7 @@ CATEGORIES = [
         ("apps", "Applications", "The applications of macOS and the ones written for pearOS.",
          ["development/apps/*", "development/APPS-ON-PEAROS", "development/DEFAULT-APPS"]),
         ("commands", "Command line tools", "Apple's commands in place of FreeBSD's.",
-         ["development/APPLE-CMDS", "development/CMDS-IN-BIN", "development/MACOS-TOOLS"]),
+         ["development/APPLE-CMDS", "development/CMDS-IN-BIN"]),
     ]),
     ("Project", [
         ("nomac", "Running without a Mac", "What is still taken from a Mac.",

@@ -6,7 +6,7 @@ Mach-O AppKit, Foundation, CoreGraphics, CoreText, SwiftUI and more. The reposit
 unchanged in `upstream/reef` with `PROVENANCE.md` and `NOTICE`, plus our code (BSD-2-Clause). **The pearOS image does not
 use these frameworks** (it uses the Metal shader front end of Reef, in `upstream/reef-msl` of `Metal`).
 
-Related: [NO-MAC-INVENTORY.md](NO-MAC-INVENTORY.md), [NO-MAC-ROADMAP.md](NO-MAC-ROADMAP.md).
+Related: [NO-MAC-INVENTORY.md](NO-MAC-INVENTORY.md).
 
 ## What works
 

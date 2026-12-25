@@ -1,6 +1,6 @@
 # libdispatch.dylib as Mach-O
 
-Part of [NO-MAC-ROADMAP.md](NO-MAC-ROADMAP.md) step 3.  Repository: `pearOS-bsd/libdispatch`.  The image builds it and uses it by default (`wsbsd_runtime="own"`).
+Repository: `pearOS-bsd/libdispatch`.  The image builds it and uses it by default (`wsbsd_runtime="own"`).
 
 ## What it is
 

@@ -27,4 +27,4 @@ Content blockers, Websites and Extensions panes, Profiles, Passwords and AutoFil
 
 ## On pearOS
 
-It starts and draws a `file:` page. It needs the WebKit XPC services from a Mac (development only) and `sysctl kern.darwinator.entitlements=1`. See [WebKit](../WEBKIT.md).
+It starts and draws a `file:` page. It needs the WebKit XPC services from a Mac (development only) (darwinator enables `kern.darwinator.entitlements` by default). See [WebKit](../WEBKIT.md).
