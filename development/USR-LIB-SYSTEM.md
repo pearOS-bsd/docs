@@ -510,3 +510,11 @@ was measured, so its three rows are a snapshot.
 Behaviour of 26.7.2 kept on purpose: `container_paths_copy_uid_home_relative` always answers NULL, `container_paths_create_uid_home_relative`
 of types 2 and 3 (and so enabling log replication) stops the process.  Differences left: the dnssd tracker TLV of Apple's client is not sent, the
 containermanager SPI logs less than Apple's.
+
+### Run under darwinator (private VM, `use_cache=0`, the full root in a chroot)
+`ckg_test`: the same 72 lines as macOS.  `dnssd_spi_test`: the same bytes except the delegate connection (the kernel here allows
+`SO_DELEGATED_UUID`, macOS refuses it to an ordinary user).  `dyld_test`: no crash (the first run found one, fixed); the task process
+info and snapshot calls answer an error (darwinator registers no `TASK_DYLD_INFO`, and there is no `Dyld.framework`).
+`closed_test containermanager`: runs to the end, but the tree walk skips the content of directories that hold only files, because
+**darwinator's `ATTR_DIR_ENTRYCOUNT` is `st_nlink - 2`, the number of subdirectories** (`src/syscalls_event.c`); macOS counts every
+entry.  To fix in darwinator; `ATTR_CMN_DATA_PROTECT_FLAGS` also differs (0, macOS gives the class).
