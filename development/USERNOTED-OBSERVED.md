@@ -1,6 +1,6 @@
-# usernoted: Apple's protocol and store (observed on the Mac VM, 2026-12-16)
+# usernoted: Apple's protocol and store
 
-Why: `d/bsd/usernoted` (wsbsd protocol, `db.plist`) and the Notification Center list of `apps/notificationcenter-cocoa` use a protocol of our own, which breaks rule 8a.  This is the evidence needed to replace both.  Mac VM macOS 26.7.2 (build 25G332), `snapshot=on`, nothing kept.
+Observed on macOS 26.7.2 (25G332).
 
 ## The client protocol: NSXPC service `com.apple.usernotifications.listener`
 
@@ -34,10 +34,14 @@ trigger app_deleted: deleting an app row deletes its record/requests/delivered/d
 * `record.data` is a binary plist: `{styl: 1, app: "com.apple.finder", uuid: <16 bytes>, date: <CFAbsoluteTime>, srce: <16 bytes>, orig: 2, req: {iden: "id-1", titl: "Hello title", subt: "sub", body: "Hello body", dest: 15}}` (253 bytes for that notification); `delivered_date` is the same time as `date`, `presented` 0, `style` 1.
 * Written a few seconds after the post (the row was not there right after the process exited, it was 5 s later); `delivered` rows exist for apps without notifications (empty list).
 
-## What this lets us do (not done yet)
+## Our daemons
 
-1. `usernoted` of `d` keeps its store in this SQLite schema (instead of `db.plist`): `sqlite3` is in the image (`tccd` links it); the Notification Center panel can read the same file read-only.
-2. Serve the five selectors above as NSXPC on `com.apple.usernotifications.listener` so that Apple's `UserNotifications.framework` works unchanged; keep the wsbsd protocol only for the banner path until Apple's `com.apple.usernoted.*` presentation protocol is read (the banner is drawn by `NotificationCenter` / `UserNotificationCenter` on the Mac).
-3. Then the Notification Center list in `apps/notificationcenter-cocoa` reads `record` rows (title/subtitle/body from `req`, app from `app.identifier`, date from `date`), which is Apple's format.
+* `d/darwin/usernoted`: the Dock's badge service `com.apple.usernoted.dock` (badges from Apple's store through
+  libsqlite3) and the NSXPC service on `com.apple.usernotifications.listener` and `...usernotificationservice`, so
+  Apple's `UserNotifications.framework` works unchanged: authorization, settings, add (now and time interval trigger),
+  pending, delivered, remove, replace, badges, categories, topics, observers. Not: other triggers, a store on disk,
+  client identity check, the banner (only logged), Focus, summaries, the badge services applications use.
+* `d/bsd/usernoted`: the older daemon with a protocol and `db.plist` store of our own. The image builds both.
 
-Not observed: the presentation side (what `NotificationCenter.app` receives to show a banner), actions and categories (`categories` blob), grouping (`threadIdentifier`), the format of `requests` and `displayed` lists.
+Not observed: the presentation side (what `NotificationCenter.app` receives to show a banner), actions and the
+`categories` blob, grouping (`threadIdentifier`), the format of the `requests` and `displayed` lists.

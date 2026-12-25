@@ -1,3 +1,9 @@
+# MediaRemote message ids
+
+Read from the code of Apple's `MediaRemote` of macOS 26.7.2. An id is `(category << 56) | index`, sent under
+`MRXPC_MESSAGE_ID_KEY`. What was observed on the wire: [MEDIAREMOTE-OBSERVED.md](MEDIAREMOTE-OBSERVED.md).
+
+```
 0x0100000000000001  SelectSource
 0x0100000000000003  PostNotification
 0x0100000000000004  GetMediaPlaybackVolume

@@ -1,6 +1,6 @@
-# Seatbelt (App Sandbox) on pearOS: plan for the profile engine (2026-12-23, no code yet)
+# Seatbelt (App Sandbox): plan for the profile engine
 
-Status of the owner decision: open.  This page is the plan and the evidence behind it; `SECINITD.md` has what already runs (the wire of secinitd, the containers, the extension tokens).  Today `__mac_syscall("Sandbox", 0)` accepts any profile, remembers that the process has one (`darwinator` `src/macpolicy.c`, `libsandbox` in `libsystem`, [USR-LIB-SYSTEM.md](USR-LIB-SYSTEM.md)) and nothing is enforced.
+No code of the engine exists, and whether to build it is not decided.  This page is the plan and the evidence behind it; `SECINITD.md` has what already runs (the wire of secinitd, the containers, the extension tokens).  Today `__mac_syscall("Sandbox", 0)` accepts any profile, remembers that the process has one (`darwinator` `src/macpolicy.c`, `libsandbox` in `libsystem`, [USR-LIB-SYSTEM.md](USR-LIB-SYSTEM.md)) and nothing is enforced.
 
 ## 1. What the Mac does (measured / read)
 
@@ -37,7 +37,7 @@ The FreeBSD side (native processes) is out of scope.
 * Risk: an enforcing engine that is wrong breaks the desktop; only turn it on per profile and keep `kern.darwinator.sandbox` (0 off, 1 report, 2 enforce) as the switch.
 * Licence: Apple's `.sb` files and the bytecode are Apple's; the plan never copies them.  TinyScheme (BSD) is allowed in `upstream/`.  Public documentation and observed behaviour are the sources.
 
-## 5. What to ask the owner
+## 5. Open questions
 
-1. Start with step 1+4 in report-only mode (observation first), or leave the sandbox unenforced and spend the time elsewhere?
+1. Start with steps 1 and 4 in report-only mode, or leave the sandbox unenforced for now?
 2. Is SBPL compatibility for third-party `sandbox_init` strings wanted, or only the application sandbox and the system daemons' profiles?

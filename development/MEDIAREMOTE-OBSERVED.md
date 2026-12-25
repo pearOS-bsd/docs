@@ -1,6 +1,6 @@
-# MediaRemote: what Apple's daemon does on the wire (observed on the Mac VM, 2026-12-16)
+# MediaRemote: what Apple's daemon does on the wire
 
-Companion of `MEDIAREMOTE-WIRE.md` (the 133 message ids read from the code).  This file is what was **observed**: the XPC dictionaries that Apple's `MediaRemote.framework` and Apple's `mediaremoted` (macOS 26.7.2, reims Mac VM, `snapshot=on`) exchange for one Now Playing round trip.  No Apple file is stored; the traces are our own tool's log of the messages of our own test programs (`traces in mediaremote-traces/`).
+Companion of `MEDIAREMOTE-WIRE.md` (the 133 message ids read from the code).  This file is what was **observed**: the XPC dictionaries that Apple's `MediaRemote.framework` and Apple's `mediaremoted` (macOS 26.7.2) exchange for one Now Playing round trip.  No Apple file is stored; the traces are our own tool's log of the messages of our own test programs (`traces in mediaremote-traces/`).
 
 ## Method
 
@@ -38,13 +38,15 @@ User info keys (binary plist dictionary): `kMRActiveNowPlayingPlayerPathDataUser
 * Playback queue: `{1 varint 0, 2 contentItem {1 string uuid, 2 metadata {1 title, 6 album, 7 artist, 14 double duration, 19 varint, 35 double elapsed}}}`; request: `{1 location, 2 length, 3, 4 and 5 doubles (artwork size 600x600?), 9, 11 string uuid, 13, 15, 16 string requester "cl-<pid>", 17, 19}`.
 * Command result: `{1 playerPath, 2 varint 0, 3 {1 0, 2 1}, 4 string "None"}`; command options: binary plist `{kMRMediaRemoteOptionSenderID: "SenderDevice = <>, SenderBundleIdentifier = <cl>, SenderPID = <1174>", kMRMediaRemoteOptionCommandID: UUID, kMRMediaRemoteOptionSendOptionsNumber: 0}`.
 
-## Result of putting ours in place of Apple's (Mac VM, 2026-12-16)
+## Our daemon
 
-`d` `feature/mediaremoted` (`darwin/mediaremoted`): Apple's job booted out, ours started under the same Mach service name; the **unchanged** `pub` and `cl` run as before.  `MRMediaRemoteGetNowPlayingInfo` returned the player's title, artist, album, duration, elapsed time, rate and content item id, `...IsPlaying` returned 1, and `MRMediaRemoteSendCommand(2)` reached the player (`TOGGLE`).  The trace compare (`test/observe/norm.py`, ignoring pids, uuids, timestamps and path lengths): the reader's messages and replies are identical to Apple's (0 differences); the player's 11 notifications are the same names in the same order with the same plist keys; only queue requests that Apple's daemon sent after a request of the already running ControlCenter are missing (its connection belonged to the daemon that was booted out).  Apple's daemon was restored afterwards.
+`d/darwin/mediaremoted` serves `com.apple.mediaremoted.xpc` and the image installs it. With it in place of Apple's job
+on a Mac, the unchanged `pub` and `cl` work: `MRMediaRemoteGetNowPlayingInfo` returns title, artist, album, duration,
+elapsed time, rate and content item id, `...IsPlaying` returns 1, and `MRMediaRemoteSendCommand(2)` reaches the player.
+The trace compare (`test/observe/norm.py`, ignoring pids, uuids, timestamps and path lengths) shows the reader's
+messages and replies identical to Apple's and the same 11 player notifications in the same order with the same keys.
 
-Differences that remain (listed in the README of `mediaremoted`): no entitlement check, the client identifier, 123 of 133 ids not served, the exact condition under which Apple forwards a queue request.
+Differences: no entitlement check, the client identifier, 123 of 133 ids not served, the exact condition under which
+Apple forwards a queue request (see the README of `mediaremoted`).
 
-## Notes for the next steps
-
-* `MRMediaRemoteGetNowPlayingInfo` also needs the `MediaRemote` client itself on pearOS: while the Mac cache is used (development), Apple's runs against our daemon; the product needs its own (`reef-src/frameworks/MediaRemote` is still the 2-symbol stub).
-* The Now Playing tile of Control Center on pearOS (`apps/controlcenter-cocoa`) can use `MRMediaRemoteGetNowPlayingInfo` unchanged once the daemon runs (`mediaremoted` job in `/usr/libexec/pearos/jobs`).
+pearOS has no `MediaRemote` framework of its own: with the Mac cache, Apple's runs against our daemon.

@@ -1,22 +1,20 @@
-# authd: the authorization daemon (2026-12-23)
+# authd: the authorization daemon
 
-Goal: `AuthorizationCreate`, `AuthorizationCopyRights`, `AuthorizationRightGet/Set/Remove` of Apple's own Security.framework work on pearOS the way they work on macOS 26.7.2, and `com.apple.secinitd.fileoperations` (symlink, replace file, set attributes of a sandboxed installer) reaches its success path.  Without `com.apple.authd` every one of these calls failed (`-60008`), and secinitd's file operations answered `Authorization failure.` always.
+Goal: `AuthorizationCreate`, `AuthorizationCopyRights`, `AuthorizationRightGet/Set/Remove` of Apple's own Security.framework work on pearOS the way they work on macOS 26.7.2, and `com.apple.secinitd.fileoperations` (symlink, replace file, set attributes of a sandboxed installer) reaches its success path.  Without `com.apple.authd` every one of these calls fails with `-60008`.
 
-Branches (all `feat/authd` unless noted): `Security` (build, job, install, tests, CI), `d` (secinitd fix), `iso` (build.sh, entitlements), `darwinator` (`feat/authd-audit-session`: the audit session owner), `docs` (this page), `pearos-skill` (STATE).
-
-## 1. What it is, on the Mac
+## What it is on the Mac
 
 `/System/Library/Frameworks/Security.framework/Versions/A/XPCServices/authd.xpc` (bundle id `com.apple.authd`, `XPCService ServiceType System`: one instance, root, started by launchd at the first look-up of `com.apple.authd`).  Version 61901.160.44.702.12 on macOS 26.7.2 (25G325, read from its Info.plist on the Mac VM).  Apple's source is open: `Security-61901.120.67`, folder `OSX/authd` (APSL 2.0), copied unmodified to `Security/upstream/apple-Security/OSX/authd` (PROVENANCE.md).  The Mac's program has 13 dependent libraries (Foundation, CoreFoundation, Security, libsqlite3, libbsm, IOKit, OpenDirectory, CoreAnalytics, SoftLinking, PlatformSSOCore and libEndpointSecuritySystem weak); its entitlements (read with `codesign -d --entitlements` on the Mac) are in `iso/entitlements/authd.plist` and are put on the program by `iso/tools/pcodesign.py`.
 
 Clients: Security.framework's `Authorization*` calls send XPC messages to `com.apple.authd` (`AUTHORIZATION_SETUP`, `_CREATE`, `_COPY_RIGHTS`, `_MAKE_EXTERNAL_FORM`, `_RIGHT_GET`, ...).  Apple's client library is used as it is (from the Mac, until Security.framework is ours); the server is Apple's source built for pearOS, so the wire is the same by construction.
 
-## 2. Build on pearOS (Security repository)
+## Build (Security repository)
 
 `build-authd.sh` (after `build.sh`, which makes the header tree): compiles Apple's `.c` and `.m` files with the flags of `build-secd.sh` and links one Mach-O (`ld64.lld`, `-undefined dynamic_lookup`, Foundation, CoreFoundation, Security, libsqlite3, libobjc, libbsm stubs), like secd and trustd.  Only one file is ours: `src/authd/prelogin.m`, the part of `PreloginUserDb.m` that authd needs; Apple's file reads the FileVault pre-login database of the APFS Preboot volume (DiskManagement, APFS, AppleKeyStore), pearOS has no APFS volume and no FileVault, so the four entry points keep their signatures and answer "unable to read db" (errAuthorizationInternal) as a Mac without the volume does.  The rest of what the Mac's SDK has and the open header tree does not (`compat/authd/*`: sqlite truncate file control, CoreAnalytics, LocalAuthentication, ES submit, IOKit power, bsm audit sessions, opendirectory) is declared in `compat/authd`, our headers, BSD-2-Clause.  Smaller additions to `compat/{libproc,sandbox,sqlite3_private,xpc/private}.h` and `LAPrivateDefines.h` (looked up at run time with `dlopen`, as the Mac's weak link).
 
 Installed by `install.sh`: `/usr/libexec/authd`, `/System/Library/Security/authorization.plist` (Apple's file of the open source), job `com.apple.authd` (`launchd/com.apple.authd.plist`: Mach service `com.apple.authd`, `XPCService`, root, no `RunAtLoad`, stderr to `/var/log/authd.log` like Apple's asl rule).  `tests/install-check.sh` checks the files and the job; `iso/build.sh` builds it (`build-authd.sh`), installs it with the other Security programs, signs it with the Mac's entitlements.
 
-## 3. The database
+## The database
 
 authd makes `/var/db/auth.db` (the Mac's path and schema) at the first start from `/System/Library/Security/authorization.plist`.  Checked against the Mac's own `/var/db/auth.db` (macOS 26.7.2, read with `sqlite3` after `sudo cp`: tables `rules`, `delegates_map`, `mechanisms`, `mechanisms_map`, `prompts`, `buttons`, `config`, `rules_history`, the same `CREATE TABLE` text):
 
@@ -30,9 +28,9 @@ authd makes `/var/db/auth.db` (the Mac's path and schema) at the first start fro
 
 The values are facts of the Mac's file, not our design.
 
-## 4. Verified both ways with Apple's real client
+## Verified with Apple's client
 
-`tests/authd/authtest.c`: the same source built on the Mac VM and as a Mach-O on pearOS; one line per call; output of the Mac in `ev/mac-root.txt`, `ev/mac-user.txt` (`sh tests/authd/run.sh LAUNCHD OUTDIR WORKDIR USER`, `compare.sh`).  Run on a private pearOS VM (darwinator with the change of section 6, Apple's Security.framework from the cache, our launchd with the job, our authd), as root and as the user `alex` (501):
+`tests/authd/authtest.c`: the same source built on the Mac VM and as a Mach-O on pearOS; one line per call; output of the Mac in `ev/mac-root.txt`, `ev/mac-user.txt` (`sh tests/authd/run.sh LAUNCHD OUTDIR WORKDIR USER`, `compare.sh`).  Run on a private pearOS VM (a darwinator with `auditon`, see below, Apple's Security.framework from the cache, our launchd with the job, our authd), as root and as the user `alex` (501):
 
 | call | root, Mac | root, pearOS | user, Mac | user, pearOS |
 |---|---|---|---|---|
@@ -52,18 +50,22 @@ The two outputs are byte for byte equal (`diff` empty) for root and for the user
 
 ### secinitd file operations
 
-`d/darwin/secinitd` `fileoperations` (root job) with authd behind it.  `tests/authd/fileop.c` makes an authorization with Apple's `AuthorizationCreate` + `MakeExternalForm`, signs itself with `com.apple.developer.security.privileged-file-operations` (pcodesign), asks the service to set the mode of a file (type 3): root, default rules: `-60007 Authorization failure.` (the right `com.apple.app-sandbox.set-attributes` is `authenticate-admin-nonshared`); user: the same; root after `AuthorizationRightSet(right, "allow")`: `FILEOP_REPLY_OSSTATUS 0`, the mode of the file changes 644 -> 640, the right is put back.  The reply keys are those of Apple's service.  Found on the way and fixed in `d`: secinitd read `struct stat` with the plain `lstat` symbol of libSystem (the old 32 bit inode layout; its mode offset is another), so every target was "not a regular file"; now `lstat$INODE64`.  Apple's own service cannot be compared on the success path (it closes the connection of an ad hoc signed client that claims the entitlement, see SECINITD.md).
+`d/darwin/secinitd` `fileoperations` (root job) with authd behind it.  `tests/authd/fileop.c` makes an authorization with Apple's `AuthorizationCreate` + `MakeExternalForm`, signs itself with `com.apple.developer.security.privileged-file-operations` (pcodesign), asks the service to set the mode of a file (type 3): root, default rules: `-60007 Authorization failure.` (the right `com.apple.app-sandbox.set-attributes` is `authenticate-admin-nonshared`); user: the same; root after `AuthorizationRightSet(right, "allow")`: `FILEOP_REPLY_OSSTATUS 0`, the mode of the file changes 644 -> 640, the right is put back.  The reply keys are those of Apple's service.  secinitd reads `struct stat` with `lstat$INODE64` (the plain `lstat` symbol has the old 32 bit inode layout).  Apple's own service cannot be compared on the success path (it closes the connection of an ad hoc signed client that claims the entitlement, see SECINITD.md).
 
-## 5. Session owner and the audit session
+## Session owner and the audit session
 
-authd decides `session-owner` / `is-root` rules from the owner of the audit session: it asks `auditon(A_GETSINFO_ADDR)` with the session id of the client.  On the Mac an ssh session of the user 501 is `auid 501, asid 101064` (measured with `getaudit_addr` and `auditon`, `tests`: a probe built on the Mac VM).  darwinator had no `auditon`: syscall 351 (`SYS_auditon` in the SDK's `sys/syscall.h`; 350 is `audit`) was registered as `audit_session_join` and returned the session id as a result, so authd saw "failed to get session info", `auid 0`, and every client was the owner of a session of root: a user could change the rights database.  Fixed in darwinator `feat/authd-audit-session`: 351 is `auditon` (A_GETSINFO_ADDR fills `ai_auid`: the user of the session `100000 + uid`, `AU_DEFAUDITID` for root's session; other commands keep the old answer), 429 is `audit_session_join`, `getaudit_addr`, `getauid`, the audit token of a task and the trailer of messages carry the same auid.  Test `tests/c/auditsession.c` (as root and as any user).
+authd decides the `session-owner` and `is-root` rules from the owner of the audit session: `auditon(A_GETSINFO_ADDR)`
+with the session id of the client. On the Mac an ssh session of user 501 has `auid 501, asid 101064`. In darwinator,
+syscall 351 is `auditon` (`A_GETSINFO_ADDR` fills `ai_auid`: the user of session `100000 + uid`, `AU_DEFAUDITID` for
+root's session), 429 is `audit_session_join`, and `getaudit_addr`, `getauid`, the task's audit token and message
+trailers carry the same auid. Without this every client counts as owner of a root session. Test
+`tests/c/auditsession.c`.
 
-## 6. What is not done (open items, with the reason)
+## Not done
 
 | item | state |
 |---|---|
-| Authentication with a password | done 2026-12-24, section 8 |
-| SecurityAgent (`com.apple.security.agent`: the password windows) | ours since 2026-12-24 (section 10): `builtin:authenticate`, `confirm-access-password`, `unlock-keychain`, new and changed keychain passwords, generic passphrases; third-party plug-ins are not served |
+| SecurityAgent (`com.apple.security.agent`: the password windows) | ours (below): `builtin:authenticate`, `confirm-access-password`, `unlock-keychain`, new and changed keychain passwords, generic passphrases; third-party plug-ins are not served |
 | `/dev/auditsessions` monitor (credentials of a session are dropped when it ends) | the device does not exist: sessions are never reported as ended (authd logs `could not open /dev/auditsessions`) |
 | audit trail (`au_close()` fails: "record not committed") | no audit subsystem; harmless |
 | `SecCodeCheckValidity` of the client (-67062 for unsigned clients) | logged, not enforced as on the Mac for unsigned programs |
@@ -71,14 +73,18 @@ authd decides `session-owner` / `is-root` rules from the owner of the audit sess
 | FileVault pre-login database, Platform SSO, EndpointSecurity submit | not applicable (no APFS, no FileVault, no ES) |
 | aarch64 | the program is x86_64 like secd and trustd (the Mac's cache is x86_64 for now) |
 
-## 7. How to repeat
+## Build and test
 
-* Build (lab VM or CI): `sh build.sh out && sh build-authd.sh out && sh tests/authd/build.sh out` in the Security repository.
-* Run (a pearOS VM with darwinator, as root; **one launchd per VM**): `sh tests/authd/run.sh LAUNCHD out WORKDIR alex` (authtest as root and as the user), `PROG=authcred ARGS='alex pear' sh tests/authd/run.sh ...`, `sh tests/authd/fileop-run.sh LAUNCHD out/authd secinitd out/tests/fileop WORKDIR alex` (fileop signed first with `iso/tools/pcodesign.py -e ent.plist -i id fileop`; `kern.darwinator.entitlements=1`).
-* Mac: `clang -framework Security -framework CoreFoundation authtest.c` and run it as the user (root needs `sudo`); `sqlite3 /var/db/auth.db` after `sudo cp` of the db and its `-wal`.
-* CI: Security workflow `authd` (build, install, install-check), darwinator `build and test` (auditsession).
+* Build (lab VM or CI): `sh build.sh out && sh build-authd.sh out && sh tests/authd/build.sh out` in `Security`.
+* Run (a pearOS VM with darwinator, as root, one launchd per VM): `sh tests/authd/run.sh LAUNCHD out WORKDIR USER`;
+  `PROG=authcred ARGS='USER PASSWORD' sh tests/authd/run.sh ...`; `sh tests/authd/fileop-run.sh LAUNCHD out/authd
+  secinitd out/tests/fileop WORKDIR USER` (sign fileop first with `iso/tools/pcodesign.py`;
+  `kern.darwinator.entitlements=1`).
+* Mac: `clang -framework Security -framework CoreFoundation authtest.c`; read `/var/db/auth.db` with `sqlite3` after
+  `sudo cp` of the db and its `-wal`.
+* CI: `Security` workflow `authd`, darwinator `build and test` (auditsession).
 
-## 8. Password authentication (2026-12-24)
+## Password authentication
 
 The Mac's path, built for pearOS:
 
@@ -115,17 +121,19 @@ A root without the dyld cache has our own framework (`Security/opendirectory`, s
 
 Not done: password change (`ODRecordChangePassword`, 10000), password policy (lockout). An account with an `expire` date in the past is refused (5302; not measured on a Mac). Not tested in an image (no ISO built).
 
-## 10. SecurityAgent (2026-12-24)
+## SecurityAgent
 
 `apps/securityagent`, ours: Apple's is closed. Its clients are open and are the specification of the wire (`authd/agent.c`, `securityd/src/agentquery.cpp`): one XPC connection per mechanism, `_agent_request_create` / `invoke` / `deactivate` / `interrupt` / `destroy`, items `{_item_name, _item_value, _item_flags, _item_type}`, result 0 allow, 1 deny, 3 canceled. Texts are those of SecurityAgent's `.loctable` files of macOS 26.7.2.
 
-Found while running it, and fixed:
+Requirements found while running it:
 
-* authd shows a window only in a session with graphic access; darwinator returned no session flags (darwinator 8e67ee6).
-* `builtin:authenticate,privileged` must return `uid` and `gid` as **extractable** items (the Mac's authorizationhost: `_write_credential` calls `setContext:flags:value:` with 1, Ghidra). authd keeps only extractable and volatile items, so without the flag every right password was asked again (Security 7d8b319).
+* authd shows a window only in a session with graphic access, so darwinator must return the session flags.
+* `builtin:authenticate,privileged` must return `uid` and `gid` as **extractable** items (the Mac's authorizationhost: `_write_credential` calls `setContext:flags:value:` with 1, Ghidra). authd keeps only extractable and volatile items, so without the flag every right password is asked again.
 
-Tried in a VM booted from an image of this month with the new parts copied over it (not an image build): right password `AuthorizationCopyRights` 0, wrong password asks again, Cancel -60006; trust settings of the user domain: set 0, copy 0, `TrustSettings.plist` written. The window geometry and look were **not** compared with a Mac (its test VM drew no new windows that day).
+In a VM with the parts copied over an image: a right password gives `AuthorizationCopyRights` 0, a wrong one asks
+again, Cancel gives -60006, and user-domain trust settings are set, copied and written to `TrustSettings.plist`. The
+window's geometry and look were not compared with a Mac. `iso/build.sh` does not install SecurityAgent.
 
-Open: a long-running client of authd (seen with trustd) got -60008 after authd had been killed and started again, until that client was restarted too; cause not examined. Escape typing a character instead of cancelling: fixed 2026-12-24, AppKit had no `StandardKeyBinding.dict` (macdeps brings it).
+Open: a long-running client of authd (seen with trustd) got -60008 after authd had been killed and started again, until that client was restarted too; cause not examined. Escape needs AppKit's `StandardKeyBinding.dict` (macdeps brings it).
 
-Open on pearOS (seen 2026-12-24): an `NSButton` titled "Deny" (also "Dent", "Envy") draws its title squeezed to half width while a label does not (SecurityAgent adds a space); a sheet begun before `runModalForWindow:` ends up behind its window (SecurityAgent begins it inside the modal session).
+Open on pearOS: an `NSButton` titled "Deny" (also "Dent", "Envy") draws its title squeezed to half width while a label does not (SecurityAgent adds a space); a sheet begun before `runModalForWindow:` ends up behind its window (SecurityAgent begins it inside the modal session).

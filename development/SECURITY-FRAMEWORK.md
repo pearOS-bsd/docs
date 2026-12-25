@@ -1,10 +1,10 @@
 # Security.framework of our own
 
-Goal (cache removal, point 9): the `Security.framework` built from Apple's open source (Security-61901.120.67) replaces the one in the shared cache of the Mac.
-Repository `Security`, folder `framework/` (in `main`).
+Goal: the `Security.framework` built from Apple's open source (Security-61901.120.67) replaces the one in the shared cache of the Mac.
+Repository `Security`, folder `framework/`.
 
-**State (2026-12-23, second round): not a replacement yet.**  It builds and links, certificates, trust evaluation and RSA / EC keys answer as the Mac's
-for the cases below, and it can NOT be put in place of the cache's (`DYLD_FRAMEWORK_PATH`): 417 of the names that other cached libraries bind are
+It is not a replacement yet.  It builds and links, certificates, trust evaluation and RSA / EC keys answer as the Mac's
+for the cases below, and it can not be put in place of the cache's (`DYLD_FRAMEWORK_PATH`): 417 of the names that other cached libraries bind are
 missing and dyld would stop.  No image uses it.
 
 ## Numbers (against macOS 26.7.2, x86_64)

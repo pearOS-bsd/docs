@@ -1,11 +1,8 @@
 # /dev/fsevents in the kernel module (darwinator)
 
-Status 2026-12-20, branch `feat/fsevents-kernel` of `darwinator` (not merged: darwinator merges only after a full Finder end-to-end run).
-
 `/dev/fsevents` is the kernel's change feed for the file system.  Apple's `fseventsd` (here: the daemon that `coreservicesd` and the FSEvents framework
-sit on) opens it, clones it and reads a stream of records about every file that is created, deleted, renamed, written, chmod'ed and so on.  Before this
-change darwinator opened `/dev/fsevents` as `/dev/null` and answered the clone ioctl with a pipe that never got data, so no program ever saw a change.
-Now the clone is a real watcher and the module sends real events.
+sit on) opens it, clones it and reads a stream of records about every file that is created, deleted, renamed, written, chmod'ed and so on.  In darwinator a clone is a
+real watcher and the module sends real events.
 
 Source: `src/fsevents.c`, constants in `src/darwin_fsevents.h`, Apple's originals kept as references in `upstream/xnu-fsevents/` (`vfs_fsevents.c`,
 `fsevents.h`, APSL 2.0, with `PROVENANCE.md`).  `fsevents.c` is a rewrite for FreeBSD of what xnu does, with the APSL header and "Modified for pearOS".
@@ -112,4 +109,4 @@ entitlement test (`darwin_has_entitlement`, needs a signed binary), the non-syst
 
 ## Open for the daemon's sake
 * Extended ACLs are not stored, so `.fseventsd` does not get Apple's `everyone allow readextattr`.
-* `link()` inside one directory and the removal of a last hard link differ from xnu (`FSEVENTSD.md` section 5).
+* `link()` inside one directory and the removal of a last hard link differ from xnu ([FSEVENTSD.md](FSEVENTSD.md)).
