@@ -39,7 +39,7 @@ UIFoundation, the text system, is the largest missing piece for an AppKit that d
 
 ## Swift runtime (`swift-runtime`)
 
-* 19 libraries, x86_64, with Apple's install names: Core, SwiftOnoneSupport, Concurrency, StringProcessing,
+* 20 libraries (with RemoteMirror), x86_64, with Apple's install names: Core, SwiftOnoneSupport, Concurrency, StringProcessing,
   RegexParser, RegexBuilder, Synchronization, Observation, `_Builtin_float` (Swift 6.3.3); Dispatch
   (libdispatch-1542.100.32) and ObjectiveC (objc4-951.7) from Apple's open source; CoreFoundation, Darwin and
   `_DarwinFoundation1-3` (Swift 5.3 sources with our additions); os, XPC, UniformTypeIdentifiers (no published source,
@@ -64,4 +64,25 @@ UIFoundation, the text system, is the largest missing piece for an AppKit that d
   back. A library that lacks a name the cache images import is kept aside (`tools/incomplete.sh`).
 * Not done: no ISO built with it; arm64 not built. Our `UniformTypeIdentifiers.framework` (SDK `build-uttype.sh`) has
   not been run on FreeBSD. `os_workgroup_max_parallel_threads` returns 0 because darwinator does not implement
-  `bsdthread_ctl QOS_MAX_PARALLELISM`. The Clock app dies with signal 10 with either runtime.
+  `bsdthread_ctl QOS_MAX_PARALLELISM`.
+* Boot verified 2026-12-25 (private VM from the 2026-12-19 root with the current boot files, not an ISO): `own` = every
+  Mach process maps our files (`procstat -v`), `mac` = none does; desktop and Swift apps run in both.
+  `libswiftRemoteMirror` is not in `swift-installed.txt` (the shared cache has none, so `mac` keeps ours).
+  `swift-inspect` starts; `dump-*` on another process answers "does not have libswiftCore.dylib loaded" (open).
+
+### Apple's Clock (signal 10), 2026-12-25
+
+Not a Swift runtime problem (same with either). Apple's `Clock.app` copied from macOS 26.7.2 (our own Clock is fine):
+
+1. Sandboxed app: without the `com.apple.secinitd` job it aborts in `libsystem_secinit` ("Failed to look up
+   com.apple.secinitd"). The image build installs the job; the old root used for the test lacked it.
+2. With secinitd: `-[UINSApplicationDelegate _sendActionsForGroupToAppropriateScenes:]` (UIKitMacHelper) raises
+   `NSInternalInconsistencyException` "_mainSceneIdentifier should have been set by now!".  The FrontBoard scene request
+   completes, but `didCreateUIScene:transitionContext:` and `updateMainSceneIdentifier:` are never called: the UIScene
+   is not delivered. **This is the open bug.**
+3. The signal is secondary: the exception unwinds into `_dispatch_client_callout`, whose personality value in the shared
+   cache is `0x20019008070c10` (not an address; macOS has the same value and also crashes on a throw through it).
+   `_Unwind_RaiseException + 240` calls it: SIGBUS (10) on darwinator, SIGSEGV (11) on macOS for the same test program.
+   darwinator should report SIGSEGV for a general protection fault.
+4. Some runs die earlier with signal 11 (`objc_autorelease`, address `0x20`; or a jump to `0xffffffff00601401`): not
+   analysed.
