@@ -21,7 +21,8 @@ Since 2026-12-23 `iso/build.sh` no longer takes FreeBSD's `base.txz` and `kernel
 | not built: lib32, tests, examples, doc, man pages, clang, lld, lldb, llvm-cov, debug files | `src.conf` |
 
 The rule for `src.conf`: only what the image build deleted anyway. The FreeBSD commands that Apple's will replace are all still there, and so is
-everything rc(8) and the boot need. New kernel options go into `conf/PEAROS`, new source changes into `patches/`.
+everything rc(8) and the boot need: `base.txz` still ships rc(8) (`libexec/rc`), `service`, `sysrc`, `init` and the FreeBSD installers, and the image build removes them
+(`iso/launchd/no-rc.sh`, [LAUNCHD-PID1.md](LAUNCHD-PID1.md)); the base boot test still boots with FreeBSD's `init`. New kernel options go into `conf/PEAROS`, new source changes into `patches/`.
 
 ## Outputs
 
@@ -47,7 +48,7 @@ kernel: `darwinator`, `virtio_gpu` and `clevo_dchu` are built against it), `SHA2
 Since `14.5p5-2` Mach-O programs run from the first second: `build.sh` fetches `darwinator` at `DARWINATOR_COMMIT` (`freebsd.conf`), copies `src/` to
 `sys/compat/darwinator` with the file prefix `dw_` (objects are named after sources, and the kernel has its own `syscalls.o`) and writes the file list
 that `conf/PEAROS` includes. The `darwinator` repository still builds the module for development; the image still carries `darwinator.ko`, for
-`kernel.old`. The rc scripts load it only when the kernel does not already have it (`kldstat -q -m darwinator`). **To change darwinator in an image,
+`kernel.old`. The boot scripts load it only when the kernel does not already have it (`kldstat -q -m darwinator`). **To change darwinator in an image,
 move the pin and publish a new base**: loading a newer `.ko` over the built-in one is not possible.
 
 `kernel.old` has no modules of its own: they are hard links to the ones in `/boot/kernel`. It is chosen at the loader (`boot kernel.old` at the
@@ -99,5 +100,5 @@ checks passed, a Mach-O file at boot among them. `kernel.old` of this release wa
 
 The plan is Apple's commands (`cmds`) at `/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, with FreeBSD's in `/usr/freebsd`. `darwinator` in the kernel is not
 enough for it: the commands are Mach-O programs that need `dyld` and `libSystem`, which today come from the owner's Mac cache disk. Without that disk,
-or before `rc.d/wsbsd_macdeps` has run, they do not start, so a system with them at `/bin/sh` would have no shell for `rc`'s children and `system(3)`.
+or before the boot task `macdeps` has run, they do not start, so a system with them at `/bin/sh` would have no shell for the boot scripts' children and `system(3)`.
 It needs a `libSystem` of our own in the image first, or a switch at boot that puts them over the Mac paths only when they run.

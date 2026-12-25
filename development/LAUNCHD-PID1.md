@@ -1,6 +1,6 @@
 # launchd as process 1 (FreeBSD rc removed)
 
-Status 2026-12-25: design and inventory.  Work in progress; see "State" at the end.
+Status 2026-12-25: implemented; rc is not in the image.  Not yet checked on an ISO built from these sources; see "State" at the end.
 
 ## What a Mac does (evidence)
 
@@ -20,9 +20,31 @@ A Mach-O process 1 is not possible today: darwinator builds its system call tabl
 * The **Mach bootstrap server** stays the Mach-O launchd (`d/darwin/launchd/launchd.c`), installed as `/usr/libexec/pearos/launchd-mach` and started by process 1 once the Mac side is ready.  The name is different on purpose: `pkill -x launchd` in a script must not reach process 1.  libxpc only asks that the bootstrap port answers as process 1, which darwinator already does.
 * Later step (not now): the native program loads darwinator, mounts the cache and `exec`s the Mach-O launchd, which takes over its job table.  That keeps one launchd, as on a Mac.
 
-## Loader and fallback
+## No rc(8), no init(8)
 
-The kernel tries the programs of `init_path` in order.  Since 2026-12-25 `iso` (`overlay/boot/loader.conf`) sets `init_path="/sbin/launchd:/sbin/init"`: launchd is process 1 by default.  While rc is still in the image, `set init_path=/sbin/init` at the loader prompt is the fallback (the rc.d files of the converted services call the same scripts).
+`iso/overlay/boot/loader.conf` sets `init_path="/sbin/launchd"`: process 1 is launchd and there is no fallback (since 2026-12-25).  A Mac has no `init` either.
+
+The last step of the image build that touches FreeBSD's files is `iso/launchd/no-rc.sh ROOT`.  It removes `/etc/rc*`, `/etc/rc.d`, `/etc/defaults/rc.conf`, `netstart`, `network.subr`, `pccard_ether`, `/usr/local/etc/rc.d`, `service`, `sysrc`, `/sbin/init`, `/rescue/init`, `bsdconfig`, `bsdinstall`, `etcupdate`, `mergemaster`, `freebsd-update`, `nuageinit` and the Hyper-V scripts that need rc, and **fails the build** when a script or configuration file that is left still calls rc (`iso/test/no-rc.sh`).
+
+Who brings rc into the root before that step:
+
+| source | what |
+|---|---|
+| `base.txz` (pearOS-bsd/base, FreeBSD source) | `/etc/rc*`, `/etc/rc.d`, `service`, `sysrc`, `init`, the installers and updaters.  The base tarball is left as FreeBSD builds it (its own boot test uses `init`) |
+| packages copied from the build machine (`tools/guesttools.sh`) | `/usr/local/etc/rc.d/{vboxguest,vboxservice,vmware-guestd,vmware-kmod}` |
+| `pkg install` by the user later | `/usr/local/etc/rc.d/*` of that package.  The files are inert (no `rc.subr`, nothing runs them): a package's daemon needs a property list in `/Library/LaunchDaemons` |
+
+Two files still name rc and are accepted: `/sbin/resolvconf` (openresolv calls `service` only to restart a subscribing daemon; none in the image) and `/usr/libexec/save-entropy` (reads `rc.conf` only if it exists).
+
+Replacements for what FreeBSD did through rc outside the boot: `/etc/devd.conf` is our own file (new wired interfaces go to `boot/dhcp`, ACPI suspend and resume to `boot/power`, which acknowledges with `acpiconf -k 0`); `/etc/devd/*.conf` as before.
+
+## Single user (rescue)
+
+As on a Mac: boot with `-s` (loader `boot -s`, or `boot_single="YES"`), launchd runs only the boot tasks marked `PerformInSingleUser` and gives a root shell on the console; the root stays as the loader mounted it (`mount -uw /` to write).  Leaving the shell goes on with the normal boot.
+
+## Limits of daemons
+
+Every job and boot task of process 1 gets the limits, priority and umask of the login class `daemon` of `/etc/login.conf` (what `rc` gave every service with `limits -C daemon`), then the job's own `SoftResourceLimits`, `HardResourceLimits`, `Umask` and `Nice` (launchd.plist(5)).
 
 ## Process 1: duties
 
@@ -115,3 +137,7 @@ Not in either half: the per-user LaunchAgents (the session launchd `/usr/libexec
 * `static_arp`, `static_ndp`, `stf`, `bridge` and `netoptions` have no replacement: the image configured nothing for them.
 * `periodic` times are those of FreeBSD's crontab (03:01 daily, Saturday 04:15, day 1 05:30), not read from a Mac.  `save-entropy` and `adjkerntz -a` of that crontab have no job yet.
 * 2026-12-25: booted a UFS test image (dv26 ISO plus the current `launchd/` and `overlay/`) in a QEMU VM with `/sbin/launchd` as process 1: login window and desktop (menu bar, Finder, Dock).  `shutdown -r now` reboots and `shutdown -p now` powers off; the `Shutdown` tasks run before the jobs are stopped.  The rc fallback (`init_path=/sbin/init`) reaches the login window.  On a UFS root the desktop needs a `darwinator` that has the `fsgetpath` fix for UFS inode numbers (otherwise `dyldcheck` spins in the kernel).  Not done: removal of rc from the image, login-class resource limits for daemons, a check on an ISO built from these sources.
+* 2026-12-25 (second pass): rc and `init` removed from the image (`no-rc.sh`), no fallback; login class for jobs; Control Center switches Bluetooth with `btstack`, WindowServer's rc script removed.
+* 2026-12-25 (second pass), tested in a private QEMU VM (UFS copy of the dv26 ISO, kernel of base `14.5p5-2`, the current `launchd/`, `no-rc.sh` run on the root): boot to the desktop with `/sbin/launchd` as process 1 and no rc file in the root; `shutdown -r now`, `shutdown -p now`; a job with `UserName` got `memorylocked` 128 MB (class `daemon`) and its `SoftResourceLimits`; single user (`boot_single`) gives a root shell and the boot goes on after `exit`, also after `mount -uw /`.
+
+![desktop without rc](img/launchd-norc-desktop.png)

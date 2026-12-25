@@ -1,7 +1,7 @@
 # Rescue watchdog
 
 When the desktop does not come up (black screen with a cursor, a menu bar and nothing else) nothing on the screen can be read: the window server owns the KMS console and, until this work, did not
-switch virtual consoles at all.  `rc.d/wsbsd_rescue` (iso repo, `overlay/etc-rc.d-wsbsd_rescue`) watches the desktop and, when it fails, collects the logs and gives the console back to a text menu.
+switch virtual consoles at all.  The job `org.pearos.rescue` (iso repo, `launchd/libexec/wsbsd_rescue`, installed as `/usr/libexec/pearos/boot/wsbsd_rescue` and `/usr/sbin/pearos-rescue`) watches the desktop and, when it fails, collects the logs and gives the console back to a text menu.
 It uses `/bin/sh` and the FreeBSD base system only: no cache disk (MACCACHE), no Apple file.
 
 ## What it does
@@ -17,7 +17,7 @@ It uses `/bin/sh` and the FreeBSD base system only: no cache disk (MACCACHE), no
 
 ## The menu (ttyv2)
 
-1 crash summary and last log lines; 2 retry (stops what is left, `service macdesktop onestart`, `service wsbsd_macstack onestart`, back to ttyv0); 3 safe mode (software compositor on the console framebuffer
+1 crash summary and last log lines; 2 retry (stops what is left, `macdesktop onestart`, `wsbsd_macstack onestart` of `/usr/libexec/pearos/boot`, back to ttyv0); 3 safe mode (software compositor on the console framebuffer
 = `/var/run/wsbsd/nokms`, an empty tmpfs over `/System/Library/LaunchAgents` so that the GNUstep programs start instead of the Mac stack) or a plain text login; 4 root shell (`exit` returns); 5 DHCP on every
 Ethernet interface and, only when chosen on the console, sshd (password login of alex / pear, root cannot log in); 6 addresses + copy of the bundle to a partition you name (the boot medium needs the word
 YES); 7 reboot; 8 power off.
@@ -28,13 +28,13 @@ YES); 7 reboot; 8 power off.
 or Ctrl+Option+Command+Esc (handled in WindowServer, `src/evdev.c`; Command+Option+Esc alone stays Apple's Force Quit).  Works in every VM.
 Security: the FIFO is `root:<login group of alex>`, mode 0620.  Whoever can write to it moves the local console to a menu with a root shell.  alex can `su` to root anyway; it is a physical-console feature.
 
-## Tunables (kenv / `/boot/loader.conf`; rc.conf names in brackets)
+## Tunables (kenv / `/boot/loader.conf`; `/etc/pearos.conf` names in brackets)
 
 | name | default | meaning |
 |---|---|---|
 | `wsbsd.rescue` [`wsbsd_rescue_mode`] | 1 | `0` = off, `1` = on, `force` = also in the test VMs |
 | `wsbsd.rescue_grace` [`wsbsd_rescue_grace`] | 300 | seconds from boot before the periodic check starts |
-| `wsbsd_rescue_enable` | YES | rc.conf |
+| `wsbsd_rescue_enable` | YES | `/etc/pearos.conf` |
 
 Test VMs (`smbios.system.product` = `wsbsd-*`, i.e. wsbsd-ci and wsbsd-gl): the automatic trigger only writes the bundle and the log, never touches the console, unless `wsbsd.rescue=force`.
 
