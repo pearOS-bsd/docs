@@ -156,3 +156,30 @@ Not a defect of our library.  dyld replaces a library of the cache with a file o
 `ProcessConfig::DyldCache::isOverridablePath()` allows it (`dyld/upstream/dyld/dyld/DyldProcessConfig.cpp`): on a customer cache
 that is `libdispatch.dylib` alone.  pearOS runs the same dyld on the same customer cache, so it keeps Apple's too, as macOS
 does.  Without the cache (`kern.darwinator.use_cache=0`) ours is the one loaded.
+
+## The libraries outside libSystem: the commands on our own root (2026-12-25)
+
+Apple's commands (`cmds`) replayed against macOS 26.7.2 on a private FreeBSD 14.5 VM, `use_cache=0`, the full root copied to
+`/usr/lib`, `darwinator` 089acd9, 869 cases recorded on the Mac the same day.
+
+| root | identical |
+|---|---|
+| full root alone | 486 of 869 |
+| with `thirdparty/cache-libs` | 767 of 869 (770 with our `bash` as the case shell) |
+
+Added for this: `libmd`, `libxo`, `libsbuf`, `libipsec.A`, `libiconv.2`, `libresolv.9` (`thirdparty/cache-libs`) and
+`libsystem_configuration` (36 of 36, `libsystem`; `libresolv` imports from it).  `libutil`, `libbz2`, `libncurses`, `libedit`,
+`liblzma`, `libz` and others were already built by `cache-libs` and only had to be in the root (`iso/build.sh` unpacks the
+release into `/usr/share/pearos/system-root`).
+
+What still differs:
+
+| cases | cause |
+|---|---|
+| 17 | `CoreFoundation.framework` missing: `libarchive` (`bsdtar`, `cpio`) and `mtree` |
+| 1 | `libsysmon` (closed, needs `sysmond`): `pgrep` |
+| about 80 | host: file system (`du`, `ls`, `stat`, `df`, directory order), user and host names, kernel version |
+| some of them | no `opendirectoryd` in the test (`chmod +a everyone`), no macOS terminfo (`less`, `more`, `ul`), `manpath` and `strip` not in the image, `su` (no PAM modules), `nohup` |
+
+Not verified: an image built with this step; `libxml2` still needs `libicucore` (`thirdparty/icu`) in that root; no command
+links it.

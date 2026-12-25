@@ -49,6 +49,11 @@ only `tccd` (libsqlite3) and `lsregister` (libbsm) link one of them directly.
 | libcurl.4 | 93 / 93 | Apple curl 8.7.1 | same (file, local HTTP, URL API) | as Apple's there (its `file://` and HTTP fail the same way) |
 | libcups.2 | 606 / 606 | Apple cups + `compat/cups_apple.c` | same (no server) | same |
 | libsqlite3 | **367 / 370** | SQLite 3.51.0 + `compat/sqlite_apple.c` + `patch.py` | same | not repeated after this round |
+| libmd | 51 / 51 | Apple libmd | same | loaded by Apple's `md5`/`sha*` |
+| libxo | 128 / 128 | Juniper libxo 1.6.0 + `compat/xo_apple.c` | same | loaded by Apple's `df`, `w`, `wc` |
+| libsbuf | 29 / 29 | FreeBSD 14.0 `sbuf(9)` under macOS's `usbuf` names | same | loaded by Apple's `apply`, `w` |
+| libipsec.A | 45 / 45 | Apple ipsec (`libipsec`) | same (policy parse and dump) | loaded by `traceroute6` |
+| libiconv.2, libresolv.9 | as in `libsystem` | `libsystem`'s build scripts | same | loaded by Apple's commands |
 | libapple_nghttp2 | 182 / 182 | nghttp2 1.68.1 + `patch.py` | same | loaded by the desktop |
 | libcoretls_cfhelpers | 21 / 21 | Apple coreTLS 167 | same (version conversions, buffers) | loaded by the desktop |
 | libmecab | **80 / 82** | MeCab 0.996 (upstream) | version and errors only (no dictionary) | same |
