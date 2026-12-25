@@ -1,4 +1,4 @@
-# pearOS BSD — documentation
+# pearOS BSD documentation
 
 Start here:
 
@@ -8,12 +8,12 @@ Start here:
 | [Run a Mac app](run-a-mac-app.md) | `open Notes.app` and what to expect |
 | [How the pieces fit](architecture.md) | the picture, one line per repository |
 | [Build the image](build-the-image.md) | from the sources to a bootable ISO |
-| [Running without the cache disk](development/CACHE-FREE.md) | status list of the plan (items 1 to 7), ICU data and feature flags: what the Mac's programs read and how we checked ours |
-| [Roadmap: no Mac needed](development/NO-MAC-ROADMAP.md) | what still comes from a Mac and the steps to replace it |
-| [System Settings](development/SYSTEM-SETTINGS.md) | how Apple's works, where our SwiftUI and ExtensionKit stand, the plan |
+| [Running without a Mac](development/NO-MAC-INVENTORY.md) | what is still taken from a Mac |
+| [Cache-free items](development/CACHE-FREE.md) | ICU data, feature flags, time zones and other files built by us |
+| [System Settings](development/SYSTEM-SETTINGS.md) | how it works and what ours does |
 | [System Integrity Protection](development/SIP.md) | what macOS protects, how pearOS does it, and its limits |
-| [ABI completeness](development/ABI-COMPLETENESS.md) | how many of Apple's exported names each of our libraries defines, and the script that counts them |
-| [Camera, privacy indicator](development/PRIVACY-INDICATOR.md) | design: camera daemon that fails closed, green dot drawn by WindowServer, kernel device rule |
-| [Development](development/) | the notes of the developers: repositories, gaps, the Dock, the UI measurements |
+| [ABI completeness](development/ABI-COMPLETENESS.md) | exported names each library defines |
+| [Camera, privacy indicator](development/PRIVACY-INDICATOR.md) | camera access and the green dot |
+| [Development](development/) | all other documents |
 
 Every repository has its own README with how to build it.  The list of repositories is in [development/REPOS.md](development/REPOS.md).

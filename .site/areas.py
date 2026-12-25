@@ -6,15 +6,15 @@ file still appears on the site without any change here.
 """
 
 GET_STARTED = {
-    "what-is-pearos": "The project in plain words.",
-    "run-a-mac-app": "What open Notes.app does, and what to expect.",
-    "architecture": "The picture of the system, one line per repository.",
-    "build-the-image": "From the sources to a bootable ISO.",
+    "what-is-pearos": "What the project is.",
+    "run-a-mac-app": "How to start an app and which ones work.",
+    "architecture": "The layers and the repositories.",
+    "build-the-image": "Build the ISO and run it in a VM.",
 }
 
 CATEGORIES = [
     ("Kernel and boot", [
-        ("darwinator", "Darwinator", "The Darwin personality of the FreeBSD kernel: Mach, work queues, key store, protection.",
+        ("darwinator", "Darwinator", "The kernel module: Mach, work queues, key store, protection.",
          ["development/FSEVENTS-KERNEL", "development/NET-XNU", "development/WORKQ", "development/APPLEKEYSTORE",
           "development/SIP", "development/SEATBELT-PLAN", "development/BASE"]),
         ("iokit", "IOKit", "The I/O Kit registry and HID events as Mac programs see them.",
@@ -23,7 +23,7 @@ CATEGORIES = [
          ["development/BOOT", "development/LAUNCHD-*", "development/RESCUE"]),
     ]),
     ("Runtime and libraries", [
-        ("libsystem", "libSystem", "The system library and how much of Apple's ABI is covered.",
+        ("libsystem", "libSystem", "The system libraries and their coverage of Apple's ABI.",
          ["development/USR-LIB-SYSTEM", "development/ABI-COMPLETENESS", "tools/abi-completeness/*"]),
         ("libdispatch", "Dispatch", "Grand Central Dispatch as Mach-O.", ["development/LIBDISPATCH"]),
         ("libobjc", "Objective-C Runtime", "libobjc.A.dylib as Mach-O.", ["development/LIBOBJC"]),
@@ -52,8 +52,8 @@ CATEGORIES = [
         ("inputmethods", "Input methods", "Text input methods.", ["development/INPUT-METHODS"]),
     ]),
     ("Desktop", [
-        ("finder", "Finder", "A Finder written for Cocoa, tested against the real one.", ["development/FINDER-*", "development/QUICKLOOK"]),
-        ("dock", "Dock", "The Dock: measurements, protocol, animations and replacement.", ["development/DOCK-*"]),
+        ("finder", "Finder", "Our Finder and Quick Look.", ["development/FINDER-*", "development/QUICKLOOK"]),
+        ("dock", "Dock", "Protocol, layout, animations and our Dock.", ["development/DOCK-*"]),
         ("controlcenter", "Control Center", "Control Center, volume display and privacy indicator.",
          ["development/CONTROLCENTER-*", "development/VOLUME-HUD", "development/PRIVACY-INDICATOR"]),
         ("desktop", "Desktop and windows", "Widgets, window snapping, wallpaper reveal and the pear menu.",
@@ -61,7 +61,7 @@ CATEGORIES = [
         ("settings", "System Settings", "Settings panes and ExtensionKit.", ["development/SYSTEM-SETTINGS"]),
     ]),
     ("System services", [
-        ("services", "Services inventory", "The system services of macOS and their state here.", ["development/SERVICES-INVENTORY"]),
+        ("services", "Services inventory", "Which macOS services exist here.", ["development/SERVICES-INVENTORY"]),
         ("files", "Spotlight and file events", "mds and fseventsd.", ["development/MDS", "development/FSEVENTSD"]),
         ("interapp", "Pasteboard and Services", "Desktop services and the Services menu.", ["development/DESKTOP-SERVICES", "development/PBS"]),
         ("media", "Media and notifications", "MediaRemote and user notifications.", ["development/MEDIAREMOTE-*", "development/USERNOTED-*"]),
@@ -74,13 +74,12 @@ CATEGORIES = [
          ["development/APPLE-CMDS", "development/CMDS-IN-BIN", "development/MACOS-TOOLS"]),
     ]),
     ("Project", [
-        ("nomac", "Running without a Mac", "What still comes from a Mac and how it is replaced.",
+        ("nomac", "Running without a Mac", "What is still taken from a Mac.",
          ["development/NO-MAC-*", "development/CACHE-FREE"]),
-        ("repositories", "Repositories", "What lives where, what is missing, and upstream code.",
-         ["development/REPOS", "development/REPO-GAPS", "development/UPSTREAM-INTEGRATION", "development/EXISTING-PROJECTS",
+        ("repositories", "Repositories", "Repositories and upstream code.",
+         ["development/REPOS", "development/UPSTREAM-INTEGRATION", "development/EXISTING-PROJECTS",
           "development/REEF-FRAMEWORKS"]),
-        ("process", "Process and licences", "Licences, audits and working notes.",
-         ["development/LICENSES", "development/GAP-AUDIT-*", "development/BRANCH-CLEANUP-*", "development/CODE-INDEX",
-          "development/EASIEST"]),
+        ("process", "Licences and tools", "Licences and the code index.",
+         ["development/LICENSES", "development/CODE-INDEX"]),
     ]),
 ]

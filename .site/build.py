@@ -286,7 +286,7 @@ def catalog(docs, images, organised):
     for rel, name in images.items():
         shutil.copy2(os.path.join(ROOT, rel), os.path.join(CATALOG, "images", name))
     root = ["# pearOS BSD", "",
-            "A Mac-style desktop on FreeBSD that runs real Mac apps: the notes of the people who build it.", "",
+            "Documentation of pearOS BSD, a Mac-style desktop on FreeBSD.", "",
             "@Metadata {", "    @TechnologyRoot", "    @TitleHeading(\"Documentation\")", "}", "", "## Topics", "",
             "### Get Started", ""]
     root += [f"- <doc:{docs[n + '.md']['name']}>" for n in areas.GET_STARTED if n + ".md" in docs]
@@ -411,8 +411,8 @@ def home(docs, organised, clips):
     return page("pearOS Developer", f'''{topnav()}
 <main>
 <div class="hero home"><img src="/pearos/pear-tile.webp" alt="The pearOS icon" width="180" height="180">
-<h1>Make pearOS with us</h1>
-<p>pearOS BSD is an open-source desktop on FreeBSD that runs real Mac apps. Here is how it works, how to build it and where to help.</p>
+<h1>pearOS BSD for developers</h1>
+<p>pearOS BSD is an open-source implementation of macOS on FreeBSD. Read how it works, what is missing and how to build it.</p>
 <p class="actions"><a class="button" href="/documentation/">Read the documentation</a><a href="{ORG}">Browse the source</a></p></div>
 <div class="cards">{starts}</div>
 <h2 class="heading">Technologies</h2><div class="cards">{fields}</div>
@@ -427,12 +427,12 @@ def home(docs, organised, clips):
 # our own icon for a technology: three stacked sheets
 STACK = ('<svg viewBox="0 0 18 16" width="18" height="16" fill="currentColor" aria-hidden="true"><path d="M9 0 18 4 9 8 0 4Z"/>'
          '<path d="m2.4 6.7 6.6 3 6.6-3L18 7.8 9 11.8 0 7.8Z"/><path d="m2.4 10.5 6.6 3 6.6-3 2.4 1.1L9 15.6l-9-4Z"/></svg>')
-FEATURES = [("run-a-mac-app", "apps", "Run real Mac apps on FreeBSD",
-             "Open an application bundle made for the Mac and see what happens, step by step."),
-            ("architecture", "layers", "See how the pieces fit",
-             "From the kernel to the Dock: every layer of the system and the repository that owns it."),
-            ("build-the-image", "disc", "Build the image yourself",
-             "Go from the sources to an ISO that boots, on your own FreeBSD machine.")]
+FEATURES = [("run-a-mac-app", "apps", "Run a Mac app",
+             "How to start an app and which ones work."),
+            ("architecture", "layers", "How the pieces fit",
+             "The layers of the system and the repository for each."),
+            ("build-the-image", "disc", "Build the image",
+             "Build the ISO on FreeBSD and run it in a VM.")]
 
 
 def slug(text):
@@ -463,8 +463,8 @@ def overview(docs, organised):
 <div class="sidefilter"><input id="filter" type="search" placeholder="Filter" aria-label="Filter technologies"><kbd>/</kbd></div></aside>
 <div class="content">
 <div class="splash"><img src="/pearos/art/splash.svg" alt=""><h1>pearOS Developer Documentation</h1>
-<p>Browse the articles, measurements and plans behind pearOS BSD.</p></div>
-<main><h2 class="discover">Discover pearOS BSD</h2>{features}
+<p>How pearOS BSD works, what is done and what is missing.</p></div>
+<main><h2 class="discover">Start here</h2>{features}
 <h2 class="discover" id="technologies">Technologies</h2>{"".join(sections)}</main>
 {footer()}</div></div>''', '<meta name="description" content="Documentation of pearOS BSD.">', "docs")
 
