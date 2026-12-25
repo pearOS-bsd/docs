@@ -282,6 +282,9 @@ that event (interpose `AECreateAppleEvent` / `AESendMessage`, or watch the AE Ma
 
 ## Round 14 (2026-12-25): CoreFoundation in a root without the Mac cache
 
+**Its parity numbers are wrong** (see round 15): the programs ran on the lab VM with `kern.darwinator.use_cache=1`, which serves the shared cache
+inside a chroot too, so what was measured was Apple's CoreFoundation.  The run loop finding stands.
+
 Root: libsystem `tools/full.sh`, ICU, our CoreFoundation built as `iso/build.sh` builds it for the system root; `use_cache=0`, no file of Apple's.
 Programs: `tests/parity` as CI builds them on macOS (artifact `parity-apple-plain`).
 
@@ -297,3 +300,21 @@ Programs: `tests/parity` as CI builds them on macOS (artifact `parity-apple-plai
 * Open: `pasteboard` needs our `pboard` under launchd; `CFError` descriptions of the Cocoa domain have no `.strings` files here, so the text is
   the fallback with a literal `\U2019`; `NSURL` hidden flag (`urlres` "ns hidden").
 
+## Round 15 (2026-12-25): the first real run without the cache
+
+Private VM, `kern.darwinator.use_cache=0`; root = libsystem `tools/full.sh`, ICU, our CoreFoundation, an empty `Foundation` dylib (the upward
+link needs a file), a private launchd with notifyd, distnoted, cfprefsd, opendirectoryd (cfprefsd needs the user lookup) and `pboard`.
+**Always check `sysctl kern.darwinator.use_cache` is 0 before a no-cache measurement.**
+
+* Fixed: any message to a block crashed (no block classes without the cache: `CFError` in the POSIX domain was enough).  CoreFoundation now
+  builds them in libclosure's arrays, as Apple's `___CFMakeNSBlockClasses` does.
+* Fixed: names of the encodings 0x29, 0x631, 0xc01.
+* Added: `resources/` (Info.plist, `en.lproj/Error.strings`, our text), put in `OUT/Resources` by `build.py`, installed by `iso/build.sh`.
+* Works: pasteboard through our `pboard` under launchd (202 of 207; the other five are calls macOS 15, the reference of the CI artifact, lacks).
+* Lines as the reference (macOS 15, CI artifact): types 88/92, strings 86/95, plist 24/27, collections 39/40, dates 32/34, URLs 43/43, run loop
+  38/38, bundle 16/16, spi 86/86, urlenum 55/97 (UFS order), files 10/10, encodings 579/663 (Mac Japanese, Chinese, Korean ... as before),
+  enc8 77/77, spi2 157/171 (differences: macOS 15 lacks the calls, or formats strings otherwise), urlspi 43/43, spi3 80/81, spi4 15/15.
+* Open: `urlres` and `classes` need Foundation (not in this root); resource values, the hidden flag and bookmarks of file URLs are
+  `CoreServicesInternal`'s work and nothing provides that library without the cache (`fileref` 3/15, partly the `/tmp` link and file numbers);
+  the texts of Cocoa domain errors are Foundation's; the "open" event still does not reach the Finder (not looked at in this round).
+* No CI job runs the no-cache root yet.
