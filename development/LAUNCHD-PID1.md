@@ -22,7 +22,7 @@ A Mach-O process 1 is not possible today: darwinator builds its system call tabl
 
 ## Loader and fallback
 
-The kernel tries the programs of `init_path` in order.  While this work is tested the default stays FreeBSD's `/sbin/init` with rc; launchd is selected with `init_path="/sbin/launchd:/sbin/init"`.  Once the launchd boot passes, that becomes the default in `iso` (`boot/loader.conf`), and `init_path=/sbin/init` typed at the loader is the fallback while rc is still in the image.
+The kernel tries the programs of `init_path` in order.  Since 2026-12-25 `iso` (`overlay/boot/loader.conf`) sets `init_path="/sbin/launchd:/sbin/init"`: launchd is process 1 by default.  While rc is still in the image, `set init_path=/sbin/init` at the loader prompt is the fallback (the rc.d files of the converted services call the same scripts).
 
 ## Process 1: duties
 
@@ -111,6 +111,7 @@ Not in either half: the per-user LaunchAgents (the session launchd `/usr/libexec
 ## State
 
 * 2026-12-25: this document; implementation started.
-* 2026-12-25: half B converted (iso `launchd/`).  Booted with `init_path=/sbin/launchd` in a throwaway FreeBSD 14.5 VM: DHCP, loopback, syslogd, sshd by `ssh.enable`, devd, `periodic daily`, `newsyslog` and `reboot` work.  Not tested: Wi-Fi, Bluetooth, iPhone, VMware / VirtualBox guest tools, FreeBSD's `mdnsd`, the devd actions on real hot-plug.  Open: `shutdown -r now` does not reboot the machine (`reboot` does).
+* 2026-12-25: half B converted (iso `launchd/`).  Booted with `init_path=/sbin/launchd` in a throwaway FreeBSD 14.5 VM: DHCP, loopback, syslogd, sshd by `ssh.enable`, devd, `periodic daily`, `newsyslog` and `reboot` work.  Not tested: Wi-Fi, Bluetooth, iPhone, VMware / VirtualBox guest tools, FreeBSD's `mdnsd`, the devd actions on real hot-plug.  `shutdown -r now` did not reboot then; fixed (see below).
 * `static_arp`, `static_ndp`, `stf`, `bridge` and `netoptions` have no replacement: the image configured nothing for them.
 * `periodic` times are those of FreeBSD's crontab (03:01 daily, Saturday 04:15, day 1 05:30), not read from a Mac.  `save-entropy` and `adjkerntz -a` of that crontab have no job yet.
+* 2026-12-25: booted a UFS test image (dv26 ISO plus the current `launchd/` and `overlay/`) in a QEMU VM with `/sbin/launchd` as process 1: login window and desktop (menu bar, Finder, Dock).  `shutdown -r now` reboots and `shutdown -p now` powers off; the `Shutdown` tasks run before the jobs are stopped.  The rc fallback (`init_path=/sbin/init`) reaches the login window.  On a UFS root the desktop needs a `darwinator` that has the `fsgetpath` fix for UFS inode numbers (otherwise `dyldcheck` spins in the kernel).  Not done: removal of rc from the image, login-class resource limits for daemons, a check on an ISO built from these sources.
