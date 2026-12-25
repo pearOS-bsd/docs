@@ -428,9 +428,9 @@ dyld cache, `use_cache=1`, same programs and files):
 | featureflags | the same 3325 lines, in another order (directory order) |
 | symptoms | Apple's stops with an illegal instruction after 26 lines; ours gives macOS's 61 lines |
 | networkextension | 25 lines: which of two identifiers with one UUID wins (dictionary order of our `libxpc`); one connection printed without a name; `sandbox_init` (no `libsandbox.1` in this root) |
-| quarantine | 1 line: a call on a deleted file answers 0, Apple's 22 (macOS: 2).  Open |
-| sandbox | 5 results: with no policy in the kernel Apple's answers "in a container", ours `ENOTSUP` (chosen before, see above).  Open: darwinator or the library |
-| coreservices | 5 lines: errno 2, Apple's 1, for directories relative to `/dev`; Apple's also answers one with `/System/Volumes/Data/.Trashes/0/`.  Open |
+| quarantine | 1 line: a call on a deleted file answers 0, Apple's 22 (macOS: 2).  Fixed, see below |
+| sandbox | 5 results: with no policy in the kernel Apple's answers "in a container", ours `ENOTSUP` (chosen before, see above).  Fixed, see below |
+| coreservices | 5 lines: errno 2, Apple's 1, for directories relative to `/dev`; Apple's also answers one with `/System/Volumes/Data/.Trashes/0/`.  Fixed, see below |
 
 Found and fixed by this run:
 
@@ -440,9 +440,35 @@ Found and fixed by this run:
   `cache_ok` byte starts true).  A Mac with `notifyd` never shows it.
 
 Not covered: the replay of the Apple commands and the boot test above (run before on a private VM with `use_cache=0`, not
-repeated); libkxld, libunc and compiler_rt have no test; the new collaborative key generation test (`ckg_test`) was not run
-here.  Note: with the cache mapped, `DYLD_LIBRARY_PATH` did put our `libcorecrypto` (and 39 other libraries) in place of the
-cached ones on this darwinator, unlike what `isOverridablePath` suggests for a customer cache; not studied.
+repeated); the new collaborative key generation test (`ckg_test`) was not run here.  Note: with the cache mapped,
+`DYLD_LIBRARY_PATH` did put our `libcorecrypto` (and 39 other libraries) in place of the cached ones on this darwinator, unlike
+what `isOverridablePath` suggests for a customer cache; not studied.
+
+### The open differences, closed (2026-12-25)
+
+Same method on a new private VM: Apple's libraries from the cache against ours on the same darwinator.
+
+| difference | wrong side | fix |
+|---|---|---|
+| quarantine, deleted file (0, Apple 22) | libquarantine | Apple's empties the text buffer after every answer of the kernel (disassembly of `_qtn_file_init_with_path`) |
+| sandbox, 5 answers | darwinator | `__mac_syscall("Sandbox", 4)` answers `ENOTSUP` (`ESRCH` for no process), `0x33` `ENODATA`, as measured for an unsandboxed program on macOS 26.7.2; before, Apple's library said "in a container" |
+| coreservices, errno under `/dev` | darwinator and libsystem_coreservices | `getattrlist` gave the data volume's mount point for `/dev`; `statfs` in a chroot gave the path outside; without create Apple's does not test that the directory exists |
+| networkextension, which identifier wins | libxpc | dictionaries iterate as Apple's: 7 buckets, djb2 of the key, newest first, a received message in its own order (`libxpc/test/dict_order_test.c`) |
+
+After the fixes: coreservices, quarantine and sandbox identical.  networkextension differs in the `sandbox_init` line only (no
+`/usr/lib/libsandbox.1.dylib` in the test root; nothing of ours builds it); three lines of an asynchronous event are sometimes
+missing from one run of ours (timing).
+
+New tests, compared with macOS 26.7.2 (`test/closed.sh`, `test/closed-freebsd.sh`): `libunc` (2 lines), `libcompiler_rt`
+(every helper with fixed inputs, 102 lines; the half precision calls take and return a 16 bit integer), `libkxld` (links a test
+kext against another, plus its errors, 24 lines).  All three identical.  `kxld_link_split_file` is only looked up.
+
+Open:
+
+* darwinator has no Quarantine policy: `_qtn_file_apply_to_path` succeeds and stores nothing, reading a file gives `EINVAL`
+  where macOS gives the attribute or `ENOENT`; `_qtn_proc_init_with_self` differs the same way.
+* `test/closed.sh containermanager` differed by one item on the Mac VM used here (two containers instead of one in a list);
+  not touched by this work, not studied.
 
 ## Recount of 2026-12-25, from the built binaries
 
