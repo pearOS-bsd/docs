@@ -111,6 +111,8 @@ An unserved call gets error 10000, as an unknown custom call on the Mac.
 * `d/darwin/opendirectoryd/test/mac.sh` (Mac VM and CI): Apple's framework against Apple's opendirectoryd and against ours: identical output (user with a password, root, unknown user, unknown node).
 * `Security/tests/authd/password-run.sh` (pearOS lab VM): `authcred` as root and as a user, administrator / not administrator / unknown user: equal line for line to the Mac's output (`tests/authd/password-mac.txt`): right password 0, wrong -60005, a right password of a non-administrator -60005, unknown user -60007.
 
+A root without the dyld cache has our own framework (`Security/opendirectory`, see [CMDS-IN-BIN.md](CMDS-IN-BIN.md)).
+
 Not done: password change (`ODRecordChangePassword`, 10000), password policy (lockout). An account with an `expire` date in the past is refused (5302; not measured on a Mac). Not tested in an image (no ISO built).
 
 ## 10. SecurityAgent (2026-12-24)

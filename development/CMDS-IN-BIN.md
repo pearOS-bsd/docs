@@ -23,7 +23,7 @@ Goal: the Mac's commands at the Mac's paths, no FreeBSD file there, no Apple cac
 | 4 | `/bin/sh` | Apple's `sh` runs `bash` (GPL, shipped with its licence): every `#!/bin/sh` script and `system(3)` of FreeBSD programs then gets it; test the boot and the installer with it |
 | 5 | Commands need `darwinator` and `dyld` before they run | both must be ready before the first job or script that uses a command; a broken `dyld` leaves no shell: keep a FreeBSD rescue path (`/rescue`) |
 | 6 | `/etc/pam.d` is read by FreeBSD programs (`sshd`, `login`, `sudo`) and by Mach-O ones; the files name different modules | move the FreeBSD consumers to their own folder first, then install Apple's files |
-| 7 | `su`: `pam_opendirectory` needs `OpenDirectory.framework` | our OpenDirectory in the root |
+| 7 | ~~`su`: `pam_opendirectory` needs `OpenDirectory.framework`~~ | done: `Security/opendirectory` (below) |
 | 8 | `Security.framework` in the root has two calls | make `Security/framework` load there (needs Foundation and more) |
 | 9 | ~~`nohup`~~ | done: the launchd of d answers `_vprocmgr_switch_to_session("Background")` |
 | 10 | `ipcs` done (`kern.sysv.ipcs.*` in darwinator); left: `netstat -s`, `memory_pressure`, `nvram`, `mount -t X` | the sysctls and services listed in [APPLE-CMDS.md](APPLE-CMDS.md) |
@@ -55,6 +55,24 @@ The limits are the machine's own (`shmmax` 536870912 here, 4194304 on the Mac). 
 `ODNodeCopyUnreachableSubnodeNames`, `ODRecordVerifyPassword`, `ODRecordAuthenticationAllowed`, `ODRecordChangePassword`, `ODRecordCopyValues`,
 `ODRecordSetNodeCredentialsWithBootstrapToken`, `ODPasswordExpire`, `kODSessionDefault` and the `kODAttributeType*`/`kODError*` constants. It has to be a client of
 the protocol `opendirectoryd` of d already serves.
+
+### Blocker 7, done 2026-12-25
+`Security/opendirectory` is our `OpenDirectory.framework` with `CFOpenDirectory`: the C calls, on Apple's wire to
+`com.apple.system.opendirectoryd.api`. Against Apple's `opendirectoryd` it prints the same as Apple's framework
+(`tests/test.sh`, macOS 26.7.2), and Apple's `pwpolicy` prints the same with either framework there.
+
+In a root without the dyld cache (private FreeBSD 14.5 VM, `use_cache=0`, `tests/su-cases.sh`):
+* `su`: root to a user; wheel user to root and to a user with the right password; wrong password, unknown user and a
+  non-wheel user to root are refused.
+* `pwpolicy` (Apple's program, copied to the test VM only, with a one-function stand-in for `ServerInformation`):
+  `-authentication-allowed`, `-getpolicy`, `-getglobalpolicy`, `-getaccountpolicies`, `-gethashtypes`, unknown user.
+  Policies are empty: there is no password policy.
+
+Needed in the root besides the libraries: `pam_*` built with `NOFOUNDATION=1` (`Security/build-pam.sh`), Mac's
+`/etc/pam.d/su`, all files owned by root (OpenPAM refuses others), `su` mode 4555, and a darwinator with the
+`getrlimit` flag fix (an older module makes every `fopen` fail, so OpenPAM reads no configuration).
+Not done: `dscl` (it uses `DirectoryService.framework`, not OpenDirectory), password changes, the Objective-C classes
+(`dscacheutil`); the image does not install the pam modules or `su` in the system root yet.
 
 ### Blocker 3: programs that run a tool by its path
 Found by a text search for `"/bin/...`, `"/sbin/...` and `/usr/(s)bin` in our C, Objective-C, Swift and Python sources (tests and `upstream/` left out). These mean
