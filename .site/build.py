@@ -1,39 +1,68 @@
 #!/usr/bin/env python3
-"""Build https://docs.pearos.xyz/ from the Markdown files of this repository, where they are.
+"""Build https://docs.pearos.xyz/ with Swift-DocC from the Markdown files of this repository, where they are.
 
     python3 .site/build.py            # -> _build/site (what GitHub Pages serves)
-    python3 .site/build.py --serve    # live preview on http://127.0.0.1:8000/docs/
+    python3 .site/build.py --serve    # build, then http://127.0.0.1:8000/
 
-Nothing in the repository is moved or edited. The files are copied to _build/docs and only the copies are touched:
-  * a small front matter is added (last commit date, source path) for "Last updated" and "Edit this page";
-  * a folder with no README.md / index.md gets a generated overview page that lists its documents;
-  * links to a folder (`development/`) are pointed at that folder's page.
-The navigation is generated here too, so a new .md file appears on the site at the next push with no config change:
-top-level pages in the order README.md links them, then the others; one section per folder, where files that share
-a name prefix (DOCK-*, CONTROLCENTER-*) are grouped together.
+Needs Python 3 and either Docker or a `docc` binary (DOCC=/path/to/docc). Nothing in the repository is moved or
+edited. The script
+  1. writes a DocC catalog (_build/pearOS.docc) from copies of the documents: links become DocC links, private
+     details are removed (PRIVATE_FILES, REDACTIONS), and every technology of areas.py becomes a collection page;
+  2. runs `docc convert` (swift-docc and swift-docc-render, Apache-2.0, from the Swift toolchain);
+  3. adds what swift-docc-render does not have: the technologies overview at / and /documentation/, full text
+     search, our logo and fonts, and redirects from the addresses of the previous (MkDocs) site;
+  4. fails if something private is still in the result.
 """
 import datetime
+import fnmatch
+import html
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
 import sys
 
-import yaml
+import areas
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "_build")
-DOCS = os.path.join(OUT, "docs")
-SKIP_DIRS = {".git", ".github", ".site", "_build", "site", "node_modules", "upstream"}
-ASSET_EXT = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".pdf", ".mp4", ".webm"}
+CATALOG = os.path.join(OUT, "pearOS.docc")
+SITE = os.path.join(OUT, "site")
+SWIFT_IMAGE = "swift:6.2-noble"
+REPO = "https://github.com/pearOS-bsd/docs"
+ORIGIN = "https://docs.pearos.xyz"
+BASE = "/documentation/pearos"
+SKIP_DIRS = {"_build", "upstream", "node_modules", "site"}
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".svg"}
 
-# words that do not title-case well when a label is made from a file name
-WORDS = {"macos": "macOS", "ui": "UI", "ios": "iOS", "controlcenter": "ControlCenter", "iokit": "IOKit", "dyld": "dyld",
-         "repos": "Repositories", "repo": "Repository", "config": "Configuration", "abi": "ABI", "iso": "ISO",
-         "api": "API", "cli": "CLI", "rea": "REA", "vm": "VM", "xpc": "XPC", "appkit": "AppKit", "windowserver": "WindowServer",
-         "skylight": "SkyLight", "coreui": "CoreUI", "freebsd": "FreeBSD", "mac": "Mac"}
+# Never published (business and legal planning).
+PRIVATE_FILES = {"development/PEAR-CLOUD.md"}
+# Lab accounts, passwords and paths of the developers' machines, removed from the published copies.
+REDACTIONS = [
+    (r"`sudo` with `pear` works", "`sudo` works"),
+    (r"`sudo` works with the password `pear`", "`sudo` works"),
+    (r"`sudo` with the password `pear`", "`sudo`"),
+    (r"password login of alex / pear", "password login of the desktop user"),
+    (r"the typed `pear` \+ Return", "the typed password + Return"),
+    (r"type `pear` \+ R", "type the password + R"),
+    (r"/(Users|users)/alex\b", r"/\1/user"),
+    (r"\bsu alex\b", "su user"),
+    (r"\b(authtest\.c|LAUNCHD out WORKDIR) alex\b", r"\1 user"),
+    (r"(run\.sh LAUNCHD out WORKDIR) alex", r"\1 user"),
+    (r"login group of alex", "login group of the desktop user"),
+    (r"\balex \(Me\)", "user (Me)"),
+    (r"(?<![\w/])alex(?![\w])", "user"),
+    (r"~/\.local/share/reims-ctl/\S*?/disk\.qcow2", "<mac-vm-disk>"),
+]
+# The build fails if any of these is in the published files.
+FORBIDDEN = [
+    r"alxb421", r"/home/alx", r"BEGIN [A-Z ]*PRIVATE KEY", r"password `pear`", r"`sudo` with `pear`", r"alex / pear",
+    r"/Users/alex\b", r"[\w.+-]+@(gmail|outlook|yahoo|proton|pear-software|pearos)\.[a-z]+", r"pear-software\.com",
+    r"gh[pousr]_[A-Za-z0-9]{30,}", r"sk-[A-Za-z0-9_-]{30,}",
+]
 
 
 def git(*args):
@@ -43,258 +72,381 @@ def git(*args):
         return ""
 
 
-def h1(text):
-    m = re.search(r"^#\s+(.+?)\s*#*\s*$", text, re.M)
-    return m.group(1).strip() if m else None
+def plain(s):
+    """Markdown inline markup -> text."""
+    s = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"<(?:doc:)?[^>\s]+>", "", s)
+    s = re.sub(r"[`*]|(?<!\w)_|_(?!\w)|\\(?=[<@])", "", s)
+    return " ".join(s.split())
 
 
-def summary(text, limit=170):
-    """First real paragraph of a document, as plain text."""
-    body = re.sub(r"^---\n.*?\n---\n", "", text, flags=re.S)
-    for block in re.split(r"\n\s*\n", body):
-        b = block.strip()
-        if not b or b.startswith(("#", "|", "```", "<", "!", "-", "*", "1.", ">")):
-            continue
-        b = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", b)
-        b = re.sub(r"[`*_]", "", b)
-        b = " ".join(b.split())
-        return b if len(b) <= limit else b[:limit].rsplit(" ", 1)[0] + "…"
-    return ""
+def shorten(s, limit):
+    return s if len(s) <= limit else s[:limit].rsplit(" ", 1)[0] + "…"
 
 
 def pretty(stem):
-    """DOCK-SERVICES -> Dock services, what-is-pearos -> What is pearos."""
-    words = [w for w in re.split(r"[-_\s]+", stem) if w]
-    out = []
-    for i, w in enumerate(words):
-        lw = w.lower()
-        if lw in WORDS:
-            out.append(WORDS[lw])
-        else:
-            out.append(lw.capitalize() if i == 0 else lw)
-    return " ".join(out)
+    return stem.replace("-", " ").replace("_", " ").capitalize() if stem.isupper() or stem.islower() else stem
 
 
-def front_matter(meta, text):
-    """Prepend (or merge into) a YAML front matter block."""
-    m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-    if m:
-        old = yaml.safe_load(m.group(1)) or {}
-        old.update({k: v for k, v in meta.items() if k not in old})
-        meta, text = old, text[m.end():]
-    return "---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n\n" + text
+def docc_anchor(heading):
+    """The fragment swift-docc gives a heading."""
+    s = re.sub(r"[`'\"*]", "", plain(heading) if "`" not in heading else heading.replace("`", ""))
+    s = re.sub(r"[^\w\s-]", "", s)
+    return re.sub(r"[\s-]+", "-", s.strip())
 
 
-def stage():
-    shutil.rmtree(OUT, ignore_errors=True)
-    os.makedirs(DOCS)
-    pages = {}   # relative path -> info
+def mkdocs_anchor(heading):
+    """The fragment the previous site gave the same heading."""
+    s = re.sub(r"[^\w\s-]", "", plain(heading)).strip().lower()
+    return re.sub(r"[-\s]+", "-", s)
+
+
+def load():
+    docs, images = {}, {}
     for dirpath, dirnames, filenames in os.walk(ROOT):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
-        rel_dir = os.path.relpath(dirpath, ROOT)
-        rel_dir = "" if rel_dir == "." else rel_dir
         for fn in sorted(filenames):
-            src = os.path.join(dirpath, fn)
-            rel = os.path.join(rel_dir, fn) if rel_dir else fn
-            ext = os.path.splitext(fn)[1].lower()
-            if ext == ".md":
-                text = open(src, encoding="utf-8").read()
-                iso = git("log", "-1", "--format=%cI", "--", rel)
-                pages[rel] = {"rel": rel, "dir": rel_dir, "stem": os.path.splitext(fn)[0], "text": text,
-                              "title": h1(text) or pretty(os.path.splitext(fn)[0]), "summary": summary(text),
-                              "updated": iso}
-            elif ext in ASSET_EXT:
-                os.makedirs(os.path.join(DOCS, rel_dir), exist_ok=True)
-                shutil.copy2(src, os.path.join(DOCS, rel))
-    # folders that have documents but no landing page get a generated overview
-    dirs = sorted({p["dir"] for p in pages.values() if p["dir"]})
-    for d in dirs:
-        parts = d.split(os.sep)
-        for i in range(1, len(parts)):
-            if os.sep.join(parts[:i]) not in dirs:
-                dirs.append(os.sep.join(parts[:i]))
-    generated = {}
-    for d in sorted(set(dirs)):
-        if any(os.path.join(d, n) in pages for n in ("README.md", "index.md")):
-            continue
-        generated[d] = os.path.join(d, "index.md")
-    return pages, generated
-
-
-def is_index(p):
-    return p["stem"].lower() in ("readme", "index")
-
-
-def date_text(iso):
-    if not iso:
-        return ""
-    d = datetime.datetime.fromisoformat(iso)
-    return f"{d.strftime('%B')} {d.day}, {d.year}"
-
-
-def groups_of(files):
-    """Group the files of one folder by the first word of the name when at least two share it."""
-    first = {}
-    for p in files:
-        first.setdefault(re.split(r"[-_]", p["stem"])[0].lower(), []).append(p)
-    out = []
-    for key, members in first.items():
-        if len(members) >= 2 and len(members) < len(files):
-            out.append((WORDS.get(key, key.capitalize()), key, sorted(members, key=lambda p: p["stem"].lower())))
+            rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
+            stem, ext = os.path.splitext(fn)
+            if ext.lower() in IMAGE_EXT:
+                images[rel] = None
+            elif ext == ".md" and rel != "README.md" and rel not in PRIVATE_FILES:
+                text = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+                for pattern, new in REDACTIONS:
+                    text = re.sub(pattern, new, text)
+                docs[rel] = {"rel": rel, "text": text}
+    used = set()
+    for rel, d in docs.items():
+        stem = os.path.splitext(posixpath.basename(rel))[0]
+        if rel.startswith("development/apps/"):
+            name = "app-" + stem
+        elif stem == "README":
+            name = posixpath.dirname(rel).replace("/", "-")
         else:
-            out.extend((None, None, [p]) for p in members)
-    return sorted(out, key=lambda g: (g[0] or pretty(g[2][0]["stem"])).lower())
+            name = stem
+        name = re.sub(r"[^A-Za-z0-9-]", "-", name)
+        while name.lower() in used:
+            name += "-note"
+        used.add(name.lower())
+        d["name"] = name
+        d["updated"] = git("log", "-1", "--format=%cs", "--", rel)
+        m = re.search(r"^#\s+(.+?)\s*#*\s*$", d["text"], re.M)
+        d["title"] = plain(m.group(1)) if m else pretty(stem)
+        d["raw_title"] = m.group(1) if m else d["title"]
+    for rel in images:
+        name = re.sub(r"[^A-Za-z0-9-]", "-", os.path.splitext(posixpath.basename(rel))[0])
+        while name.lower() in used:
+            name += "-image"
+        used.add(name.lower())
+        images[rel] = name + os.path.splitext(rel)[1].lower()
+    return docs, images
 
 
-def label_in_group(p, key):
-    rest = re.sub(rf"^{re.escape(key)}[-_]", "", p["stem"], flags=re.I) if key else p["stem"]
-    return pretty(rest)
+def organise(docs):
+    """-> [(category, [technology])], technology = {key,title,blurb,docs}."""
+    left = dict(docs)
+    for name in areas.GET_STARTED:
+        left.pop(name + ".md", None)
+    result = []
+    for category, technologies in areas.CATEGORIES:
+        out = []
+        for key, title, blurb, patterns in technologies:
+            found = []
+            for pattern in patterns:
+                for rel in sorted(left):
+                    if fnmatch.fnmatchcase(rel[:-3], pattern):
+                        found.append(left.pop(rel))
+            if found:
+                out.append({"key": key, "title": title, "blurb": blurb, "docs": found})
+        if out:
+            result.append((category, out))
+    if left:
+        result.append(("More notes", [{"key": "more", "title": "More notes", "blurb": "Documents not yet sorted.",
+                                       "docs": [left[r] for r in sorted(left)]}]))
+    for _, technologies in result:
+        for t in technologies:
+            # a technology with one document is that document
+            t["name"] = t["docs"][0]["name"] if len(t["docs"]) == 1 else "topic-" + t["key"]
+    return result
 
 
-def readme_order(text):
-    return [re.sub(r"/$", "", m) for m in re.findall(r"\]\(([^)#\s]+\.md|[^)#\s]+/)\)", text or "")]
+def url_of(name):
+    return f"{BASE}/{name.lower()}"
 
 
-def readme_descriptions(text):
-    """`| [Label](target) | description |` rows of README.md -> {target: description}."""
-    out = {}
-    for target, desc in re.findall(r"^\|\s*\[[^\]]+\]\(([^)#\s]+)\)\s*\|\s*([^|]+?)\s*\|", text or "", re.M):
-        d = re.sub(r"[`*_]", "", desc).strip()
-        out[target.rstrip("/")] = d[:1].upper() + d[1:] if d else ""
-    return out
+def convert_links(line, doc, docs, images, anchors):
+    here = posixpath.dirname(doc["rel"])
 
-
-def link_fix(text, rel_dir, generated, readmes):
-    """Point links to a folder (`development/`) at that folder's page (only in the staged copy)."""
-    def repl(m):
-        target = m.group(2)
-        if re.match(r"^[a-z]+:", target) or not target.endswith("/"):
-            return m.group(0)
-        path = os.path.normpath(os.path.join(rel_dir, target.rstrip("/")))
-        if path in generated:
-            return f"{m.group(1)}({target}index.md)"
-        if path in readmes:
-            return f"{m.group(1)}({target}README.md)"
+    def image(m):
+        target = posixpath.normpath(posixpath.join(here, m.group(2)))
+        if target in images:
+            return f"![{m.group(1)}]({os.path.splitext(images[target])[0]})"
         return m.group(0)
-    return re.sub(r"(\[[^\]]*\])\(([^)\s]+)\)", repl, text)
+
+    def link(m):
+        text, target = m.group(1), m.group(2)
+        if re.match(r"^[a-z]+:", target):
+            return m.group(0)
+        path, _, fragment = target.partition("#")
+        anchor = anchors.get(fragment.lower(), fragment)
+        if not path:
+            return f"[{text}](#{anchor})"
+        full = posixpath.normpath(posixpath.join(here, path))
+        if full in PRIVATE_FILES:
+            return text
+        if full + "/README.md" in docs:
+            full += "/README.md"
+        if full in docs:
+            return f"[{text}](doc:{docs[full]['name']}{'#' + docc_anchor(fragment) if fragment else ''})"
+        if full in (".", "README.md"):
+            return f"[{text}](doc:pearOS)"
+        if os.path.isdir(os.path.join(ROOT, full)):
+            return f"[{text}]({REPO}/tree/main/{full})"
+        if os.path.exists(os.path.join(ROOT, full)):
+            return f"[{text}]({REPO}/blob/main/{full})"
+        return text
+
+    # leave code spans alone
+    parts = re.split(r"(`+[^`]*`+)", line)
+    masked = "".join(f"\x00{i}\x00" if i % 2 else p for i, p in enumerate(parts))
+    masked = re.sub(r"<(?![a-z]+://|!--)", r"\\<", masked)
+    masked = re.sub(r"^(\s*)@(?=\w)", r"\1\\@", masked)
+    masked = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", image, masked)
+    masked = re.sub(r"(?<!!)\[((?:\x00\d+\x00|[^\[\]]|\[[^\]]*\])+)\]\(([^)\s]+)\)", link, masked)
+    return re.sub(r"\x00(\d+)\x00", lambda m: parts[int(m.group(1))], masked)
 
 
-def table(rows):
-    out = ["| Document | About | Updated |", "|---|---|---|"]
-    for label, p in rows:
-        about = (p["title"] if p["title"] != pretty(p["stem"]) else p["summary"]).replace("|", "\\|")
-        out.append(f"| [{label}]({os.path.basename(p['rel'])}) | {about} | {date_text(p['updated'])} |")
-    return out + [""]
+def article(doc, heading, docs, images):
+    lines = doc["text"].split("\n")
+    if lines and lines[0] == "---":
+        lines = lines[lines.index("---", 1) + 1:]
+    fenced, headings = None, []
+    for line in lines:
+        m = re.match(r"^\s*(```|~~~)", line)
+        if m:
+            fenced = None if fenced == m.group(1) else (fenced or m.group(1))
+        elif not fenced:
+            h = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", line)
+            if h:
+                headings.append(h.group(2))
+    anchors = {mkdocs_anchor(h): docc_anchor(h) for h in headings}
+    doc["anchors"] = {k: v for k, v in anchors.items() if k != v}
+
+    body, fenced, titled, search = [], None, False, []
+    for line in lines:
+        m = re.match(r"^\s*(```|~~~)", line)
+        if m:
+            fenced = None if fenced == m.group(1) else (fenced or m.group(1))
+        elif not fenced:
+            h = re.match(r"^(#{1,6})(\s+.*)$", line)
+            if h and len(h.group(1)) == 1:
+                if not titled and plain(h.group(2).strip()) == doc["title"]:
+                    titled = True
+                    continue
+                line = "#" + line
+            line = convert_links(line, doc, docs, images, anchors)
+        search.append(line)
+        body.append(line)
+    text = "\n".join(body).strip()
+    meta = f"@Metadata {{\n    @TitleHeading(\"{heading}\")\n}}"
+    # DocC takes a first paragraph as the abstract; anything else simply has none
+    first, _, rest = text.partition("\n\n")
+    abstract = first if first and not re.match(r"^\s*([#|>\-*+!`~]|\d+\.|@)", first) else ""
+    if abstract:
+        text = rest
+    if text and not text.startswith("## "):
+        text = "## Overview\n\n" + text
+    foot = f"[Source on GitHub]({REPO}/blob/main/{doc['rel']})"
+    if doc["updated"]:
+        day = datetime.date.fromisoformat(doc["updated"])
+        foot = f"Last updated {day.strftime('%B')} {day.day}, {day.year}. {foot}"
+    doc["search"] = plain(re.sub(r"[#|>]+", " ", " ".join(search)))
+    doc["blurb"] = shorten(plain(abstract), 160)
+    if fenced:
+        text += "\n" + fenced
+    return f"# {doc['title']}\n\n{abstract}\n\n{meta}\n\n{text}\n\n---\n\n{foot}\n"
 
 
-def write(pages, generated):
-    root_readme = pages.get("README.md")
-    readmes = {p["dir"] for p in pages.values() if p["stem"].lower() == "readme" and p["dir"]}
-    for rel, p in pages.items():
-        meta = {"source": rel}
-        if p["updated"]:
-            meta["revision_date"] = date_text(p["updated"])
-        text = p["text"]
-        if rel == "README.md":
-            meta.update({"template": "home.html", "hide": ["navigation", "toc"], "title": "Home"})
-        dst = os.path.join(DOCS, rel)
-        os.makedirs(os.path.dirname(dst) or DOCS, exist_ok=True)
-        open(dst, "w", encoding="utf-8").write(front_matter(meta, link_fix(text, p["dir"], generated, readmes)))
-    for d, rel in generated.items():
-        files = sorted((p for p in pages.values() if p["dir"] == d), key=lambda p: p["stem"].lower())
-        subdirs = sorted(x for x in generated if os.path.dirname(x) == d)
-        title = pretty(os.path.basename(d))
-        lines = [f"# {title}", "",
-                 f"All the documents in `{d}/`, generated from the files themselves: a new file here shows up on its own.", ""]
-        gs = groups_of(files)
-        named = [g for g in gs if g[0]]
-        loose = [g[2][0] for g in gs if not g[0]]
-        for name, key, members in named:
-            lines += [f"## {name}", ""] + table([(label_in_group(p, key), p) for p in members])
-        if loose:
-            if named:
-                lines += ["## Other documents", ""]
-            lines += table([(pretty(p["stem"]), p) for p in loose])
-        for s in subdirs:
-            lines += [f"- [{pretty(os.path.basename(s))}]({os.path.basename(s)}/index.md)"]
-        meta = {"source": d + "/", "generated": True, "title": title}
-        open(os.path.join(DOCS, rel), "w", encoding="utf-8").write(front_matter(meta, "\n".join(lines) + "\n"))
-    # data for the home page: the cards follow the "Start here" table of README.md, then any other top-level page
-    cards, seen = [], set()
-    rtext = root_readme and root_readme["text"]
-    descs = readme_descriptions(rtext)
-    pick = lambda summ, desc: summ if len(summ) >= 60 or not desc else (desc if desc.endswith(".") else desc + ".")
-    for target in readme_order(rtext):
-        t = target[:-1] if target.endswith("/") else target
-        if t in seen:
-            continue
-        if t in pages and not is_index(pages[t]) and not pages[t]["dir"]:
-            p = pages[t]
-            cards.append({"title": p["title"], "text": pick(p["summary"], descs.get(t, "")), "url": t[:-3] + "/"})
-            seen.add(t)
-        elif t in generated or t in readmes:
-            n = sum(1 for p in pages.values() if p["dir"] == t)
-            cards.append({"title": pretty(os.path.basename(t)), "text": pick("", descs.get(t, "")) + f" {n} documents.", "url": t + "/"})
-            seen.add(t)
-    for rel, p in sorted(pages.items()):
-        if not p["dir"] and not is_index(p) and rel not in seen:
-            cards.append({"title": p["title"], "text": p["summary"], "url": rel[:-3] + "/"})
-    recent = sorted((p for p in pages.values() if p["updated"] and not is_index(p)), key=lambda p: p["updated"], reverse=True)[:6]
-    home = {"cards": cards,
-            "recent": [{"title": p["title"], "url": p["rel"][:-3] + "/", "date": date_text(p["updated"]),
-                        "section": pretty(p["dir"]) if p["dir"] else "Guide"} for p in recent],
-            "count": len(pages), "updated": date_text(max((p["updated"] for p in pages.values() if p["updated"]), default=""))}
-    return home
+def catalog(docs, images, organised):
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(os.path.join(CATALOG, "images"))
+
+    def write(name, text):
+        with open(os.path.join(CATALOG, name + ".md"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    headings = {name + ".md": "Get Started" for name in areas.GET_STARTED}
+    for _, technologies in organised:
+        for t in technologies:
+            for d in t["docs"]:
+                headings[d["rel"]] = t["title"]
+    for rel, d in docs.items():
+        write(d["name"], article(d, headings.get(rel, "Article"), docs, images))
+    for rel, name in images.items():
+        shutil.copy2(os.path.join(ROOT, rel), os.path.join(CATALOG, "images", name))
+    root = ["# pearOS BSD", "",
+            "A Mac-style desktop on FreeBSD that runs real Mac apps: the notes of the people who build it.", "",
+            "@Metadata {", "    @TechnologyRoot", "    @TitleHeading(\"Documentation\")", "}", "", "## Topics", "",
+            "### Get Started", ""]
+    root += [f"- <doc:{docs[n + '.md']['name']}>" for n in areas.GET_STARTED if n + ".md" in docs]
+    for category, technologies in organised:
+        root += ["", f"### {category}", ""] + [f"- <doc:{t['name']}>" for t in technologies]
+        for t in technologies:
+            if len(t["docs"]) == 1:
+                continue
+            page = [f"# {t['title']}", "", t["blurb"], "", "@Metadata {", f"    @TitleHeading(\"{category}\")", "}", "",
+                    "## Topics", ""]
+            apps = [d for d in t["docs"] if d["rel"].startswith("development/apps/")]
+            others = [d for d in t["docs"] if d not in apps]
+            for label, group in (("Documents", others), ("Each application", apps)):
+                if group:
+                    page += [f"### {label}", ""] + [f"- <doc:{d['name']}>" for d in group] + [""]
+            write(t["name"], "\n".join(page) + "\n")
+    write("pearOS", "\n".join(root) + "\n")
+    font = "'Bucharest UI', sans-serif"
+    with open(os.path.join(CATALOG, "theme-settings.json"), "w", encoding="utf-8") as f:
+        json.dump({"theme": {"typography": {"html-font": font}}}, f)
 
 
-def nav(pages, generated):
-    out = [{"Home": "README.md"}] if "README.md" in pages else []
-    top = [p for p in pages.values() if not p["dir"] and not is_index(p)]
-    order = readme_order(pages.get("README.md", {}).get("text"))
-    top.sort(key=lambda p: (order.index(p["rel"]) if p["rel"] in order else 999, p["title"].lower()))
-    out += [{p["title"]: p["rel"]} for p in top]
+def docc():
+    args = ["convert", "pearOS.docc", "--output-path", "site", "--transform-for-static-hosting",
+            "--fallback-display-name", "pearOS BSD", "--fallback-bundle-identifier", "xyz.pearos.docs"]
+    binary = os.environ.get("DOCC")
+    if binary:
+        command = [binary, *args]
+    else:
+        command = ["docker", "run", "--rm", "-u", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+                   "-v", f"{OUT}:/work", "-w", "/work", SWIFT_IMAGE, "docc", *args]
+    subprocess.run(command, cwd=OUT, check=True)
 
-    def section(d):
-        items = [generated[d]] if d in generated else [os.path.join(d, "README.md") if os.path.join(d, "README.md") in pages else os.path.join(d, "index.md")]
-        files = [p for p in pages.values() if p["dir"] == d and not is_index(p)]
-        for name, key, members in groups_of(files):
-            if name:
-                items.append({name: [{label_in_group(p, key): p["rel"]} for p in members]})
-            else:
-                items.append({pretty(members[0]["stem"]): members[0]["rel"]})
-        for sub in sorted({p["dir"] for p in pages.values()} | set(generated)):
-            if sub and os.path.dirname(sub) == d:
-                items.append(section(sub))
-        return {pretty(os.path.basename(d)): items}
 
-    for d in sorted({p["dir"] for p in pages.values()} | set(generated)):
-        if d and os.sep not in d:
-            out.append(section(d))
-    return out
+HEAD = ('<link rel="icon" type="image/svg+xml" href="/pearos/favicon.svg">'
+        '<link rel="stylesheet" href="/pearos/site.css"><script defer src="/pearos/site.js"></script>')
+
+
+def write_file(path, text):
+    full = os.path.join(SITE, path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def page(title, body, extra=""):
+    return (f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{html.escape(title)}</title>{extra}{HEAD}</head><body class="pear-page">{body}</body></html>\n')
+
+
+def overview(docs, organised):
+    """The technologies page, in the manner of developer.apple.com/documentation."""
+    esc = html.escape
+    cards = "".join(
+        f'<a class="card" href="{url_of(d["name"])}"><span class="eyebrow">Get started</span>'
+        f'<strong>{esc(d["title"])}</strong><span>{esc(d["blurb"])}</span></a>'
+        for d in (docs[n + ".md"] for n in areas.GET_STARTED if n + ".md" in docs))
+    sections = []
+    for category, technologies in organised:
+        items = []
+        for t in technologies:
+            links = "".join(f'<li><a href="{url_of(d["name"])}">{esc(d["title"])}</a></li>' for d in t["docs"])
+            count = f'{len(t["docs"])} documents' if len(t["docs"]) > 1 else "1 document"
+            items.append(f'<div class="tech"><a class="tech-title" href="{url_of(t["name"])}">{esc(t["title"])}</a>'
+                         f'<p>{esc(t["blurb"])}</p><span class="count">{count}</span><ul>{links}</ul></div>')
+        sections.append(f'<section><h2>{esc(category)}</h2><div class="techs">{"".join(items)}</div></section>')
+    return page("Documentation | pearOS BSD", f'''
+<header class="bar"><a class="brand" href="/">Documentation</a></header>
+<main>
+<div class="hero"><h1>Documentation</h1>
+<p>A Mac-style desktop on FreeBSD that runs real Mac apps. Browse the technologies of pearOS BSD.</p></div>
+<div class="cards">{cards}</div>
+<div class="filter"><h2>Technologies</h2><input id="filter" type="search" placeholder="Filter on this page" aria-label="Filter technologies"></div>
+{"".join(sections)}
+<p id="none" hidden>No technology matches.</p>
+</main>
+<footer><span>Copyright &copy; pearOS contributors. Documentation licensed under BSD-2-Clause.</span>
+<a href="{REPO}">GitHub</a><span class="scheme" role="group" aria-label="Appearance">
+<button data-scheme="light">Light</button><button data-scheme="dark">Dark</button><button data-scheme="auto">Auto</button></span></footer>''',
+                '<meta name="description" content="Documentation of pearOS BSD.">')
+
+
+def redirect(old, new, anchors=None):
+    """A page at an address of the previous site that sends the reader to the new one."""
+    write_file(old, f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>Moved</title>'
+                    f'<link rel="canonical" href="{ORIGIN}{new}">'
+                    f'<script>var a={json.dumps(anchors or {})},h=decodeURIComponent(location.hash.slice(1));'
+                    f'location.replace("{new}"+(h?"#"+(a[h]||h):""))</script>'
+                    f'<meta http-equiv="refresh" content="0;url={new}"></head>'
+                    f'<body><a href="{new}">This page has moved.</a></body></html>\n')
+
+
+def decorate(docs, images, organised):
+    assets = os.path.join(HERE, "assets")
+    shutil.copytree(assets, os.path.join(SITE, "pearos"), ignore=shutil.ignore_patterns("README.md"))
+    shutil.copy2(os.path.join(assets, "favicon.svg"), os.path.join(SITE, "favicon.svg"))
+    for leftover in ("favicon.ico", "developer-og.jpg", "developer-og-twitter.jpg"):
+        path = os.path.join(SITE, leftover)
+        if os.path.exists(path):
+            os.remove(path)
+    for dirpath, _, filenames in os.walk(SITE):
+        for fn in filenames:
+            if fn == "index.html" or fn == "index-template.html":
+                path = os.path.join(dirpath, fn)
+                text = open(path, encoding="utf-8").read()
+                text = re.sub(r'<link rel="(icon|mask-icon)"[^>]*>', "", text).replace("</head>", HEAD + "</head>")
+                open(path, "w", encoding="utf-8").write(text)
+
+    front = overview(docs, organised)
+    write_file("index.html", front)
+    write_file("documentation/index.html", front)
+    write_file("404.html", page("Page not found | pearOS BSD", '<header class="bar"><a class="brand" href="/">Documentation</a></header>'
+                                '<main><div class="hero"><h1>Page not found</h1><p><a href="/">See all the documentation.</a></p></div></main>'))
+    index = [{"t": d["title"], "u": url_of(d["name"]), "a": t["title"], "x": d["search"]}
+             for _, technologies in organised for t in technologies for d in t["docs"]]
+    index += [{"t": docs[n + ".md"]["title"], "u": url_of(docs[n + ".md"]["name"]), "a": "Get Started", "x": docs[n + ".md"]["search"]}
+              for n in areas.GET_STARTED if n + ".md" in docs]
+    write_file("pearos/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
+
+    # addresses of the previous site: /name/, /development/NAME/, folder pages and images
+    for rel, d in docs.items():
+        folder = posixpath.dirname(rel) if rel.endswith("README.md") else rel[:-3]
+        redirect(folder + "/index.html", url_of(d["name"]), d["anchors"])
+    for folder, name in (("development", "pearos"), ("development/apps", "topic-apps"), ("tools", "topic-libsystem")):
+        redirect(folder + "/index.html", BASE if name == "pearos" else url_of(name))
+    for rel in images:
+        os.makedirs(os.path.join(SITE, posixpath.dirname(rel)), exist_ok=True)
+        shutil.copy2(os.path.join(ROOT, rel), os.path.join(SITE, rel))
+    urls = ["/"] + sorted(url_of(d["name"]) for d in docs.values())
+    write_file("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+               + "".join(f"<url><loc>{ORIGIN}{u}</loc></url>" for u in urls) + "</urlset>\n")
+    write_file("CNAME", "docs.pearos.xyz\n")
+    write_file(".nojekyll", "")
+
+
+def check(docs):
+    bad = []
+    for dirpath, _, filenames in os.walk(SITE):
+        for fn in filenames:
+            if fn.endswith((".json", ".html", ".xml")):
+                path = os.path.join(dirpath, fn)
+                text = open(path, encoding="utf-8", errors="replace").read()
+                bad += [f"{os.path.relpath(path, SITE)}: {p}" for p in FORBIDDEN if re.search(p, text)]
+    missing = [d["rel"] for d in docs.values()
+               if not os.path.exists(os.path.join(SITE, "documentation", "pearos", d["name"].lower(), "index.html"))]
+    if bad or missing:
+        sys.exit("private data in the site:\n  " + "\n  ".join(bad) + "\nmissing pages: " + ", ".join(missing))
 
 
 def main():
-    pages, generated = stage()
-    home = write(pages, generated)
-    cfg = yaml.safe_load(open(os.path.join(HERE, "mkdocs.yml"), encoding="utf-8"))
-    cfg.update({"docs_dir": DOCS, "site_dir": os.path.join(OUT, "site"), "nav": nav(pages, generated)})
-    cfg["theme"]["custom_dir"] = os.path.join(HERE, "overrides")
-    cfg.setdefault("extra", {})["home"] = home
-    # theme assets (css, logo) live in .site/assets and are copied next to the pages
-    shutil.copytree(os.path.join(HERE, "assets"), os.path.join(DOCS, "assets"), dirs_exist_ok=True)
-    conf = os.path.join(OUT, "mkdocs.yml")
-    # Mermaid diagrams (```mermaid blocks) are rendered by Material; the fence formatter is a Python reference,
-    # which safe YAML cannot write, so it goes in as a placeholder replaced in the text
-    for i, ext in enumerate(cfg["markdown_extensions"]):
-        if ext == "pymdownx.superfences" or (isinstance(ext, dict) and "pymdownx.superfences" in ext):
-            cfg["markdown_extensions"][i] = {"pymdownx.superfences": {"custom_fences": [{"name": "mermaid", "class": "mermaid", "format": "__FENCE_CODE_FORMAT__"}]}}
-    text = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True).replace("__FENCE_CODE_FORMAT__", "!!python/name:pymdownx.superfences.fence_code_format")
-    open(conf, "w", encoding="utf-8").write(text)
-    print(f"staged {len(pages)} documents, {len(generated)} generated overview page(s)")
-    cmd = [sys.executable, "-m", "mkdocs", "serve" if "--serve" in sys.argv else "build", "-f", conf]
-    if "--serve" not in sys.argv:
-        cmd.append("--strict")
-    sys.exit(subprocess.call(cmd))
+    docs, images = load()
+    organised = organise(docs)
+    catalog(docs, images, organised)
+    docc()
+    decorate(docs, images, organised)
+    check(docs)
+    print(f"built {len(docs)} documents into {SITE}; not published: {', '.join(sorted(PRIVATE_FILES))}")
+    if "--serve" in sys.argv:
+        subprocess.run([sys.executable, "-m", "http.server", "-d", SITE, "-b", "127.0.0.1", "8000"])
 
 
 if __name__ == "__main__":

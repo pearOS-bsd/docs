@@ -552,3 +552,27 @@ has the error tables; the size depends on where the allocator places the block.
 The Apple command cases: 90 of 869 fail on this bare root without launchd, the same set with the libraries before and after this pass (UFS
 against APFS, no `sysmond`, no `opendirectoryd`, no `/Library/Developer`, other users). `libsandbox.1` is still missing.
 `iso/build.sh` installs the whole `usr/lib` of the full root into `/usr/share/pearos/system-root`; nothing loads it by default.
+
+## libsandbox and the kernel's Quarantine and Sandbox policies (2026-12-25)
+
+No function of `libsystem_darwin`, `libquarantine` or `libsystem_sandbox` "answers nothing" any more (the tables above are older
+measurements).  What was missing is below them.
+
+| piece | where | checked against macOS 26.7.2 |
+|---|---|---|
+| `/usr/lib/libsandbox.1.dylib`, all 36 exports | `libsystem` `src/closed/libsandbox` | compiler: the same 35 lines on the Mac and in the root |
+| `Quarantine` policy (attribute by path, descriptor, mount point; quarantine of a process; marks on what it creates; limits of the sandbox kind) | `darwinator` `src/macpolicy.c` | the same 453 lines |
+| `Sandbox` policy, state only (apply, the same profile again, `EPERM` for another, built in names, `sandbox_check()` without an operation, a pid that does not exist) | `darwinator` `src/macpolicy.c` | the same 34 lines |
+
+* Test: `libsystem/test/policy_test.c` (`test/closed.sh` records on a Mac, `test/closed-freebsd.sh` compares); `darwinator/tests/c/syscalls.c`
+  has the kernel checks for CI.
+* **No profile is evaluated.**  `sandbox_init()` succeeds and `sandbox_check(pid, NULL, 0)` says 1, but every operation is allowed.
+  The engine is the plan of [SEATBELT-PLAN.md](SEATBELT-PLAN.md), still the owner's decision.  Our libsandbox does not run Scheme: it
+  finds errors of syntax, version and files, not unknown operations, filters or missing parameters, and error texts have no backtrace.
+* Difference on purpose: `Quarantine` refuses a file that the caller neither owns nor can read (macOS marks it).
+* Not done: the path exclusion pattern of a process quarantine is not kept; `ENOTSUP` for libsandbox's user state, network approval,
+  inspect, bundle verifier and container path calls.  In `closed_test sandbox` the root still differs from the Mac in
+  `sandbox_check_by_uniqueid` (answers 0), mach extensions (`sandbox_issue_mach_extension`) and `rootless_*` (needs the SIP policy);
+  the same before and after this change.
+* macOS answers `__mac_syscall("Sandbox", 4)` with `ESRCH` in a forked child that has not executed a program; darwinator says `ENOTSUP`.
+

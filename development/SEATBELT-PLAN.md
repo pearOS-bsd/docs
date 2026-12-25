@@ -1,6 +1,6 @@
 # Seatbelt (App Sandbox) on pearOS: plan for the profile engine (2026-12-23, no code yet)
 
-Status of the owner decision: open.  This page is the plan and the evidence behind it; `SECINITD.md` has what already runs (the wire of secinitd, the containers, the extension tokens).  Today `__mac_syscall("Sandbox", 0)` accepts any profile and nothing is enforced.
+Status of the owner decision: open.  This page is the plan and the evidence behind it; `SECINITD.md` has what already runs (the wire of secinitd, the containers, the extension tokens).  Today `__mac_syscall("Sandbox", 0)` accepts any profile, remembers that the process has one (`darwinator` `src/macpolicy.c`, `libsandbox` in `libsystem`, [USR-LIB-SYSTEM.md](USR-LIB-SYSTEM.md)) and nothing is enforced.
 
 ## 1. What the Mac does (measured / read)
 
