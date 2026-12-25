@@ -248,7 +248,7 @@ Wire and formats (all verified against Apple's library and daemon on the Mac):
 * XPC dictionary with `Command`: 2 replace, 3 delete, 4 reclaim, 5/6 set/get info value, 8 recreate, 9 regenerate UUID, 10 delete by identifier, 11/12 delete content,
   18-20 code signing info, 21 data protection, 22 restored container, 23 disk usage, 24/30 migration, 26 shared content, 28/29 user managed assets, 32 personas,
   33/34 flush caches, 35 sandbox extension, 36 bundle lookup, 37 repair, 38 app group by identifier, **39 query** (all `container_create_or_lookup_*`), 44 from path,
-  45 to 49 (background tasks, references), 50 authorize, 51 info. (Earlier notes here gave some of these as hexadecimal of the wrong value.)
+  46 background tasks, 47 to 49 references, 50 authorize, 51 info.
 * Errors: `ReplyErrorExtended {ErrorType, ErrorCategory, ErrorPOSIXErrno, ErrorPath, ErrorMessage}`.
 * Query reply: `ReplyContainerSet` (data: `CSet` header, 24-byte entries of UUID, class and flags, uid, then an `SROM` string table of 6 strings per entry; Apple's
   daemon adds a perfect hash and stores equal strings once, ours writes a plain table and Apple's reader accepts it), `ReplyContainerTokens`, `ReplyContainerInfos`,
