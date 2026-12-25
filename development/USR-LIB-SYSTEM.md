@@ -24,7 +24,7 @@ is no usable Apple source: the code has to be decompiled.
 | libsystem_darwin | closed | 75 | 7 (answers nothing) | 68 | 1 / 1 | - | 3 / 1 |
 | libquarantine | closed | 78 | 12 (answers nothing) | 66 | 5 / 1 | - | - |
 | libsystem_asl | open (syslog) | 219 | 23 | 196 | 3 / 0 | - | 1 / 1 |
-| libsystem_containermanager | closed | 423 | 0 | 423 | - | - | 1 / 1 |
+| libsystem_containermanager | closed | 423 | 349 | 74 | - | - | 1 / 1 |
 | libsystem_sandbox | closed | 167 | 4 (answers nothing) | 163 | 1 / 1 | - | - |
 | libsystem_sanitizers | closed | 57 | 0 | 57 | - | - | 1 / 1 |
 | libsystem_secinit | closed | 5 | 0 | 5 | - | - | 1 / 1 |
@@ -87,7 +87,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on
 | libcorecrypto_noasm | closed (variant of libcorecrypto) | 1073 | 0 | 1073 | - | - | 3 / 3 |
 | libsystem_configuration | open (configd) | 36 | 0 | 36 | - | - | 3 / 3 |
 | libsystem_asl | open (syslog) | 219 | 23 | 196 | 3 / 0 | - | 1 / 1 |
-| libsystem_containermanager | closed | 423 | 0 | 423 | - | - | 1 / 1 |
+| libsystem_containermanager | closed | 423 | 349 | 74 | - | - | 1 / 1 |
 | libsystem_sanitizers | closed | 57 | 0 | 57 | - | - | 1 / 1 |
 | libsystem_secinit | closed | 5 | 0 | 5 | - | - | 1 / 1 |
 | libsystem_featureflags | closed | 2 | 0 | 2 | - | - | 1 / 1 |
@@ -234,7 +234,30 @@ libsystem_c, libsystem_trace, libsystem_malloc and libSystem.B import nothing th
 * **Still missing** (names): libsystem_containermanager (423), libsystem_networkextension (188), libsystem_eligibility (18),
   libsystem_symptoms (10), libsystem_darwindirectory (3), dnssd (16: newer SPI that the published mDNSResponder does not
   contain), dyld (68), commonCrypto (23).
-* libsystem_containermanager, analysed but not written: 764 functions; the XPC protocol is a `Command` number plus
+* (superseded, see the containermanager section below) libsystem_containermanager, analysed but not written: 764 functions; the XPC protocol is a `Command` number plus
   dictionary keys (create/lookup 0x26, query 0x27, delete 3, references 0x2f, info 0x33, and about 30 single calls).  Query
   replies of Apple's daemon carry serialised sets (`CSet` with a `SROM` string table and a perfect hash), which the client
   has to decode.
+
+## libsystem_containermanager (2026-12-25)
+
+`libsystem/src/closed/containermanager`, 349 of 423 exports, written from the decompiled library of macOS 26.7.2.
+
+Wire and formats (all verified against Apple's library and daemon on the Mac):
+
+* XPC dictionary with `Command`: 2 replace, 3 delete, 4 reclaim, 5/6 set/get info value, 8 recreate, 9 regenerate UUID, 10 delete by identifier, 11/12 delete content,
+  18-20 code signing info, 21 data protection, 22 restored container, 23 disk usage, 24/30 migration, 26 shared content, 28/29 user managed assets, 32 personas,
+  33/34 flush caches, 35 sandbox extension, 36 bundle lookup, 37 repair, 38 app group by identifier, **39 query** (all `container_create_or_lookup_*`), 44 from path,
+  45 to 49 (background tasks, references), 50 authorize, 51 info. (Earlier notes here gave some of these as hexadecimal of the wrong value.)
+* Errors: `ReplyErrorExtended {ErrorType, ErrorCategory, ErrorPOSIXErrno, ErrorPath, ErrorMessage}`.
+* Query reply: `ReplyContainerSet` (data: `CSet` header, 24-byte entries of UUID, class and flags, uid, then an `SROM` string table of 6 strings per entry; Apple's
+  daemon adds a perfect hash and stores equal strings once, ours writes a plain table and Apple's reader accepts it), `ReplyContainerTokens`, `ReplyContainerInfos`,
+  `ReplyFlags`, `ReplyGeneration`.
+* Serialised references `CmCo:1:class:uid:uuid:T:base64(identifier):base64(path component):base64(persona)`.
+
+Checks: `test/closed.sh OUT containermanager` on the Mac: 107 identical lines (pure functions, sets and references written by one library and read by the other,
+queries to Apple's daemon).  Under darwinator on the lab VM (dylib loaded by path, Apple's cache) the same lines except the daemon calls, which fail with error 51
+there because no containermanagerd runs.
+
+Not written: `container_traverse_*`, `container_paths_*`, `container_perfect_hash_*`, log replication and the test seams (used by containermanagerd itself).  The
+library therefore must not replace the cache's copy where Apple's containermanagerd runs.
