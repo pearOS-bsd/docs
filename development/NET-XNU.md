@@ -1,10 +1,10 @@
 # The network interface of XNU on FreeBSD (darwinator `net_xnu_*`)
 
-Written 2026-12-23.  Code: `darwinator` branch `feat/net-xnu`, files `src/net_xnu.h`, `net_xnu_route.c`, `net_xnu_ioctl.c`, `net_xnu_rtsock.c`, `net_xnu_kev.c`, `net_xnu_sockopt.c`, `net_xnu_ifreq_tab.h`; tests `tests/c/netxnu.c` (CI, 15 checks) and `tests/net/` (comparison with a Mac).  Part (B), Apple's `configd` on top of this: [CONFIGD.md](CONFIGD.md).
+Code: `darwinator`, files `src/net_xnu_*.c`, `net_xnu.h`, `net_xnu_ifreq_tab.h`; tests `tests/c/netxnu.c` (CI, 15 checks) and `tests/net/` (comparison with a Mac).  Apple's `configd` on top of this: [CONFIGD.md](CONFIGD.md).
 
 ## Why
 
-A program of macOS never asks FreeBSD's kernel for the network: it asks XNU's, with XNU's numbers and structures.  The request numbers carry the size of the argument (`_IOWR('i', 17, struct ifreq)`), XNU's `struct ifreq` is 32 bytes and FreeBSD's 40, so a Darwin request number is never a FreeBSD one.  Apple's `getifaddrs()` (Libinfo) asks `sysctl(CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST, 0)` and reads messages of XNU's layout; `ifconfig`, `netstat`, `route`, `scutil`, `configd` do the same.  Before this work a Mach-O `ifconfig` failed at its first call (`getifaddrs: No such file or directory`).  The owner's design: bring XNU's interface to FreeBSD inside `darwinator`, so that Apple's own code (the programs from the Mac, later `configd` and its plug-ins built from Apple's source) runs unmodified.
+A program of macOS never asks FreeBSD's kernel for the network: it asks XNU's, with XNU's numbers and structures.  The request numbers carry the size of the argument (`_IOWR('i', 17, struct ifreq)`), XNU's `struct ifreq` is 32 bytes and FreeBSD's 40, so a Darwin request number is never a FreeBSD one.  Apple's `getifaddrs()` (Libinfo) asks `sysctl(CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST, 0)` and reads messages of XNU's layout; `ifconfig`, `netstat`, `route`, `scutil`, `configd` do the same.  darwinator brings XNU's interface to FreeBSD, so that Apple's own code (the programs from the Mac, `configd` and its plug-ins built from Apple's source) runs unmodified.
 
 How the translation is built: each Darwin call is read, FreeBSD's real stack is asked (a sysctl through `kernel_sysctl`, `ifunit_ref`, `kern_ioctl` with FreeBSD's structure, the interface list under the net epoch), and the answer is rebuilt in XNU's form.  Where FreeBSD has no state for something (the "functional type" of an interface, the link quality metric, wake flags ...) the answer is what macOS 26.7.2 answers on an Ethernet interface or on the loopback, measured with `tests/net/ioprobe.c` (table `src/net_xnu_ifreq_tab.h`, made by `tests/net/gen-ifreq-table.py`; these are our measurements).
 
@@ -15,15 +15,16 @@ How the translation is built: each Darwin call is read, FreeBSD's real stack is 
 * The messages as the Mac sends them: `tests/net/rtdump.c` (prints every message of `NET_RT_IFLIST`, `IFLIST2`, `DUMP`, `DUMP2` field by field) run on macOS and on pearOS; golden output in `tests/net/golden/`.  Findings that are easy to get wrong: sockaddrs are padded to 4 bytes (FreeBSD: 8); an IPv4 netmask is cut after its last non-zero byte (length 5 for /8, 7 for /24, 0 for the default route); a `sockaddr_dl` is at least 20 bytes; the scope of a link-local IPv6 address is inside the address (`fe80:5::1`) and `sin6_scope_id` is 0; `IFLIST2` appends the multicast groups of an interface as `RTM_NEWMADDR2` after its addresses; `RTM_GET` of a default route has flags `UGScg` (cloning and global); Ethernet interfaces carry the flag `0x20`, which `ifconfig` prints as `SMART`.
 * `ioprobe` calls every read-only interface ioctl with XNU's numbers on an Ethernet interface and the loopback: result, errno (102 = `EOPNOTSUPP`, which is 45 on FreeBSD: the tests of macOS programs compare with 102, so the translation hands it over as 102) and the first bytes; golden output for the Mac in `tests/net/golden/mac-ioprobe-*.txt`.
 
-## What the Apple programs show (lab: private VM from the ISO, `darwinator` of this branch)
+## Apple programs
 
-| Apple program (taken from the Mac) | before | now |
-|---|---|---|
-| `ifconfig`, `ifconfig -a` | `getifaddrs: No such file or directory` | prints interfaces, flags (`UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST`), options, ether, inet, inet6 with `scopeid`, `nd6 options`, `media`, `status` in the Mac's layout |
-| `netstat -rn` | `sysctl: net.route.0.0.dump estimate: No such file or directory` | the routing tables as on the Mac (`UGScg`, `UCS`, `link#N`), IPv4 and IPv6 |
-| `route -n get default`, `route -n get 127.0.0.1`, `route add/delete -net`, `-inet6` | `writing to routing socket: Invalid argument` | the same lines as the Mac, `add net 192.168.77.0: gateway 10.0.2.2`, `delete net` |
-| `ping` | `setsockopt(SO_TRAFFIC_CLASS: Protocol not available`, then a busy loop in `select` | replies from 127.0.0.1, 10.0.2.2, `localhost` |
-| `netstat -i` | `sysctl IFDATA_SUPPLEMENTAL: No such file or directory` | works after the `net.link.generic` answers (this branch, last commits; see the matrix for what is in it) |
+Apple's programs from the Mac, run on pearOS with this module:
+
+| program | works |
+|---|---|
+| `ifconfig`, `ifconfig -a` | interfaces, flags, options, ether, inet, inet6 with `scopeid`, `nd6 options`, `media`, `status` in the Mac's layout |
+| `netstat -rn`, `netstat -i` | routing tables as on the Mac (`UGScg`, `UCS`, `link#N`), IPv4 and IPv6; interface counters |
+| `route get`, `route add/delete -net`, `-inet6` | the same lines as the Mac |
+| `ping` | replies from 127.0.0.1, the gateway, `localhost` |
 
 ## Matrix
 
@@ -77,7 +78,7 @@ Who calls it on a Mac (26.7.2, imports of the dyld cache and of the programs on 
 
 ### PF_SYSTEM (`net_xnu_kev.c`)
 `socket(32, SOCK_RAW, SYSPROTO_EVENT)`: **done** for `KEV_NETWORK_CLASS`: `KEV_DL_IF_ATTACHED / IF_DETACHING / IF_DETACHED / LINK_ON / LINK_OFF / SIFFLAGS`, `KEV_INET_NEW_ADDR / ADDR_DELETED` (52-byte `kev_in_data`), `KEV_INET6_NEW_USER_ADDR / NEW_LL_ADDR / ADDR_DELETED` (168-byte `kev_in6_data`), from FreeBSD's eventhandlers (`ifnet_arrival_event`, `ifnet_departure_event`, `ifnet_link_event`, `ifnet_event`, `ifaddr_event_ext`).  `SIOCSKEVFILT`, `SIOCGKEVFILT`, `SIOCGKEVID`, `FIONBIO`, `FIONREAD`, `poll`, `kqueue` (EVFILT_READ), `read`, `recv`, `recvfrom`, `recvmsg` work.  The sizes match `layout.mac.txt` (header 24 + data).  **Not done:** `KEV_DL_SIFMTU/SIFMEDIA/ADDMULTI/DELMULTI/LINK_QUALITY_METRIC_CHANGED/...`, `KEV_INET_CHANGED_ADDR`, `SIFDSTADDR/BRDADDR/NETMASK`, `KEV_INET6_DEFROUTER`, `ARPCOLLISION`, `KEV_NETPOLICY`, `KEV_SYSTEM_CLASS` (`KEV_CTL_*`, `KEV_SOCKET_*`), vendor lookup (`SIOCGKEVVENDOR`), posting from user space.  Of `SYSPROTO_CONTROL` only `com.apple.net.netagent` is done (see NECP above); `com.apple.net.utun_control`, `com.apple.net.necp_control` and `com.apple.network.statistics` are **not**.
-Note: before this work `socket(32, ...)` reached FreeBSD's `AF_NETGRAPH` (also 32), which has the same protocol numbers.
+Note: FreeBSD's `AF_NETGRAPH` is also 32 and has the same protocol numbers, so this call must be caught before it reaches FreeBSD.
 
 ### BPF and protocol attach (`net_xnu_bpf.c`, `net_xnu_ioctl.c`)
 Used by IPConfiguration ([CONFIGD.md](CONFIGD.md)).  `/dev/bpf` opened by a Mach-O program reads XNU's `bpf_hdr` records; `BIOCSETIF`/`BIOCGETIF` take XNU's 32-byte `ifreq`; `BIOCSETTC` is accepted.  `SIOCPROTOATTACH`/`DETACH`, `SIOCLL_START`, `SIOCAUTOCONF_START`/`STOP`, `SIOCSIFINFO_FLAGS`, `SIOCSDEFIFACE_IN6`, the net signature, interface order, auto-address, ARP link-local and QoS marking requests are answered.  `sendmsg`/`recvmsg` translate the address family of `AF_INET6` (XNU 30, FreeBSD 28); `kern.hostname` can be written.  Test: `tests/c/bpf.c` (13 checks).
@@ -85,13 +86,13 @@ Used by IPConfiguration ([CONFIGD.md](CONFIGD.md)).  `/dev/bpf` opened by a Mach
 ### Not translated at all
 the BPF requests not named above, `arp` and `ndp` tools (`SIOCGNBRINFO_IN6`, the `RTF_LLINFO` route messages for single entries), `pf` (`/dev/pf`, `DIOC*`: different ioctl layer), IPsec (`PF_KEY`), `AF_NDRV`, the interface names (see below), `getsockopt(TCP_CONNECTION_INFO)`, `net.inet.*.stats`, `utun`.
 
-## Interface names (decided by the owner 2026-12-23: en0 from the moment the interface appears, in the kernel)
+## Interface names (en0, set in the kernel)
 
-`src/net_xnu_names.c`: darwinator hooks `ifnet_arrival_event` and renames every Ethernet-type interface of a real kind (and the `wlan` clones: Wi-Fi) with FreeBSD's own `if_rename()` to `en<N>`, N the lowest free number; virtual kinds keep their names (`lo`, `bridge`, `vlan`, `lagg`, `tap`, `epair`, `gif`, `stf` ...).  When the module loads after the interfaces exist, the existing ones are renamed once at load: wired first, Wi-Fi after them, each in FreeBSD's attach order.  That is how macOS numbers them (measured on the Mac VM: the one built-in Ethernet is `en0`, `IOBuiltin` yes, `IOPrimaryInterface` yes; macOS gives the BSD prefix `en` and the lowest free unit in `IONetworkStack`, boot order for the built-in ones, arrival order for USB adapters; Wi-Fi on a laptop is `en0` because there is no built-in Ethernet).  `kern.darwinator.if_names=0` turns it off.  Checked on the private VM: `vtnet0` became `en0` at module load, Apple's `ifconfig en0`, `netstat -rn` (`default 10.0.2.2 UGScg en0`) and the IOKit registry show `en0`; native FreeBSD tools see `en0` too (rc `ifconfig_DEFAULT` is name-free; the Wi-Fi script and Control Center were changed to find the card by its parent interface, not by the `wlan` prefix).  **Not done:** persistence by MAC address (`NetworkInterfaces.plist`: a NIC keeps its name across boots whatever the attach order; Apple's InterfaceNamer asks `IONetworkStack` for names), the Wi-Fi-before-Ethernet order of a laptop (here: wired first), a rename that `devd`-started DHCP configuration for the old name would miss (rc is to be replaced by launchd).
+`src/net_xnu_names.c`: darwinator hooks `ifnet_arrival_event` and renames every Ethernet-type interface of a real kind (and the `wlan` clones: Wi-Fi) with FreeBSD's own `if_rename()` to `en<N>`, N the lowest free number; virtual kinds keep their names (`lo`, `bridge`, `vlan`, `lagg`, `tap`, `epair`, `gif`, `stf` ...).  When the module loads after the interfaces exist, the existing ones are renamed once at load: wired first, Wi-Fi after them, each in FreeBSD's attach order.  That is how macOS numbers them (measured on the Mac VM: the one built-in Ethernet is `en0`, `IOBuiltin` yes, `IOPrimaryInterface` yes; macOS gives the BSD prefix `en` and the lowest free unit in `IONetworkStack`, boot order for the built-in ones, arrival order for USB adapters; Wi-Fi on a laptop is `en0` because there is no built-in Ethernet).  `kern.darwinator.if_names=0` turns it off.  Checked on the private VM: `vtnet0` became `en0` at module load, Apple's `ifconfig en0`, `netstat -rn` (`default 10.0.2.2 UGScg en0`) and the IOKit registry show `en0`; native FreeBSD tools see `en0` too (the Wi-Fi script and Control Center find the card by its parent interface, not by the `wlan` prefix).  **Not done:** persistence by MAC address (`NetworkInterfaces.plist`: a NIC keeps its name across boots whatever the attach order; Apple's InterfaceNamer asks `IONetworkStack` for names), the Wi-Fi-before-Ethernet order of a laptop (here: wired first), a rename that `devd`-started DHCP configuration for the old name would miss.
 
 ## IOKit registry nodes of the interfaces (`net_xnu_ioreg.c`, `mach_ipc.c`)
 
-The registry now has `IONetworkStack` (below `IOResources`) and, for each Ethernet interface, an `IOEthernetController` with an `IOEthernetInterface` named like the interface.  Properties as the Mac's `en0` (compared with `ioreg -r -c IOEthernetInterface -l` on the Mac VM): `BSD Name`, `IOInterfaceNamePrefix`, `IOInterfaceType` 6, `IOInterfaceUnit`, `IOPrimaryInterface`, `IOBuiltin`, `IOMACAddress`, `IOLocation`, `IOMaxTransferUnit`, `IOInterfaceFlags`, `IOInterfaceState`, `IOControllerEnabled`, `IOLinkActiveCount`, `IOMediaAddressLength`, `IOMediaHeaderLength`; matching by class and by BSD name.  **Not done:** `IONetworkStackUserClient` (the methods InterfaceNamer calls to register interfaces), first-match / interest notifications when an interface arrives or goes (the kernel events of `net_xnu_kev.c` are the source), `IORequiredPacketFilters`, `IOMulticastAddressList`, `IONetworkData` statistics, the `IORegistryEntryGetName` family that `ioreg` needs for its tree (pre-existing: `ioreg` fails on every node, also on `IOSurfaceRoot`).
+The registry now has `IONetworkStack` (below `IOResources`) and, for each Ethernet interface, an `IOEthernetController` with an `IOEthernetInterface` named like the interface.  Properties as the Mac's `en0` (compared with `ioreg -r -c IOEthernetInterface -l` on the Mac VM): `BSD Name`, `IOInterfaceNamePrefix`, `IOInterfaceType` 6, `IOInterfaceUnit`, `IOPrimaryInterface`, `IOBuiltin`, `IOMACAddress`, `IOLocation`, `IOMaxTransferUnit`, `IOInterfaceFlags`, `IOInterfaceState`, `IOControllerEnabled`, `IOLinkActiveCount`, `IOMediaAddressLength`, `IOMediaHeaderLength`; matching by class and by BSD name.  **Not done:** `IONetworkStackUserClient` (the methods InterfaceNamer calls to register interfaces), first-match / interest notifications when an interface arrives or goes (the kernel events of `net_xnu_kev.c` are the source), `IORequiredPacketFilters`, `IOMulticastAddressList`, `IONetworkData` statistics.  Whether `ioreg` can walk the tree is not verified (see [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md)).
 
 ## Differences that are known and left
 
@@ -100,7 +101,11 @@ The registry now has `IONetworkStack` (below `IOResources`) and, for each Ethern
 * No IPv6 on `vtnet0` by default: FreeBSD's `IFDISABLED` flag (`nd6 options=209<PERFORMNUD,IFDISABLED,DAD>`), the Mac has a link-local address on `en0` from the start (`secured`).  This is configuration, not translation.
 * The order of the addresses in `getifaddrs` follows FreeBSD's address list (the Mac prints IPv4 before IPv6 on `lo0`).
 * `kern.darwinator.net_trace=1` prints the first Darwin interface request that is not translated; `=2` all.
-* Found on the way: `select()` read Darwin's `struct timeval` (32 bit `tv_usec` plus 4 bytes of padding that are not zero) as FreeBSD's 64 bit one and failed with `EINVAL`, so every program that computes a time-out (Apple's `ping`: "`n < 0`: must be EINTR, continue") spun; fixed.  `kernel_sysctl()` (unlike `userland_sysctl`) does not set the vnet: a routing sysctl from a Darwin thread was a NULL dereference (panic) until the call was wrapped in `CURVNET_SET`.
+
+## Traps
+
+* Darwin's `struct timeval` has a 32 bit `tv_usec` followed by 4 bytes of non-zero padding; `select()` must not read it as FreeBSD's (it would fail with `EINVAL` and time-out loops spin).
+* `kernel_sysctl()`, unlike `userland_sysctl`, does not set the vnet: a routing sysctl from a Darwin thread needs `CURVNET_SET`, or it panics.
 
 ## How to run
 
