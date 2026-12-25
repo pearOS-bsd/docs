@@ -1,9 +1,5 @@
-# FakeTime (our name for FaceTime) (apps/faketime)
+# FakeTime (FaceTime)
 
-Measured on the Mac VM (vGPU, 2026-12-18): the original opens a sign-in dialog 640 x 647 and has 5 menus.
+Source: `apps/faketime`. The original without an account shows a 640 x 647 sign-in dialog and 5 menus. Ours is the same, with "Pear Account" wording. Sign In says the service is not available.
 
-## Ours
-Same dialog and menus, with "Pear Account" wording instead of "Apple Account". Sign In and "Forgot password?" show an honest "not available" alert: there is no account service.
-
-## Not written
-Calls, contacts, links. Not verified on pearOS.
+Missing: calls, contacts, links.

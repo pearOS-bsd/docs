@@ -1,34 +1,28 @@
-# UserNotificationCenter (apps/usernotificationcenter)
+# UserNotificationCenter
 
-`com.apple.UserNotificationCenter` 82, `NSUIElement`.  The alert window that `CFUserNotification` shows for other programs.  Written 2026-12-18 from the triage of the system helpers (DEFAULT-APPS.md: "role NOT covered", highest visibility).  Measured on the Mac VM (macOS 26.7.2, 1280 x 800); sources and the README are in apps `usernotificationcenter/`.
+Source: `apps/usernotificationcenter`. The window that `CFUserNotification` shows for other programs.
 
-## What the Mac does
+## On a Mac
 
-Launchd jobs (plists read on the Mac VM): `com.apple.UserNotificationCenter` (system daemon `/System/Library/CoreServices/uncd`, Mach service `com.apple.UNCUserNotification`), `com.apple.UserNotificationCenterAgent` (per user, `UserNotificationCenter.app`, service `com.apple.UNCUserNotificationAgent`) and `com.apple.UserNotificationCenterAgent-LoginWindow` (the same program in the login window session, KeepAlive).
+| job | program | service |
+|---|---|---|
+| `com.apple.UserNotificationCenter` | `uncd` | `com.apple.UNCUserNotification` |
+| `com.apple.UserNotificationCenterAgent` | `UserNotificationCenter.app` | `com.apple.UNCUserNotificationAgent` |
 
-* Client to daemon: Apple's open source `CFUserNotification.c` (`CoreFoundation/upstream/CF`): `bootstrap_look_up2("com.apple.UNCUserNotification")`, one Mach message, `msgh_id` = the CFUserNotification flags, body = 4 bytes (descriptor count 0) + an XML plist of the dictionary plus `Token` and `Timeout`, reply port = a send-once right.
-* Daemon to agent (captured with a dump server in place of the agent, Apple's `uncd` forwarding a client's request): the same message, same flags, same reply port, the plist plus `AlertSource` (the client's process name).  Flags seen: 2 caution, 3 plain, 1 note; `0x20003` plain with the secure-field bit of field 1.
-* The agent answers on the client's reply port: `msgh_id` = response flags (button 0 default, 1 alternate, 2 other, 3 cancel; a timeout of the request's `Timeout` also answers 3), body a plist (`TextFieldValues`) when there are text fields.  Check box `i` is `1 << (8 + i)`, the pop-up selection `n << 24`.
+## Protocol
 
-The window (AX tree and screen dumps through QMP, pictures `usernotificationcenter-window.png`, `-complex-window.png`, `-notice-window.png` in `~/.pear/pics/apps`): `AXSystemDialog`, level 8, 260 wide, 349 wide with text fields; an image 66 x 66 at (19, 19); header at y 99; message at y 125; then progress bar (317 wide), pop-up (319 x 26), text rows (label 61 wide, field 250 x 23), check boxes (radio buttons with the radio flag), then the buttons (230 x 30 stacked, 112 x 30 side by side).  Icons: note and stop from CoreTypes (`AlertNoteIcon`, `AlertStopIcon`), caution a yellow triangle, plain the generic application icon.
+- The client looks up `com.apple.UNCUserNotification` and sends one Mach message: `msgh_id` = flags, body = 4 zero bytes and an XML plist with `Token` and `Timeout`, reply port a send-once right. `uncd` forwards it to the agent with `AlertSource` added.
+- The reply's `msgh_id` holds the button (0 default, 1 alternate, 2 other, 3 cancel or timeout), check box `i` as `1 << (8 + i)`, pop-up choice as `n << 24`. Text field values are in a plist body.
 
-## pearOS
+## Ours
 
-`apps/usernotificationcenter` (commit `ba15008` on apps main): a Cocoa application with the raw Mach server; it serves `com.apple.UNCUserNotificationAgent` and, with `--uncd`, also `com.apple.UNCUserNotification` (pearOS has no `uncd`).  The window is an `NSAlert` with an accessory view built from the dictionary.  launchd job: `launchd/com.apple.UserNotificationCenterAgent.plist` (both names, program `/usr/libexec/pearos/UserNotificationCenter.app`).
+A Cocoa program that serves the agent name, and with `--uncd` also the daemon name. It works with Apple's client and behind Apple's `uncd`, for buttons and check boxes. Job: `launchd/com.apple.UserNotificationCenterAgent.plist`. On pearOS, Apple's CoreFoundation sends the message; this has not been run there.
 
-Both directions on the Mac VM (`test/check.sh`, eight kinds of `test/client.c`, a picture and the AX tree of each, the button pressed through System Events):
+Missing: returning typed text, `AlertTopMost`, sound, `LocalizationURL`, the login window instance.
 
-1. Apple's client (CoreFoundation of the Mac) against our program serving both names (`check.sh both`, Apple's `uncd` booted out): the eight alerts show and the responses (button, check boxes) reach the client.
-2. Apple's `uncd` against our agent (`check.sh agent`, only the agent name is ours): the same eight alerts, the same responses.
+## Related windows on a Mac, not wired
 
-The AX tree matches the Mac's (window 349 x ~344 with text fields; subrole, rows and button frames within 2 points: our text field and pop-up frames are 2 points taller than the Mac's).  Not done: the typed text coming back (buttons were pressed without typing), `AlertTopMost` over the screen saver, the sound, `LocalizationURL`, the login window instance.  **The pearOS side (checked 2026-12-18 in the sources, not run):** the image uses Apple's own CoreFoundation (`CoreFoundation/README.md`: "the image still uses Apple's CoreFoundation"), whose `CFUserNotification` already sends this Mach message to `com.apple.UNCUserNotification`; with the launchd job of `apps/usernotificationcenter/launchd` (both names) loaded by `d/darwin/launchd` the alert goes through this window, nothing to change in CF.  `CoreFoundation/src/CFUserNotification.c` (BSD-3-Clause, reconstructed by Reion Wong from reef) is the Linux-path variant (NSAlert or a D-Bus notification, no Mach ports there) and the `--apple-branches` build uses Apple's open source `upstream/CF/CFUserNotification.c` instead; it was left unchanged.  Not run on pearOS: the FreeBSD build VM (port 2222) runs another agent's launchd, and a second one would replace the bootstrap port; a test needs the job plist, WindowServer and the Mach-O builds of `usernotificationcenter` and `uncclient` (`build.sh` on the Mac).
-
-## Other alerts that are UserNotificationCenter windows (measured 2026-12-18 / 19, Mac VM)
-
-* **The TCC prompt "“X” wants access to control “TextEdit”.  Allowing control will provide access to documents and data in “TextEdit”, and to perform actions within that app."** (an Apple events request): a UserNotificationCenter window 260 x 256 at (510, 125), icon 66 x 66 (gears with a hand badge), a help button at the top right, buttons Don't Allow and Allow side by side (picture in the Character Palette screen dump).  So our `d/darwin/tccd` should ask this window (a CFUserNotification with two buttons); NOT wired: the message tccd would send for the icon, the help button and the exact keys was not captured, and it needs the UserNotificationCenter job loaded on pearOS.
-* **The encrypted disk image password prompt** (opening a `-encryption AES-128` .dmg): UserNotificationCenter window 352 x 235 at (510, 123): disk icon, bold "Enter password to access “sec.dmg”", "Password:" field, check box "Remember password in my keychain", Cancel and OK.  That is the role of DiskImages UI Agent for passwords (a text field plus a check box, both kinds are in `apps/usernotificationcenter/test/client.c`).
-
-## Measured for the next helpers (not written)
-
-* **Problem Reporter** (the crash dialog; `ReportCrash` agent starts it through `openApplicationAtURL:configuration:` with a custom Apple event, `com.apple.ProblemReporter`, preference `com.apple.CrashReporter` `DialogType`): started for a crashing GUI app 4 s after the crash.  Window "Problem Report for Crashy" 520 x 195 at (380, 156), a title with the proxy icon of the `.ips` file, caution icon 66 x 66, bold "<App> quit unexpectedly.", the text "Click Reopen to open the application again. This report will be sent automatically to Apple.", a disclosure triangle "Comments", buttons `?` (help, 26 x 26), Show Details, OK, Reopen (105 x 26); picture `problemreporter-window.png`.  The Apple event's class and id were not captured.
-* **PowerChime** (job `com.apple.powerchime`, `LSUIElement`, started by notifyd `com.apple.system.powersources.source`): strings of the binary: plays `connect_power.aif` on AC attach (`handlePowerAttach`, `ChimeOnAllHardware` / `ChimeOnNoHardware` defaults of `com.apple.PowerChime`, needs an `InternalBattery` otherwise), keeps a display wake assertion while it plays, shows a battery HUD (`BatteryWindow`, BatteryUIKit) on attach; a notify post on the VM did not start it (no battery).
+- The Apple events permission prompt (Don't Allow, Allow): `tccd` should ask through this window.
+- The encrypted disk image password prompt.
+- Problem Reporter: a 520 x 195 window "<App> quit unexpectedly." with Show Details, OK, Reopen; preference `com.apple.CrashReporter` `DialogType`.
+- PowerChime (`com.apple.powerchime`): plays `connect_power.aif` when AC is attached.

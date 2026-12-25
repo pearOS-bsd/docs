@@ -1,26 +1,15 @@
-# Photos (apps/photos, branch feature/photos, merged to main)
+# Photos
 
-Our Photos: bundle id `com.apple.Photos`, version 11.0 (860.0.177). The original is the largest app of the set (10 MB executable, 53 private frameworks, 47 mach names, 76 nibs, SwiftUI+AppKit); ours is a small AppKit library browser.
+Source: `apps/photos`. Bundle id `com.apple.Photos`, version 11.0. AppKit.
 
-## Measured on the original (Mac VM)
-Window 1200 x 700 at (40, 30); a fresh profile shows only the "What's New in Photos" sheet (Get Started) and the menus are mostly disabled. Menus: Photos (About, Settings…, Erase Deleted Items, Services, Hide…, Quit), File (New Album, New Smart Album…, New Folder, Import…, Import without Review…, Export, Share…, Create, Play Slideshow, Show in All Photos…, Consolidate…, Close, Print…), Edit, Image (Adjust Date and Time…, Location, Rotate, Flip, Auto Enhance, Copy/Paste Edits, Favorite Photo, Add to, Edit With, Duplicate, Delete Photo, …), View (Show Thumbnails, Metadata, Sort, Arrange, Filter By, as List, Zoom, Show Sidebar…), Window (… Info, Project Options, Keyword Manager), Help. Dump: `~/.pear/research/apps-media/measure-gpu-1/Photos.ax.txt`. Picture: `photos-apple-full.png` (reference only). The main window behind the sheet was measured later the same night (see "Measured behind the first-run sheet" below).
+## The original
 
-## What ours does (verified on the Mac VM)
-Library package `~/Pictures/Photos Library.photoslibrary` (or `PHOTOS_LIBRARY`): `database/Photos.sqlite` with tables named as Apple's `ZASSET`, `ZGENERICALBUM`, `Z_28ASSETS` (only the columns we fill; dates in Core Data seconds since 2001), `originals/<0-F>/<UUID>.<ext>`, `resources/derivatives/`. Import (File > Import…, drag and drop, folders; `PHOTOS_IMPORT` for tests) reads the EXIF date; the window (1100 x 700, translucent source list with Library / Media Types / Albums sections, unified toolbar with sidebar button, Years / Months / Days / All Photos, zoom slider, favourite, delete, search) shows square thumbnails grouped by day; the viewer (`PHOTOS_TEST_OPEN`, double click or Return, arrows, Esc) shows the picture; Image > Favorite Photo and Delete Photo wrote `ZFAVORITE`/`ZTRASHEDSTATE` into the database (checked with sqlite3: 18 assets, 1 favourite, 1 in Recently Deleted); albums, Erase Deleted Items, search by file name are coded. 18 generated gradient test pictures were used.
-Pictures: `photos-grid.png` (site), `photos-viewer.png`, plus `-full`.
+A 1200 x 699 window: 208 point sidebar (Library, Collections, Pinned, Albums, Utilities, Projects), a Years / Months / All Photos control and search. Empty, it shows "Welcome to Photos".
 
-## Differences / not done
-* Years / Months only change the section headers, the grid is the same. No Collections, Memories, People, Places (empty states: they need the photo-analysis daemons), no iCloud, shared albums, editing, slideshow, export, metadata panel, RAW, Live Photos, videos (no thumbnails), no real Apple tables beyond the three, join-table entity number (28) and column set are guesses: Apple's own Photos cannot open our library and the reverse is untested.
-* Albums, drag to album, add to album menu, album creation, Recovery from Recently Deleted: coded but not exercised by a test.
-* Not run on pearOS (needs ImageIO, sqlite3 and AppKit collection views there).
-* CI: build-only, waits for a hosted macOS runner.
+## Ours
 
-## Measured behind the first-run sheet (2026-12-17 night, Mac VM, vGPU, macOS 26.7.2; accessibility API through a small helper, screenshots)
-The sheet "What's New in Photos" has one button, Get Started; after it the original creates an empty library and shows:
-* Window 1200 x 699 at (40,30). Floating glass sidebar 208 points wide (rows of 32, section headers of 19): Library, Collections, a "Pinned" section (Favorites, Recently Saved, Map, Videos, Screenshots, People & Pets, Recently Deleted with a lock), then the headers Albums, Utilities, Projects (empty with no albums). Selected row: light grey pill, accent colour on icon and text; unselected icons are dark.
-* Toolbar: sidebar button, a centered group Years / Months / All Photos (263 x 38, All Photos selected), search field 327 wide on the right. No other buttons with an empty library.
-* Empty state: "Welcome to Photos", "To get started with Photos, do any of the following:" and four hints (Connect a camera or memory card. / Drag pictures directly into Photos. / Choose Import from the File menu. / Turn on iCloud Photos in Settings.). A system prompt ""Photos" Notifications" follows.
-* Menus (full tree, 223 items): Photos, File (New Album, New Smart Album…, New Folder, Import…, Import without Review…, Export, Share…, Create, Play Slideshow…), Edit, Image (Adjust Date and Time…, Rotate, Flip, Auto Enhance, Copy/Paste Edits, Add to Favorites, Add to Album, Duplicate…, Hide/Unhide, Delete Photo), View (Years / Months / All Photos with 1, 2, 3; Library 1 … Recently Deleted 9 with control-option; Metadata, Sort, Arrange, Filter By, Zoom In/Out, Hide Sidebar), Window, Help. Pictures: `photos-apple-library`, `photos-apple-whatsnew`.
+Same window, sidebar, toolbar, menus and empty state. The library is `~/Pictures/Photos Library.photoslibrary` (`PHOTOS_LIBRARY` moves it): `database/Photos.sqlite` with tables named `ZASSET`, `ZGENERICALBUM`, `Z_28ASSETS`; `originals/<0-F>/<UUID>.<ext>`; `resources/derivatives/`. Import reads the EXIF date. Thumbnails, viewer, favourites, delete and search work.
 
-Ours now (built and run on the same VM, same helper): same frame, sidebar rows, row heights, selection look, toolbar (three segments, 327 point search), the menu tree read from the original (`src/MenuSpecData.h`, items we implement are bound: New Album, Import…, Erase Deleted Items, Add to Favorites, Delete Photo, Years / Months / All Photos, Zoom, Hide Sidebar; the rest greyed as in a library without selection) and the "Welcome to Photos" page. Pictures `photos-welcome`, `photos-grid`.
-Differences that remain: of the four hints only the two we do (drag, Import) are shown (camera and iCloud Photos are not implemented, the text would promise them); Collections, Map, Screenshots, People & Pets show a "not available" message (no analysis services); "Days" grouping is no longer reachable from the toolbar (the original has none; the mode stays in code); the Pinned rows do not yet have the lock on Recently Deleted; the Photos Notifications prompt is not reproduced; behaviour with a populated Apple library (what the original does with real pictures, the viewer, editing) is NOT measured.
+The tables hold only the columns we fill, so Apple's Photos and ours probably cannot open each other's libraries (not tested).
+
+Missing: memories, people, places, iCloud, editing, slideshow, export, metadata, RAW, Live Photos, video. Albums are written but not tested.

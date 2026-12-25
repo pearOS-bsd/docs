@@ -1,9 +1,7 @@
-# Accessibility Tutorial (apps/accessibilitytutorial)
+# Accessibility Tutorial
 
-Measured on the Mac VM (vGPU, 2026-12-18): window "Voice Control Tutorial" 960 x 552, home page, 6 menus.
+Source: `apps/accessibilitytutorial`.
 
-## Ours
-The home page and the menus match.
+The original opens a 960 x 552 window "Voice Control Tutorial" with a home page and 6 menus. Ours has the same home page and menus, but the home button is on the right (the original's is on the left).
 
-## Not written
-The lessons and the lower grid rows were not measured or written; the home button and the cards are disabled. The home button is on the right in ours (the original: left). Not verified on pearOS.
+Missing: the lessons and the lower grid rows. The home button and the cards are disabled.

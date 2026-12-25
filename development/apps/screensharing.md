@@ -1,9 +1,3 @@
-# Screen Sharing (apps/screensharing)
+# Screen Sharing
 
-Measured on the Mac VM (vGPU, 2026-12-18): window 715 x 487 at (282,83), sidebar with "All Connections" and "Network", toolbar, 6 menus.
-
-## Ours
-Window, sidebar, toolbar and menus match.
-
-## Not written
-Connections (VNC) and Network (Bonjour); the "+" button says so. Not verified on pearOS.
+Source: `apps/screensharing`. Window 715 x 487 with All Connections and Network. Ours matches the window and menus. VNC connections and Bonjour browsing are not written.

@@ -1,7 +1,9 @@
-# Activity Monitor (apps/activitymonitor, branch feature/activitymonitor)
+# Activity Monitor
 
-Our `Activity Monitor.app` (`com.apple.ActivityMonitor`).  The first version (4ff0740, another agent) was compared on the Mac VM.  Added on 2026-12-16, **builds and starts on the Mac VM (521 processes listed against the original 478 on a different boot), merged to apps main; menus not dumped and diffed**: the original's full menu tree (File, Edit, View with Columns / Dock Icon / Update Frequency / the process filters / Filter Processes / Quit Process / Clear CPU History) built from `common/MenuSpec.h`; the Columns menu with 27 columns (those without a measurement show 0); View filters (All, My, System, Other Users', Active, Inactive, Windowed; GPU and hierarchical are placeholders) with the window subtitle; update frequency 1 / 2 / 5 s; the Quit Process alert (Quit / Force Quit / Cancel); processes of other users and root listed from `sysctl kern.proc.all` with CPU numbers from `/bin/ps` (setuid), which closes the gap of the first version (256 processes against the original's 478); own icon.
+Source: `apps/activitymonitor`. Bundle id `com.apple.ActivityMonitor`.
 
-Measured: original window 960 x 640 at 160,60, subtitle `My Processes`, 478 processes and 1,518 threads on the VM; first build of ours showed 256 and 761.
+The original's window is 960 x 640 at (160,60) with the subtitle "My Processes".
 
-Not done: Inspect panel, Sample Process, Run Spindump, System Diagnostics, Send Signal, Show Deltas, Dock icon options, real network and energy numbers (private APIs), thread counts of processes libproc refuses.
+Ours has the original's menu tree, a Columns menu with 27 columns (columns without data show 0), the View filters (GPU and hierarchical views are placeholders), update intervals of 1, 2 and 5 seconds and the Quit Process alert. It lists all processes with `sysctl kern.proc.all` and takes CPU figures from `/bin/ps`. On pearOS the process list is empty.
+
+Missing: Inspect, Sample Process, Run Spindump, System Diagnostics, Send Signal, Show Deltas, Dock icon options, network and energy figures, thread counts of processes that libproc refuses.

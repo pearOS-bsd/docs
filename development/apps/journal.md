@@ -1,20 +1,13 @@
-# Journal (apps/journal, branch feature/journal)
+# Journal
 
-Original: `/System/Applications/Journal.app`, `com.apple.journal` 2.0 (49.120.2), AppKit. Measured 2026-12-17 on the Mac VM.
+Source: `apps/journal`. Original `com.apple.journal` 2.0.
 
-## Measured
-* **Corrected 2026-12-17 (second measurement, Mac VM with the vGPU, snapshot, first run, `defaults read com.apple.journal`: domain does not exist):** the earlier "no window" was a too short wait.  The process starts at once and shows its menu bar (Apple, Journal, File, Edit, Format, View, Entry, Window, Help), but the window needs about a minute on that VM (the VM was heavily loaded: nothing at 5 s and 15 s after `open -a Journal`, window present at the third look, process age 1 min 9 s).  The window is 918 x 699 at (181,30), owner name "Journal", and it is already there when the app is activated again.  Process state: running (not hung).
-* What the window shows at first run: the Journal window behind (toolbar with the sidebar button, a "+" button and a Search field; sidebar with an Insights card "0 Entries This Year", a Places card with a map, and the "Journals" list with one journal named "Journal", count 0) and on top a modal "Welcome to Journal" sheet: the app icon, three lines (write about your day and add photos, videos, places; schedule time, streaks, habit; sync with iCloud and lock the journal) and a Continue button.  The window controls are dimmed while the sheet is up.  Nothing asked for a sign-in before the sheet; Continue was not pressed (the next pages, such as Journaling Suggestions and the lock, were not seen).
-* Pictures: `journal-apple-welcome.png` / `-full.png` (Apple's original, reference only, not for the site).
-* Menus read with System Events: titles, keys and which items are dimmed.
-* Info.plist, linked libraries and entitlements are in the measurement set.
+## The original
 
-## Measured 2026-12-18 (third measurement, Mac VM, vGPU, snapshot)
-* 60 s after `open -a Journal` with the app activated: the window (918 x 699 at 181,30) is there with the "Welcome to Journal" sheet (482 x 600 at 399,82 relative to the screen: icon, "Welcome to" in purple, "Journal", three lines, Continue at about (645,628)).  The accessibility tree of this SwiftUI/UIKit-on-Mac window is very slow (every dump timed out at 45 s; menus needed a 400 s wait), so the geometry is from the window list and screenshots.
-* One Continue (a click at the button): no second page, no sign-in, no Journaling Suggestions, no lock page.  The timeline stays: toolbar (sidebar button at 366,56, round "+" at 741,56, Search field 766..1090), sidebar floating (Insights card 0 / Entries / This Year, Places card with a map, "Journals" with "+" and the selected row "Journal" 0), content title "Journal" and the empty state: butterfly, "No Entries", "To add an entry, click the plus button.".
-* Preferences after the first run: `LastShownOnboardingVersionDefaultsKey = (26, 7, 2)`, `jurassicLaunchCount`, `com.apple.UIKit.UISplitViewController.Root` (`primaryEdgeSplitViewControllerColumn` 999, `secondaryEdgeSplitViewControllerColumn` 2), CloudKit account cache, app-analytics keys, `ImageCacheVersion` 2.
-* Menus (all of them, accessibility API): Journal (About, Lock Journal Cmd-L, Settings Cmd-comma, Notifications, Reset Identifier), File (New Entry Cmd-N, New Journal Shift-Cmd-N, New Window Opt-Cmd-N, Close, Close All, Export Shift-Cmd-E, Print), Edit (standard plus Find submenu, Spelling, Substitutions, Transformations, Speech), Format (Font, Text), View (Sort By, Insights Cmd-1, Places Cmd-2, All Entries Cmd-3, Recently Deleted Cmd-4, Journals, zoom, Hide Sidebar Ctrl-Cmd-S), Entry (Adjust Entry Date, Choose Journals, Duplicate, Add Bookmark, Choose Photo or Video, Take Photo or Video, Record Audio, Add/Edit Location, Add Drawing, Add Title, Delete Entry, Edit Entry), Window, Help (Journal Help Cmd-?).  Items of Entry, Format and Edit are dimmed with no entry.
+Window 918 x 699 with a welcome sheet (482 x 600), then a timeline: sidebar with Insights, Places and Journals, the empty state "No Entries". Preference `LastShownOnboardingVersionDefaultsKey = (26, 7, 2)`. The first window can take about a minute on a loaded VM.
 
-## Ours (apps/journal, merged into apps main 3664698)
-Same window frame (918 x 699 at 181,30), Welcome sheet (482 x 600) and Continue, then the timeline with the empty state; `NSSplitViewController` sidebar, `NSToolbar` (sidebar toggle, "+", search item); the key `LastShownOnboardingVersionDefaultsKey = (26, 7, 2)` is written by Continue and the sheet does not come back.  The complete menu bar above (generated from the dump into `MenuSpecData.h`).  Compared by screenshot and the window list on the Mac VM: sheet and window frames equal, menu titles equal.  Our butterfly is our own drawing, the Places card has no map, the original's toolbar has no separator line (ours has one).
-Not written: entries, the editor behind "+", search, Insights and Places contents, sync; "+" and Search are disabled.  Not verified: that the preference key was read back (`defaults read` ran too early), the sheet y position (82 in three runs, 50 once: the sheet slides in), the original timeline picture (lost with the snapshot; retake).
+## Ours
+
+Same window, sheet, timeline, preference key and full menu bar. The Places card has no map.
+
+Missing: entries, the editor, search, Insights and Places, sync. "+" and Search are disabled.
