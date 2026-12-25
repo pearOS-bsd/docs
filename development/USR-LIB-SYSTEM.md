@@ -77,7 +77,7 @@ SystemConfiguration, libbsm (1 each).
 
 ## The full root (2026-12-25, later)
 `libsystem/tools/full.sh` builds every library we have with `PEAR_EXTERNAL=1`, dyld, libobjc, libc++ and a `libSystem.B` that
-re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` c72d5fa):
+re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` 5f3b858 on main, README commits aside):
 
 | library | source | Apple | ours | missing | commands need / missing | boot need / missing | libSystem init imports / missing |
 |---|---|---|---|---|---|---|---|
@@ -133,7 +133,7 @@ re-exports all of `/usr/lib/system`.  Table of that root (`libsystem` c72d5fa):
   libraries alone: 463 of 869 cases identical to macOS.  329 of the 406 failures (of the 822 cases in the report) are a
   library outside libSystem that we do not build (libutil, libbz2, libxo, libmd, libedit, libncurses); the rest looked at are
   host differences (host name, user, file system order) and commands not on the path.
-* **Open at c72d5fa**: `libsystem_darwin` imports `_os_trace_basesystem_storage_available` and no library exports it (it is
+* **Open on `main`** (`libsystem_trace` is on branch `feat/libsystem-trace`): `libsystem_darwin` imports `_os_trace_basesystem_storage_available` and no library exports it (it is
   `libsystem_trace`'s); the full root does not start until it is there.
 * **Fixed by the boot test**: libpthread was built with the alloc-once key of libxpc (1; Apple's is 16), so `fork()` crashed in
   any process with libxpc once something had called `pthread_atfork`; libdispatch did not load libobjc.
