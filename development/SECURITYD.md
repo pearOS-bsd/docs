@@ -1,136 +1,106 @@
-# secd: the keychain daemon (`com.apple.securityd.xpc`) running on pearOS
+# secd: the data protection keychain (`com.apple.securityd.xpc`)
 
-Repository `Security` (merged into main as of Security `0fa509c`; this page was written on branch `feat/secd-run`).  Earlier rounds: [TRUSTD-SECD.md](TRUSTD-SECD.md).
+Apple's `secd` (`keychain/securityd` and `OSX/sec/ipc/server.c` of `Security-61901.120.67`, APSL, unmodified, in
+`upstream/` of the `Security` repository) is built on FreeBSD as a Mach-O program (`build.sh`, then `build-secd.sh`)
+and runs as a launchd job with the Mach services of Apple's `com.apple.secd.plist`. Apple's `Security.framework` from the
+shared cache does `SecItemAdd`, `CopyMatching`, `Update` and `Delete` against it
+(`kSecUseDataProtectionKeychain`), and the answers equal those of macOS 26.7.2.
 
-## Result
-Apple's `secd` (`keychain/securityd` + `OSX/sec/ipc/server.c` of `Security-61901.120.67`, APSL, unmodified, in `upstream/`) is built on FreeBSD as a Mach-O program
-(`build.sh` then `build-secd.sh`) and runs as a launchd job with the Mach services of Apple's `com.apple.secd.plist`.  The **real `Security.framework` from the Mac's
-shared cache** (the client) does `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, `SecItemDelete` against it, through the data protection keychain
-(`kSecUseDataProtectionKeychain`), and every answer equals the answer of macOS 26.7.2 for the same program.
+The file keychains are another daemon: [SECURITYD-LEGACY.md](SECURITYD-LEGACY.md). The kernel key store:
+[APPLEKEYSTORE.md](APPLEKEYSTORE.md).
 
-| step (tests/kcycle.c) | macOS 26.7.2 | pearOS secd |
-|---|---|---|
-| add / copy / add again / copy attributes / update / copy / delete / copy / delete | 0, 0 (value), -25299, 0 (service, group, cdat, mdat), 0, 0, 0, -25300, -25300 | same |
-| the same with `-g other.group` (an access group the program is not entitled for) | every step -34018 | same |
-| the same with `-g pearos.kcycle` (its own group) | as the first row | same |
-| add in one secd, copy in the next secd process, delete, copy | 0, -25299, 0 (value), 0, -25300, -25300 | same |
-| unsigned program (no entitlements) | add/update/delete -34018, copy -25300 | same (since the CryptoTokenKit flag, see below) |
+## Behaviour compared with macOS 26.7.2
 
-`sh tests/secd-e2e.sh LAUNCHD OUTDIR WORKDIR SIGNED_KCYCLE` runs the first four rows and also checks that the secret is not readable in `keychain-2.db`/`-wal`
-(items are encrypted by Apple's V7 code with our key store).  Expected files in `tests/*.expected` are the Mac's output.
-
-## What was needed
-* `compat/` headers and `src/secd/stubs.c`: what secd calls and pearOS does not have (CoreAnalytics, ACMLib access control contexts, the memory watchdog, the keychain
-  control endpoint) answer as a Mac where the feature is off.  `src/secd/aks.c`: our key store behind `libaks.h` (RFC 3394 key wrap, class keys, passcode; host test).
-* **Bug found by running it**: our guess of `SFAESKeyBitSize` (128/192/256) made `-[_SFAESKeySpecifier keyLengthInBytes]` raise.  Measured on the Mac with a
-  program calling the real class: 0, 1, 2 give 16, 24, 32 bytes; anything else raises.  `compat/objc/SecurityFoundation/SFKey.h` now has 0, 1, 2.
-* `hwaes_key_available()` answers yes: the only use in secd is the database file name (`use_hwaes()`: `keychain-2.db`, else `keychain-2-debug.db`).  The Mac VM (x86_64,
-  no Secure Enclave) has `~/Library/Keychains/<host uuid>/keychain-2.db` (+ `-wal`, `-shm`, `user.kb`).  pearOS has the same layout; its key bag is `user.kb` in Apple's format (see the round of 2026-12-23).
-* `PEAROS_CRASHBT=1`: backtrace on a fatal signal (darwinator writes no core files); that is how the bug above was found.
-
-## Complete secd (round 2026-12-23, Security `feat/secd-full`, docs `docs/secd-full`, iso `feat/secd-full`, darwinator `feat/entitlements-secd`; nothing merged, no ISO built)
-
-Status list (D = done, B = verified both ways against macOS 26.7.2, N = not done, O = needs the owner).
-
-| item | status | evidence / what is missing |
-|---|---|---|
-| key bag file format | D, B (structure) | `user.kb` of the Mac VM (1472 bytes) is the old iOS key bag in TLV form: `DATA` { `VERS` 5, `TYPE`, `UUID`, `HMCK`[40], `WRAP` 1, `SALT`[20], `ITER` 100000, `GRCE`, `CFGF`, `USID`, `GRID`, then per class `UUID` `CLAS` `WRAP` `KTYP` `WPKY`[40 or 32] (+ `PBKY`[32] for class 2, curve25519) } then `SIGN`[20].  Classes 1, 2, 3, 5..12; `WRAP` 3 (passcode + UID) except 8 and 11 (UID only, the "always" classes).  `src/secd/aks.c` now writes and reads exactly this; the file made by secd has the same tag sequence and lengths as the Mac's (compared by script, same size 1472).  It is `~/Library/Keychains/<host uuid>/user.kb`, as on the Mac. |
-| key bag crypto | D, not B | passcode key = PBKDF2-HMAC-SHA1(passcode, SALT, 100000), a class key is AES-CBC under the device key and (WRAP 2) AES key wrap RFC 3394 under the passcode key, HMCK and SIGN (HMAC-SHA1 over the DATA contents).  Public description of the iOS key bag; the exact tangling with the UID and SIGN's input could not be checked: they need the Mac's UID. |
-| a keychain made on the Mac opens on pearOS, and the reverse | N, O | The class keys of a bag are wrapped by the **UID**, a key of the Mac's key store kernel extension (AppleKeyStore.kext) that is not readable.  So a `keychain-2.db` of the Mac cannot be decrypted anywhere else, by Apple's design (also not by another Mac).  Our UID is a 32 byte file (`uid.key`); the real protection (a service the user cannot read) is the open design point below.  Schema: the Mac's `keychain-2.db` has the same tables and indexes as ours except `tlkshare.tlkOwnershipProof` (and `tversion` 13 against our 12): the Mac's secd is `Security-61901.160.44.702.12`, the newest public source is `61901.120.67`. |
-| AKS in user space: what Apple does | analysed | secd imports from AppleKeyStore.framework: `AKSEventsRegister/Unregister`, `aks_assert_*`, `aks_enable_cache_flow`, `aks_generation`, `aks_get_bag_uuid`, `aks_get_device_state`, `aks_get_lock_state`, `aks_get_system`, `aks_kc_backup_*`, `aks_load_bag`, `aks_unload_bag`, `aks_operation_optional_params`, `aks_params_*`, `aks_ref_key_*` (create, with_blob, encrypt, decrypt, wrap, unwrap, delete, get_blob, get_public_key, get_external_data), `aks_wrap_key`, `aks_unwrap_key`; from MobileKeyBag: `MKBGetDeviceConfigurations`, `MKBKeyBagCreateWithData`, `MKBKeyBagGetAKSHandle`, `MKBKeyBagUnlock`.  The framework talks to the kernel extension through the IOKit user client `AppleKeyStoreUserClient` (63 clients open on the Mac VM).  `securityd_system` needs the entitlements `com.apple.keystore.access-keychain-keys`, `com.apple.keystore.keybag.create`, `com.apple.keystore.lockassertion`, `com.apple.mkb.usersession.info`, `com.apple.private.applecredentialmanager.allow`.  The user bag is made and unlocked at login by the legacy securityd (`kb_create`, `kb_unlock` with the login password) and saved with `aks_save_bag` to `user.kb`; the key state lives in the kernel and is shared by securityd, secd, keybagd and loginwindow. |
-| AKS as a shared service | N, O | Our key store is a library in each process: a bag unlocked by securityd is not unlocked in secd.  The legacy securityd's `kb_*` calls (`src/securityd/keybag.c`) still fail, so `_SecProtectLoginKeychainWithDP` stays false.  The fix is one process that holds the bags (the kernel's job on the Mac), with the calling process checked against the entitlements above.  That is a design decision (a kernel module or a daemon, and who may unwrap): owner. |
-| passcode change, lock, unlock, save, load | D | `aks_change_secret` (new salt, new HMCK, class keys wrapped again), lock clears the keys, a wrong passcode is `kAKSReturnBadPassword` (the key wrap integrity check), a flipped byte in the signed part is refused at unlock (SIGN); host test `tests/aks-test.sh` (RFC 3394 and RFC 7748 vectors, the format above, persistence between processes). |
-| escrow, backup bags, `aks_kc_backup_*` | N | stay `kAKSReturnNotFound`.  Backup bags (type 1, 3) and keychain backup (`SecItemBackup*`) need the escrow / backup key bag format. |
-| accessibility classes 6..12 | D, B | `tests/kmatrix.c`: add, copy (the `accessible` attribute and the secret), delete for all 7 `kSecAttrAccessible*` values: the same lines as the Mac (ak, ck, dk, akpu, aku, cku, dku). |
-| items, attributes, persistent refs, limits, internet password, permanent EC key (AKS reference keys), synchronizable flag | D, B | the same matrix: 53 lines (those without an access control; 89 in all) the same as the Mac (`tests/kmatrix.expected` is the Mac's output; `tests/keychain-jobs-e2e.sh` case `secd-matrix`). |
-| access control (`kSecAttrAccessControl`: user presence, passcode, biometry, watch, application password) | N, O | On the Mac (no Touch ID, no passcode): none, UserPresence, DevicePasscode and Watch are added (0); copy without UI is -25308 (UserPresence, DevicePasscode) or -25293 (Watch); Biometry* are refused at add with -25293; ApplicationPassword -25308 at add.  On pearOS every add of an item with a `kSecAttrAccessControl` (even `none`) is -26276 (`errSecInternal`): the client library asks `com.apple.CoreAuthentication.daemon` (coreauthd, the LocalAuthentication daemon, seen as NOT FOUND in launchd's log), which pearOS does not have.  Behind it are the ACM calls of secd (`ACMContext*`, stubs in `src/secd/stubs.c`) and the AppleCredentialManager kernel extension.  Needs a coreauthd and an ACM: owner (scope). |
-| entitlements of the clients | D (branch), O | secd needs the clients' entitlements (access groups).  darwinator `kern.darwinator.entitlements` is 0 by default: every program is "unsigned", so secd refuses every write (-34018, as for an unsigned program on the Mac).  **Owner decision 2026-12-23: the final state, default 1** = csops answers the entitlements from the real code signature, as XNU.  Merged into darwinator main (`d2e278c`, rebased on the new main; CI `build and test` fails the same way as main: arm64 does not compile, the x86-64 job ends with an ssh error; hygiene and SIP pass).  The module builds on the lab VM but was **not reloaded or run**: other agents' tests (mds, trustd-full, an xpc module load) were running, as the owner asked.  A program with `com.apple.security.app-sandbox` now needs `com.apple.secinitd` (libsecinit; QuickLookUIService aborted on ISO 36 without it): a secinitd is the next item.  Not done: `CS_OPS_STATUS` still answers 0 (XNU: CS_VALID etc. for a signed program), CDHASH, TEAMID and BLOB. |
-| the system keychain `securityd_system` | D, partly B | `SYSTEM=1 sh build-secd.sh OUT` builds the same sources with `SECURITYD_SYSTEM=1` as `securityd_system`; Apple's job `com.apple.securityd.system` (Mach service `com.apple.securityd.systemkeychain`) is in `launchd/`, `install.sh` puts both in the image, `install-check.sh` checks them.  It starts under the launchd of d, makes `/Library/Keychains/system-keychain-2.db` (the Mac's name and mode 0600) and answers an unknown XPC operation as the Mac's does (`{error: -909}`, `tests/xpcping-system.expected`).  Item operations are not exercised: the Mac's client sends to it only with the feature flag `SecSystemKeychainAlways` (off by default on 26.7.2: a `kSecUseSystemKeychainAlways` query is -34018 on the Mac) or from CryptoTokenKit. |
-| the per-user job in a session | D (lab), N (session) | `tests/keychain-jobs-e2e.sh` starts the installed job as the user `secdfull` (UserName), on demand: 4 access-group cases, matrix, persistence, wire case: all PASS.  A real login session (console user, `@USER@` filled by iso's rc script) was not run: no ISO. |
-| keychain upgrade | D (schema), N (data) | schema parity above; `SecDbUpgrade` is Apple's code.  A Mac database of a newer schema than the source (13 against 12) is not opened: the source of 26.7.2's secd is not public. |
-| watchdog | D | `SecdWatchdog.m` (Apple's, unchanged) is built instead of the stub; `proc_pid_rusage` is in `compat/libproc.h`. |
-| analytics (`reportQueryAccessStructure`, PowerLog, CoreAnalytics) | stub kept | no effect on any answer; the data goes to analyticsd on a Mac. |
-| keychain control endpoint (`SecServerCreateKeychainControlEndpoint`) | N | Apple's `SFKeychainControlManager.m` needs `NSXPCListener` anonymous endpoints (libxpc, another agent's work), `builtin_commands.h` and the `SFKeychainControl` protocol header; stub returns NULL. |
-| CKKS, SOS, Octagon | idle, as on a Mac without an account | their Mach services are registered (job), their tables exist (schema parity), a synchronizable item is added and found like on the Mac.  Real needs: CloudKit (Pear cloud later), ApplePushService (`com.apple.securityd.aps`), AuthKit / AppleAccount / CoreCDP (the account), TrustedPeers, OctagonTrust, KeychainCircle, CloudServices (escrow), CoreFollowUp: all linked by the Mac's secd (weak), none exists here. |
-| the SIGBUS in `__cxa_throw` | found, not a darwinator bug | see below |
-
-### The SIGBUS in `__cxa_throw`
-`tests/exctest.m` and `exctest-cxx.cpp` (built by `tests/build-exc.sh`): an Objective-C exception caught, uncaught (the handler runs), raised in a thread, in a GCD queue and through CoreFoundation frames, and the C++ cases, all work under darwinator.  Raising through `dispatch_sync` does not: SIGBUS (code 3, `si_addr` = pc) in `_Unwind_RaiseException`.  Cause: the unwinder calls the personality routine of `_dispatch_client_callout`; the CIE of that function in libdispatch's `__eh_frame` has augmentation `zPR` with an indirect personality pointer whose offset is 4, so the "pointer" it reads is the next 8 bytes of the CIE (`10 0c 07 08 90 01 20 00` = `0x0020019008070c10`), and `call rax` goes to a non-canonical address.  **The same program crashes the same way on macOS 26.7.2** (SIGSEGV code 0 there, same `rax`, same pc in `_Unwind_RaiseException`, same `handler 20019008070c10` from `unw_get_proc_info`): Apple's x86_64 libdispatch cannot be unwound through, so an exception must not leave a block run by `dispatch_sync`.  The only difference is the signal number: FreeBSD turns a general protection fault into SIGBUS, XNU into SIGSEGV.  That is a small darwinator item (the fault translation of Darwin processes), reported to the owner, not changed.
-
-### Safe tests on the shared VM
-`tests/jobs-run.sh` used `pkill -x launchd` and killed secd, securityd, trustd by name: that stopped the launchd of other agents.  It now kills only the launchd it started and its children.  Important fact found: **darwinator has one bootstrap launchd** (`launchd_pid` is a global in `mach_ipc.c`; the last process that sets the bootstrap port wins).  While another agent starts its own launchd, the look-ups of a client started by mine go to theirs: nothing reaches my launchd and Security.framework answers -25291 for every call.  `keychain-jobs-e2e.sh` repeats such a run (up to 8 times, 5 s apart); a run needs a quiet window.  Run it with `SECD_ONLY=1` (no change to `/private/var/db/mds`) and as a user of its own.
-
-### Results on the lab VM (2026-12-23)
-`SECD_ONLY=1 SUBST=... sh tests/keychain-jobs-e2e.sh LAUNCHD ROOT secdfull WORKDIR BINDIR`: PASS secd-entitled, secd-unsigned, secd-other-group, secd-own-group, secd-wire, secd-matrix (without the access-control lines), secret not readable in keychain-2.db(-wal), secd-persist; `kern.darwinator.entitlements` is back at 0 afterwards.
-
-## Owner decisions of 2026-12-23 (second message) and what is open
-1. **Schema 12.12 -> 13.0 (DONE, verified)**: the Mac's secd is Security-61901.160.44.702.12, the open tag 120.67 has 12.12.  Evidence: the Mac's `keychain-2.db` has `tversion` 13|0 and its whole `.schema` (164 statements) equals ours except `tlkshare.tlkOwnershipProof BLOB`; the x86_64 secd (rea/Ghidra, sha256 `f0180fb1...fadbb`) has the string `tlkOwnershipProof` in its schema data (0x100336a92, referenced from the table at 0x1003b3d80) and in CKKSTLKShareRecord (`initForKey:...tlkOwnershipProof:`, `setTlkOwnershipProof:`).  `src/secd/SecItemSchema-v13.patch` (ours) is applied by `build-secd.sh` to a copy of the unmodified upstream file: attribute `tlkOwnershipProof`, class `v13_tlkshare_class`, `v13_schema` (13.0, first in the list).  Checked: a fresh database has tversion 13|0 and a `.schema` identical to the Mac's (`tests/secd-schema-13.sql`); an item made by a 12.12 secd (`V12=1 sh build-secd.sh`) is read by the 13.0 secd after the upgrade (`tests/secd-upgrade.sh`); the e2e cases (4 access groups, matrix, persist, wire) pass on the 13.0 database, with output equal to the Mac's.  Not found by observation: code differences of the Mac's secd that change no answer and no file (the CKKS / Octagon logic is not in our build); A key bound to the device, so that a Mac's file does not open here, is accepted by the owner.
-2. **AppleKeyStore on the kernel side (DONE for the calls the keychain needs, verified end to end)**: see [APPLEKEYSTORE.md](APPLEKEYSTORE.md).  darwinator main `7481cd6` has the IOKit class `AppleKeyStore` (user client methods = the selectors of the Mac's libaks, found by decompiling AppleKeyStore.framework taken from the loaded cache), key bags in Apple's format in the kernel, a device key made once and kept only by the kernel, session bags by user id, entitlement checks `com.apple.keystore.*` from the real code signature.  `AKS_KERNEL=1 sh build-secd.sh` makes a secd that uses Apple's libaks (no `src/secd/aks.c`); Security branch `feat/securityd-aks` (on `feat/securityd-full`) has `keybag.c` on libaks with the bag in `~/Library/Keychains/<host uuid>/user.kb`.  Verified on the lab VM (`tests/aks-scenario.sh`): securityd's calls create, lock, wrong password, unlock, change password; secd as the user: add 0, copy while locked -25308 (errSecInteractionNotAllowed, as a Mac), copy after unlock 0, delete 0.  The e2e cases (access groups, matrix, persistence, wire) pass on the kernel key store too.  Not done: reference keys (selector 0x2b, DER), device state (0x11), stash, escrow, backup bags, persona, FileVault, smart card, Secure Enclave selectors (answer kIOReturnUnsupported); applekeystored (the daemon securityd talks to on the Mac) is not made: securityd calls libaks directly.
-3. **Entitlements in darwinator: done** (below).
-
-## The access group / entitlement question (evidence)
-* secd takes the client's entitlements from its audit token: `SecTaskCopyValueForEntitlement` calls `csops(CS_OPS_ENTITLEMENTS_BLOB / CS_OPS_DER_ENTITLEMENTS_BLOB)`.
-  darwinator answers from the code signature of the executable only with `kern.darwinator.entitlements=1` (default 0, because apps with `app-sandbox` then ask
-  `secinitd`, which pearOS does not have).
-* The Mac: an ad-hoc signed program (`codesign --force -s - --entitlements kcycle.entitlements`, AMFI relaxed on the Mac VM) with `keychain-access-groups` and
-  `com.apple.application-identifier` = `pearos.kcycle` may use that group; without entitlements every write gets -34018 `Client has neither
-  com.apple.application-identifier nor com.apple.security.application-groups nor keychain-access-groups entitlements`; an explicit group it is not entitled to gets
-  -34018 on every call.  secd of pearOS gives the same, with the signature made on the Mac (the VM has no signing tool; a signing tool of our own is open).
-* Access to the database file is by Unix permissions of the user's home, as on the Mac; secd runs per user (`LimitLoadToSessionType`), the system keychain
-  (`securityd_system`, `system-keychain-2.db`) is a second build of the same sources (`SECURITYD_SYSTEM=1`), not done.
-* **The -25300 vs -34018 difference: found and closed.**  It was a feature flag, not a different check.  Evidence:
-  * `log show --predicate 'process == "secd"'` on the Mac: -34018 lines for delete, add, add, update, delete, delete; none for the four copies.
-  * rea/Ghidra on the x86_64 slice of `/usr/libexec/secd` of macOS 26.7.2 (sha256 `f0180fb1...fadbb`, stripped, kept outside the repos in `~/.pear/tmp/secd/`):
-    the string `Client has neither %@ entitlements` is at `0x10033f646`, its CFString at `0x1003bc410`, referenced from 5 places (inlined `SecEntitlementError`).  The one at
-    `0x10023ee7d` is in `FUN_10023ed80`, the copy-matching server function (`SecServerItemCopyMatchingWithCustomDb`: kdebug codes `0x2b520060/64`, reports "SecItemCopyMatching").
-    Its condition is the open source's: `client->accessGroups` (`param_3+8`) NULL or empty gives `SecError(-34018 = 0xffff7b1e)`.  So on the Mac the unsigned client's groups were NOT empty.
-  * Open source `OSX/sec/ipc/server_entitlement_helpers.c` (`SecTaskCopyAccessGroups`, TARGET_OS_OSX): unless the client has an application identifier but no valid groups, it appends
-    the read-only group `com.apple.token` when `os_feature_enabled(CryptoTokenKit, UseTokens)`.  `SecurityClientCopyWritableAccessGroups` removes `com.apple.token`, so add/update/delete
-    have no writable group (-34018) and copy has one group and finds nothing (-25300).
-  * The flag: `/System/Library/FeatureFlags/Domain/CryptoTokenKit.plist` of the Mac, `UseTokens` `Enabled = true`.  Our `compat/featureflags/featureflags.h` had every flag off.
-  Fix: that flag on (only that one), a value in our compat header, no change to Apple's source (owner decision: source unmodified).  Result: the unsigned row equals the Mac's, `tests/secd-e2e.sh` has the case.
-  The Security.framework client does not decide this (the request reaches secd as `copy_matching`).  The Mac VM was off at the end of the round, so the compare run on the Mac is the earlier one.
-
-## Not verified / open
-* A client of ours against Apple's secd: not meaningful (the clients are Apple's framework); the database of Apple's secd is not read by ours (keys differ by design).
-* The system keychain (`securityd_system`), the legacy file keychains (`securityd`, `com.apple.SecurityServer`: another agent), CKKS/SOS/Octagon (stay idle: no account),
-  keychain sharing between users, access control (Touch ID/passcode prompts: ACMLib stubs), keychain migration/upgrade from older schema, backup/restore.
-* secd runs as root in the tests; per-user launch in a real session not tried.  Startup is slow on a loaded VM (the client waits for `start com.apple.securityd.xpc`).
-* Raising an Objective-C exception through `dispatch_sync` crashes on the Mac too (see "The SIGBUS in `__cxa_throw`").
-* The job plist is installed by `install.sh` and iso's build installs it (section "In the image"); no ISO was built.
-
-## In the image: secd, securityd and trustd started by launchd (2026-12-23)
-Branches: `Security` `feat/keychain-jobs`, `iso` `feat/keychain-jobs`, `d` `feat/keychain-jobs` (launchd limits), `macdeps` `feat/keychain-jobs`.  No ISO was built.
-* **Build and install** (`iso/build.sh`, the Security block): `build.sh` (trustd + the shared objects), `build-secd.sh` (secd), `securityd/fetch-sources.sh` + `securityd/build.sh` (securityd, into `sec-out/securityd-out`), then `install.sh` puts the programs at the Mac's paths (`/usr/libexec/secd`, `/usr/sbin/securityd`), the job plists in `/usr/libexec/pearos/jobs`, and the folders.  secd and securityd are optional: if one fails the build prints why and goes on.  `tests/install-check.sh` checks files, jobs, accounts and folders (`KEYCHAIN=1` = all three required); CI (`securityd.yml`) runs it on a FreeBSD build.
-* **Jobs, as the Mac has them.**  `com.apple.secd`: Apple's plist unchanged (8 Mach services, no `RunAtLoad`: started on demand when Security.framework asks `com.apple.securityd.xpc`); on the Mac it is a per-user agent, so the installed copy gets `UserName @USER@` (the console user, as the trustd agent; iso's `wsbsd_macstack` fills it).  `com.apple.securityd`: label, `ProgramArguments` (`/usr/sbin/securityd -i`), Mach service `com.apple.SecurityServer` (`ResetAtClose`), `RunAtLoad`, root, the keys of `upstream/apple-Security/securityd/etc/com.apple.securityd.plist` plus `SECURITY_CSP_PAGE_ISOLATE_ALLOCATIONS=1` (from the Mac's file, see SECURITYD-LEGACY.md; the Mac VM was off, the file itself was not read again).  The Mac's label is `com.apple.securityd`; `com.apple.SecurityServer` is its Mach service.
-* **Folders.**  `/private/var/db/mds` root 1777 and `mds/system` root 755 (the layout comment of `libsecurity_mds/lib/MDSSession.cpp`; the code names `/private/var/db/mds` itself, and iso's layout of the Mac has `/private/var/db` as a real folder, so no link is needed; the lab VM's hand-made link to `/var/db` was removed for the test), `/Library/Keychains` root 755.  `~/Library/Keychains/<host uuid>/` (secd's database) is made by secd for the user.
-* **Resources.**  securityd's MDS code reads (it does not install anything: the Mac has no `/private/var/db/mds/system`, see SECURITYD-LEGACY.md "Complete securityd") `mdsDirectory.db`, `mdsObject.db`, `*.mds`, `*.mdsinfo` and plists from `Security.framework/Resources`: macdeps `framework-resources.sh` now brings them from the Mac (top level of `Versions/A/Resources`, 0.2 MB) and iso's `wsbsd_macdeps` links them into the image's framework like the other resources.  Apple files stay out of the repositories.  NOT run against a Mac in this round (the Mac VM was off): the list is the one the lab VM already had (copied by hand earlier) and the script passes `sh -n`.
-* **secd as the user: a change of ours.**  The key store (`src/secd/aks.c`) wrote `/var/db/pearos-aks`, which a user cannot create.  For a daemon that is not root it is now `~/Library/Keychains/pearos-aks` (root keeps `/var/db/pearos-aks`; `AKS_DIR` still wins), next to the database as the Mac's `user.kb`.
-* **launchd limits (d).**  The launchd of d read at most 64 job plists and 99 command line items; the image has about 65 plists before these jobs (about 70 with them).  Now 128 jobs and 299 items (instance slots 128..191).  `darwin/launchd/test/many-jobs.sh` (120 plists): old launchd read 32 and logged `cannot read the job` 7 times, the new one reads 120 and a look-up of the last service starts the last job.
-* **End to end on the lab VM (jobs started by launchd, not by hand).**  `tests/keychain-jobs-e2e.sh` loads the installed plists (@USER@ = `pearuser`, uid 1100) into the built launchd of d, and Apple's Security.framework (from the Mac's cache) in plain Mac programs run as `pearuser` as a job of that launchd:
-
-| case | result |
+| `tests/kcycle.c` | macOS and pearOS |
 |---|---|
-| secd: kcycle signed (entitled), unsigned, `-g other.group`, `-g pearos.kcycle` | same as `kcycle-*.expected` (the output of macOS 26.7.2): PASS x4 |
-| secd: add in one secd, copy in the next, delete, copy; secret not readable in `keychain-2.db`/`-wal` | PASS (secd was started by launchd on the first look-up, as `pearuser`; database and the key bag (now `user.kb` in the host uuid folder, round of 2026-12-23) in `/home/pearuser/Library/Keychains`, mode 0700/0600) |
-| securityd: `kclegacy` (SecKeychainCreate, add, find, lock, unlock with a wrong and the right password, delete) | the 14 lines of `kclegacy.expected` (SECURITYD-LEGACY.md: the Mac's output): PASS; securityd running as root since load |
-| trustd: www.apple.com chain with the system anchors | `evaluate: TRUSTED, result 4, chain 3` as on the Mac: PASS |
+| add, copy, add again, attributes, update, copy, delete, copy, delete | 0, 0 (value), -25299, 0 (service, group, cdat, mdat), 0, 0, 0, -25300, -25300 |
+| the same with an access group the program is not entitled for | every step -34018 |
+| add in one secd, copy in the next secd process, delete, copy | 0, -25299, 0 (value), 0, -25300, -25300 |
+| unsigned program | add, update, delete -34018; copy -25300 |
 
-  `kern.darwinator.entitlements` was 1 during the secd cases only and is 0 again (the default).  The module of the lab VM is darwinator without the sysctl `security.mac.sandbox.sentinel`; the same sysctl came from a small separate module (`/root/securityd/sentinel`, written in the securityd round) loaded for the test, not from darwinator's `feat/sandbox-sentinel` (not merged; darwinator main was not touched).
-* **Not verified.**  An ISO boot (no ISO built): the order of jobs in `wsbsd_macstack`, `@USER@` of a real console user, securityd at the real boot, the `framework-resources.sh` addition on a Mac, `iso/build.sh` end to end (its Security block was run by hand as `/root/keychain-jobs/vm-build.sh`, same commands, and `sh -n`), fetch-sources.sh without the clones already present, CI on GitHub (new steps).  Not done: the system keychain (`securityd_system`), reading a secret through the ACL prompt (SecurityAgent), the MDS user databases beyond the calls kclegacy makes (`/private/var/db/mds/system` stays empty in these runs; a folder `messages/<uid>` appears), per-user secd for more than one user (one console user).
+`tests/kmatrix.c` covers the seven `kSecAttrAccessible*` values, items, internet passwords, persistent references,
+limits, a permanent EC key and the synchronizable flag: the lines without an access control are the same as the Mac's
+(`tests/kmatrix.expected` is the Mac's output). The secret is not readable in `keychain-2.db` or `-wal`.
 
-* **Update 2026-12-23 (feat/securityd-full).**  securityd now keeps a user keybag (`/private/var/db/keybags`), reads the feature flag for `_SecProtectLoginKeychainWithDP`, no longer daemonises under pearOS' launchd, and has the keychain stasher agent (`com.apple.security.KeychainStasher`, built, not yet run end to end): the job and the install of it are in `install.sh` / `install-check.sh`.  What is open (system keychain, SecCode of signed clients, power events, SecurityAgent error reply): SECURITYD-LEGACY.md, section "Complete securityd".
+## Entitlements and access groups
 
-### Booted (2026-12-24): the live medium needs writable directories
+* secd takes the client's entitlements from its audit token: `SecTaskCopyValueForEntitlement` calls
+  `csops(CS_OPS_ENTITLEMENTS_BLOB / CS_OPS_DER_ENTITLEMENTS_BLOB)`. darwinator answers from the code signature
+  (`kern.darwinator.entitlements`, default 1).
+* An ad-hoc signed program with `keychain-access-groups` and `com.apple.application-identifier` may use that group.
+  Without entitlements every write gets -34018 (`Client has neither com.apple.application-identifier nor
+  com.apple.security.application-groups nor keychain-access-groups entitlements`).
+* An unsigned client gets -25300 from a copy, not -34018, because of the feature flag `CryptoTokenKit/UseTokens`
+  (on in macOS): `SecTaskCopyAccessGroups` (`server_entitlement_helpers.c`) then adds the read-only group
+  `com.apple.token`, and `SecurityClientCopyWritableAccessGroups` removes it again for writes.
+  `compat/featureflags/featureflags.h` has that flag on.
+* Database access is by the Unix permissions of the user's home. secd runs per user (`LimitLoadToSessionType`).
 
-First boot of the whole image of that day (the root tree of `build.sh` on a UFS disk mounted read-only, private VM; no ISO): securityd died with SIGSEGV in
-`SharedMemoryServer::WriteData` whenever `systemkeychain -C` ran.  `/private/var/db/mds` was read-only, so the notification segment was never mapped (upstream does
-not check), and `/Library/Keychains` could not take `System.keychain`.  `rc.d/wsbsd_overlay` now puts `/private/var/db`, `/private/var/protected` and
-`/Library/Keychains` in memory when the root is read-only (test `iso/test/live-keychains.sh`).  After it: `systemkeychain -C` exits 0, `System.keychain` and
-`/var/db/SystemKey` exist, securityd and trustd stay up.  securityd also needs the MDS data of the Mac (`Security.framework/Resources/mdsDirectory.db`,
-`mdsObject.db`, `*.mdsinfo`, macdeps `framework-resources.sh`): with an older cache disk that lacks them it aborts in `Server::loadCssm`.
+## Database and key bag
 
-## Access control items: still not done (checked 2026-12-25)
-Needs, all absent: `com.apple.CoreAuthentication.daemon` (coreauthd, closed) with its LocalAuthentication password window, the ACM calls behind secd (`ACMContext*`,
-AppleCredentialManager), and in the key store the ACL-bound reference keys (`aks_ref_key_*`, the DER access control evaluation, selector 0x2b of darwinator's AppleKeyStore).
-A partial answer (add without UI) would not make the feature complete.
+* `~/Library/Keychains/<host uuid>/keychain-2.db` (with `-wal`, `-shm`) and `user.kb`, as on a Mac.
+* The schema is 13.0, as the Mac's secd (`Security-61901.160.44.702.12`, newer than the published tag, which has 12.12).
+  The one addition is `tlkshare.tlkOwnershipProof`. `src/secd/SecItemSchema-v13.patch` adds it to a copy of the upstream
+  file (`v13_tlkshare_class`, `v13_schema`). A fresh database has the Mac's `.schema`
+  (`tests/secd-schema-13.sql`); a 12.12 item is read after the upgrade (`tests/secd-upgrade.sh`).
+* `hwaes_key_available()` answers yes; secd uses it only to choose the file name (`keychain-2.db`, else
+  `keychain-2-debug.db`).
+* `SFAESKeyBitSize` values 0, 1, 2 mean 16, 24 and 32 bytes; anything else raises.
+* `user.kb` is in Apple's TLV key bag format (1472 bytes, same tags and lengths as the Mac's): `DATA` { `VERS` 5,
+  `TYPE`, `UUID`, `HMCK`[40], `WRAP` 1, `SALT`[20], `ITER` 100000, `GRCE`, `CFGF`, `USID`, `GRID`, then per class `UUID`
+  `CLAS` `WRAP` `KTYP` `WPKY`[40 or 32] (and `PBKY`[32] for class 2, curve25519) } then `SIGN`[20]. Classes 1, 2, 3,
+  5 to 12; `WRAP` 3 (passcode and device key) except 8 and 11 (device key only).
+* Bag cryptography: PBKDF2-HMAC-SHA1(passcode, SALT, 100000), class keys AES-CBC under the device key and (`WRAP` 2)
+  RFC 3394 under the passcode key, `HMCK` and `SIGN` as HMAC-SHA1. How Apple tangles the hardware key and what `SIGN`
+  covers could not be checked.
+* A keychain made on a Mac does not open on pearOS, and the reverse: the class keys are wrapped by a hardware key of
+  AppleKeyStore.kext that cannot be read. This is Apple's design.
+
+The key store of the image's secd is `src/secd/aks.c`, a library inside the process (`Security/tests/aks-test.sh`:
+RFC 3394 and RFC 7748 vectors, the format, lock, unlock, change secret, a flipped signed byte refused).
+`AKS_KERNEL=1 sh build-secd.sh` instead uses Apple's libaks over the kernel service; `iso/build.sh` does not set it,
+while the image's securityd does use the kernel service, so the two daemons do not share unlocked bags.
+
+## System keychain
+
+`SYSTEM=1 sh build-secd.sh` builds `securityd_system` (`SECURITYD_SYSTEM=1`); the image has Apple's job
+`com.apple.securityd.system` (`com.apple.securityd.systemkeychain`). It makes
+`/Library/Keychains/system-keychain-2.db` (0600) and answers an unknown operation with `{error: -909}`, as the Mac's.
+Item operations are not tested: the Mac's client uses it only with the feature flag `SecSystemKeychainAlways` (off) or
+from CryptoTokenKit.
+
+## Jobs in the image
+
+`iso/build.sh` builds secd, `securityd_system`, securityd, KeychainStasher and trustd; `install.sh` puts the programs at
+the Mac's paths and the jobs into `/usr/libexec/pearos/jobs`; `tests/install-check.sh` checks them. secd is started on
+demand as the console user (`UserName @USER@`, filled by `wsbsd_macstack`). `tests/keychain-jobs-e2e.sh` runs the cases
+above with the installed job plists under the launchd of `d`. An image boot with a real login session is not verified.
+
+## Not done
+
+* Access control items (`kSecAttrAccessControl`). On a Mac without Touch ID: none, UserPresence, DevicePasscode and Watch
+  add with 0; a copy without UI is -25308 or -25293; Biometry is refused at add with -25293. On pearOS every such add is
+  -26276: it needs `com.apple.CoreAuthentication.daemon` (coreauthd, closed), the ACM calls behind secd (stubs in
+  `src/secd/stubs.c`) and the ACL-bound reference keys of the key store.
+* Escrow and backup bags (`aks_kc_backup_*` answer `kAKSReturnNotFound`), keychain backup.
+* The keychain control endpoint (`SecServerCreateKeychainControlEndpoint` returns NULL).
+* CKKS, SOS and Octagon are idle, as on a Mac without an account. Their services are registered; they need CloudKit,
+  ApplePushService and AuthKit.
+* Analytics calls are no-ops.
+
+## Traps
+
+* An Objective-C exception cannot leave a block run by `dispatch_sync`: Apple's x86_64 libdispatch cannot be unwound
+  through (the CIE of `_dispatch_client_callout` has a bad personality pointer). macOS 26.7.2 crashes the same way
+  (SIGSEGV; on FreeBSD the same fault is SIGBUS). Test `tests/exctest.m`.
+* darwinator has one bootstrap launchd (`launchd_pid` in `mach_ipc.c`): while a second launchd runs for another test,
+  look-ups go to it and `Security.framework` answers -25291. The test scripts repeat.
+* `PEAROS_CRASHBT=1` prints a backtrace on a fatal signal (darwinator writes no core files).
+
+## Build and test
+
+```sh
+sh build.sh out && sh build-secd.sh out
+sh tests/secd-e2e.sh LAUNCHD out WORKDIR SIGNED_KCYCLE
+SECD_ONLY=1 sh tests/keychain-jobs-e2e.sh LAUNCHD ROOT USER WORKDIR BINDIR
+```
