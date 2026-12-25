@@ -183,3 +183,24 @@ What still differs:
 
 Not verified: an image built with this step; `libxml2` still needs `libicucore` (`thirdparty/icu`) in that root; no command
 links it.
+
+## More closed libraries (2026-12-25, later; `libsystem` 76a8a7b)
+
+| library | before | after | test on macOS 26.7.2 (`test/closed.sh`) |
+|---|---|---|---|
+| libsystem_sandbox | 6 of 167 | 167 of 167 | the same 84 lines as Apple's |
+| libcache | 0 of 34 | 34 of 34 | the same 40 lines |
+| libkeymgr | 0 of 11 | 11 of 11 | the same 8 lines |
+| libsystem_trial | 0 of 6 | 6 of 6 | the same 56 lines |
+| libsystem_configuration | 0 of 36 | 36 of 36 | see above |
+
+* All written from the decompiled libraries, in `libsystem/src/closed`; built by `tools/small-libs.sh`.  On FreeBSD they are
+  built and every import resolves against the full root; **they have not been run there**.
+* `libcache` evicts the least recently used key; Apple's policy is adaptive, so under pressure the two may drop different keys.
+* `libsystem_sandbox`: a kernel without a policy answers success and writes nothing, so an empty container path or profile
+  name is reported as "none" (`ENOTSUP`), as Apple's kernel does for an unsandboxed process.
+* dirhelper: `launchd` now answers `0xb86e` and `0xb870` (`d` cd8e905); the directories, modes and owners `0xb870` makes were
+  compared with Apple's `dirhelper` on the Mac.  The launchd that serves them was built but not run.
+* **Still missing**: libsystem_containermanager (423), libsystem_networkextension (188), libcorecrypto (excluded),
+  libsystem_eligibility (18), libkxld (13), libsystem_symptoms (10), libsystem_darwindirectory (3), libunc (2), and the gaps of
+  libsystem_asl (196), dyld (68), commonCrypto (23), dnssd (16) and compiler_rt (7).
