@@ -518,3 +518,10 @@ info and snapshot calls answer an error (darwinator registers no `TASK_DYLD_INFO
 `closed_test containermanager`: runs to the end, but the tree walk skips the content of directories that hold only files, because
 **darwinator's `ATTR_DIR_ENTRYCOUNT` is `st_nlink - 2`, the number of subdirectories** (`src/syscalls_event.c`); macOS counts every
 entry.  To fix in darwinator; `ATTR_CMN_DATA_PROTECT_FLAGS` also differs (0, macOS gives the class).
+
+**Fixed in darwinator** (`tests/c/xnuanswers.c`; one Mac-built binary prints the same lines on macOS 26.7.2 and darwinator, 25 as a user,
+28 as root): `ATTR_DIR_ENTRYCOUNT` counts every entry; `ATTR_CMN_DATA_PROTECT_FLAGS` is 3 (devfs: `EINVAL`, or left out of the returned
+set); `task_info(TASK_DYLD_INFO)` and `proc_info` `SET_DYLD_IMAGES` as XNU; `SO_DELEGATED` / `SO_DELEGATED_UUID` for another program need
+root or `com.apple.private.network.socket-delegate` (`EACCES`), `getsockopt` of them is `ENOPROTOOPT`.  `dyld_test`: the process info and
+snapshot calls now succeed, but list fewer images than on the Mac (images of the shared cache are missing; not looked at; the test VM's
+dyld and cache were not checked to be a matching pair).  Still different: `ATTR_DIR_LINKCOUNT` is `st_nlink` (APFS: 1).
