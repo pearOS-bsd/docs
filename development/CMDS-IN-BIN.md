@@ -20,15 +20,15 @@ Goal: the Mac's commands at the Mac's paths, no FreeBSD file there, no Apple cac
 | 1 | No image has run with our libraries as the real `/usr/lib` without the cache | build the system root into `/usr/lib` on a test VM, boot, run the replay there |
 | 2 | Same name, different behaviour: the scripts use FreeBSD options and output (`ifconfig`, `mount`, `route`, `ps`, `sysctl`, `stat`, `sed`, `date`) | each script: full path to the FreeBSD tool, or rewrite for Apple's; then test it |
 | 3 | FreeBSD-only tools and the FreeBSD versions the kernel needs (`ifconfig`, `mount`, `kld*`, `geom`, `zfs`, `wpa_supplicant`) | move to one folder, e.g. `/usr/libexec/pearos/bsd`, and change scripts, launchd jobs, `devd` rules and the C programs that run `/sbin/...` by path (not yet listed) |
-| 4 | `/bin/sh` | Apple's `sh` runs `bash` (GPL, shipped with its licence): every `#!/bin/sh` script and `system(3)` of FreeBSD programs then gets it; test the boot and the installer with it |
-| 5 | Commands need `darwinator` and `dyld` before they run | both must be ready before the first job or script that uses a command; a broken `dyld` leaves no shell: keep a FreeBSD rescue path (`/rescue`) |
-| 6 | `/etc/pam.d` is read by FreeBSD programs (`sshd`, `login`, `sudo`) and by Mach-O ones; the files name different modules | move the FreeBSD consumers to their own folder first, then install Apple's files |
+| 4 | `/bin/sh` | open: needs the switch (the system root has no `/bin` yet) |
+| 5 | Commands need `darwinator` and `dyld` before they run | open: needs the switch; the image keeps FreeBSD's static `/rescue` (only `rescue/init` is removed) |
+| 6 | `/etc/pam.d` is read by FreeBSD programs (`sshd`, `login`, `sudo`) and by Mach-O ones; the files name different modules | half done: `base` patches/0006 (libpam reads `/usr/libexec/pearos/bsd/etc/pam.d`), `iso` moves FreeBSD's files there with such a base (next base tag); Apple's files are not installed at `/etc/pam.d` of the running system yet |
 | 7 | ~~`su`: `pam_opendirectory` needs `OpenDirectory.framework`~~ | done: `Security/opendirectory` (below) |
-| 8 | `Security.framework` in the root has two calls | make `Security/framework` load there (needs Foundation and more) |
+| 8 | `Security.framework` in the root has two calls | open: the framework needs Foundation, which the root does not have (same for `dscl`) |
 | 9 | ~~`nohup`~~ | done: the launchd of d answers `_vprocmgr_switch_to_session("Background")` |
 | 10 | `ipcs` done (`kern.sysv.ipcs.*` in darwinator); left: `netstat -s`, `memory_pressure`, `nvram`, `mount -t X` | the sysctls and services listed in [APPLE-CMDS.md](APPLE-CMDS.md) |
-| 11 | Many tools have no differential case (`ps`, `sysctl`, `ifconfig`, `mount`, `reboot`, `shutdown`, `passwd`, ...) | cases first, for the ones the boot uses |
-| 12 | `APPLE_CMDS` is unset by default in `iso` | make the artifact of `cmds` an input of the image build |
+| 11 | Many tools have no differential case (`ps`, `sysctl`, `ifconfig`, `mount`, `reboot`, `shutdown`, `passwd`, ...) | cases for `ps`, `pgrep`, `sysctl`, `mount`, `df`, `ifconfig`, `route`, `netstat`, `date`, `passwd`, `su`, `shutdown` in `cmds` tests/cases/boot.txt (run by its CI); not replayed on pearOS |
+| 12 | `APPLE_CMDS` is unset by default in `iso` | done: `cmds` publishes the release `apple-cmds`; `iso` takes it by default (`APPLE_CMDS=none` leaves it out; with the release's tree the commands stay out of the PATH) |
 
 ## Order
 1. Blocker 1 on a VM (commands still in their own folder).
@@ -91,3 +91,25 @@ Also: `apps/activitymonitor`, `terminal`, `console`, `archiveutility` run `ps`, 
 
 The other way, a per-program root in `darwinator` (Mach-O programs see Apple's `/bin`, FreeBSD programs their own), avoids 2 to 4
 and 6, but keeps FreeBSD files on the disk at those paths.
+
+## su in the image's system root, 2026-12-25 (third pass)
+
+`iso` tools/system-root-login.sh puts `su` (4555), `id`, the PAM modules and the Mac's `/etc/pam.d` in `/usr/share/pearos/system-root`.
+The stacks come from Apple's open source and are byte for byte the files of macOS 26.7.2: `su` (shell_cmds `su/su.pam`), `login.term`, `passwd`, `chkpasswd`
+(system_cmds, staged by `cmds`), `other` (OpenPAM, with `pam_deny` built by `Security`), `checkpw`.
+`login` is left out: it names `pam_krb5`, `pam_ntlm` and `pam_mount`, which are not built, and OpenPAM refuses a stack with a missing module.
+
+Tested: the system root built from `main` with the lines of `iso` (run by hand, not a whole image build), on a private FreeBSD 14.5 VM, `use_cache=0`,
+launchd of d and `opendirectoryd` in the root, `Security/opendirectory/tests/su-cases.sh`: all seven cases as expected. `/bin/sh` for that test was
+Apple's from `cmds`, copied into the test root: the system root has no `/bin`.
+
+### FreeBSD's PAM stacks (blocker 6)
+
+`base` patches/0006 replaces `/etc/pam.d/` and `/etc/pam.conf` in OpenPAM's search path with `/usr/libexec/pearos/bsd/etc/pam.d/`
+(`/usr/local/etc` stays). Tested with libpam built from the patched source on a throwaway VM (`base` tests/pam-stacks.sh): with decoy stacks in
+`/etc/pam.d`, right and wrong passwords of `sshd`, `login` and `system` answer correctly; `sshd` public key login and `su` work.
+
+### dscl
+
+Not done. It links `DirectoryService.framework` (about 60 `ds*` calls, among them `dsDoDirNodeAuth`) and `Foundation.framework`; without Foundation
+in the root it cannot load, so the framework alone could not be tested.
