@@ -99,11 +99,10 @@ until a key, `-no_panic_dialog`; the prohibitory sign that stays; the install sc
 
 ## Where we differ from a Mac
 
-* Flicker: when the firmware console sets its video mode early in `loader.efi`, the screen can be black for a moment before the logo is drawn
-  again. CI run 51490415827 caught it (the check "no black or text frame after the logo" failed; all other checks passed); the run before
-  did not. Open. `boot.efi` shows no such frame.
+* The screen can be black for a moment before the logo is drawn again, when the firmware console sets its video mode
+  early in `loader.efi`. `boot.efi` shows no such frame. A CI check ("no black or text frame after the logo") fails
+  sometimes because of this.
 * The FreeBSD menu left with Esc printed `can't load 'kernel'` in one test; typing `boot` at the prompt started the system.
-
 * The bar moves while the loader reads (a Mac's stays empty until the kernel runs).
 * Cmd-X, Cmd-K, Cmd-minus, Cmd-Option-P-R (NVRAM reset), D (diagnostics) and internet recovery are not handled by the loader.
 * `boot.efi` reads which keys are down at one instant; UEFI gives keystrokes, so the loader collects them from its first moment until it
@@ -119,14 +118,14 @@ until a key, `-no_panic_dialog`; the prohibitory sign that stays; the install sc
 * After five panics in a row we do not go to recovery. The panic dialog was tested in QEMU only; on real hardware writing NVRAM during a
   panic depends on the firmware's runtime services.
 * The panic record is our text, not Apple's binary panic log.
-* `loader.efi` is not yet installed as `/System/Library/CoreServices/boot.efi`.
 * BIOS boot is FreeBSD's: no boot screen keys, only the logo of the kernel.
 
-## Time of the cache disk mount (2026-12-24)
-
-`rc.d/wsbsd_macdeps` took 96 to 112 s of a boot; it now takes 23 to 37 s on the same private VM. 65 s of a cold boot were one quadratic `sed` in `plist_key` (the whole property list joined into one line); it is an `awk` scan now (`iso/test/macdeps-plist.sh`). The links into the read-only disk are made with `cp -Rs` instead of one shell loop iteration per file. The script logs the seconds of every step to `/var/log/wsbsd_macdeps.log`.
-
 ## Test
+
+The image build also installs the loader as `/System/Library/CoreServices/boot.efi` (amd64).
+
+The cache disk mount (boot task `macdeps`) logs the seconds of every step to `/var/log/wsbsd_macdeps.log`; the
+property list reading is checked by `iso/test/macdeps-plist.sh`.
 
 CI of `pearOS-bsd/base` runs every scenario below on each build (`tests/bootscreen.py`); run it by hand with:
 

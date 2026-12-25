@@ -1,7 +1,7 @@
 # Fonts without Apple's files
 
 pearOS ships its own fonts ([pearOS-bsd/fonts](https://github.com/pearOS-bsd/fonts)): open fonts under the SIL OFL 1.1 (Inter, JetBrains Mono, Source Serif 4, Nunito, Noto Sans, Last
-Resort), renamed to the **Bucharest** family.  Item 3 of the plan to drop the Mac cache disk (2026-12-23).
+Resort), renamed to the Bucharest family.
 
 ## How Apple's CoreText finds a system font
 Evidence: macOS 26.7.2 (25G332), x86_64 dyld cache; `CoreText` and `libFontRegistry.dylib` decompiled with Ghidra; `tests/ctprobe.c` run on the Mac and on the lab VM under darwinator.
@@ -23,16 +23,16 @@ its own CoreText or `fontd`, it must give the same answers for the same names.
 
 ## In the image
 `iso/build.sh` (`FONTS=own`, default) runs `scripts/install.py`: `/System/Library/Fonts` (compatibility set), `/Library/Fonts` (Bucharest family under its own names),
-`/usr/share/doc/pearos/fonts` (licences, changes).  With the cache disk, `rc.d/wsbsd_macdeps` copies the Mac's fonts over ours file by file; `wsbsd_fonts="own"` in rc.conf keeps ours.
-That is the switch for comparing.
+`/usr/share/doc/pearos/fonts` (licences, changes).  With the cache disk, the boot task `macdeps` copies the Mac's fonts over ours file by file; `wsbsd_fonts="own"` in `/etc/pearos.conf` keeps ours, for comparing.
+`FONTS=none` leaves the directories empty.
 
 ## The pear and the apple
-The owner's wish: Option-Shift-K on pearOS types a pear.  A new element is added; nothing of the Mac's is replaced in the fonts.
+Option-Shift-K on pearOS types a pear.  A new element is added; nothing of the Mac's is replaced in the fonts.
 
 | code point | what | glyph |
 |---|---|---|
-| **U+E9EA** | the pear of pearOS | the pearOS logo of the site, the owner's artwork (`artwork/pear-logo.svg`) |
-| U+F8FF | what Mac documents use for Apple's logo | a plain apple, drawn by us: stem, leaf, no bite.  **Not** Apple's logo (their trademark) |
+| U+E9EA | the pear of pearOS | the pearOS logo of the site, the owner's artwork (`artwork/pear-logo.svg`) |
+| U+F8FF | what Mac documents use for Apple's logo | a plain apple, drawn by us: stem, leaf, no bite.  Not Apple's logo (their trademark) |
 
 * Every Bucharest font has both, all weights, upright and italic, family and compatibility files (not `LastResort.otf`): `scripts/fruit.py` of the fonts repository; the pear has the same outline at every weight, and is slanted only where the italic slants its symbols (UI, UI Display, Universal, Rounded).  Reproducible
   (CI builds twice and compares).  Variable files carry `gvar` deltas, so weights in between are right too.
@@ -42,7 +42,7 @@ The owner's wish: Option-Shift-K on pearOS types a pear.  A new element is added
 * Keyboard: our ABC, US and Romanian layouts type U+E9EA with Option-Shift-K; German types it with Option-Shift on the key right of ü, where the Mac has U+F8FF.  This is the
   one intentional difference from Apple's layouts (`HIToolbox/keylayout/README.md`).  U+F8FF can no longer be typed with these layouts.
 
-Verified (2026-12-23): CI of the fonts repository on a macOS 26 runner (no face of 9202 maps U+E9EA; all 92 family and 559 compatibility faces have both glyphs); CI of HIToolbox
+Verified: CI of the fonts repository on a macOS 26 runner (no face of 9202 maps U+E9EA; all 92 family and 559 compatibility faces have both glyphs); CI of HIToolbox
 (Apple's `UCKeyTranslate` on our layouts, only the pear differs; no layout of Apple types U+E9EA); lab VM, Apple's CoreText from the cache in a chroot holding our fonts:
 
 ![The apple and the pear in the Bucharest fonts, rendered by Apple's CoreText on pearOS](img/pear-apple-glyphs.png)
@@ -63,5 +63,5 @@ points for the sample line at 18 pt), so tight layouts may truncate earlier.
 * AppKit's `NSFont` system, monospaced, rounded and serif designs were not called from an AppKit program; only CoreText.
 * No Chinese, Japanese, Korean, emoji or symbol fonts.
 * Width, optical size (beyond Inter's 14...32) and grade variants of SF do not exist in the upstreams.
-* The compatibility files carry Apple's and third parties' font names as PostScript names (`Helvetica`, `Menlo`, `TimesNewRomanPSMT` ...).  Whether to ship names that are trademarks is the
-  owner's decision.
+* The compatibility files carry Apple's and third parties' font names as PostScript names (`Helvetica`, `Menlo`, `TimesNewRomanPSMT` ...).  Whether to ship names that are trademarks is
+  not decided.
