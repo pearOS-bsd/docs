@@ -1,50 +1,99 @@
-# Goal: our Dock is indistinguishable from the real one, and can replace it on a real Mac
+# The Dock
 
-Decision of the user (2026-11-16). Two requirements:
-1. **Indistinguishable under trace.** The same Mach services looked up and provided, the same files opened, the same preference keys read and written, the same distributed notifications, the same SkyLight requests, in the same order where order matters. A trace of ours and of the real Dock differ only in timing and ids.
-2. **Runs on a real macOS.** On the Mac VM we stop `com.apple.Dock.agent`, start ours in its place, and the rest of the system (SystemUIServer, Finder, Spotlight, System Settings ...) does not notice.
+`apps/dock-cocoa` is the Dock of pearOS. The goal is two things:
 
-## Consequences for the design
-- `apps/dock` (GNUstep + Opal + our `ws_*` window API, 883 lines; removed 2026-11-27, apps 39009b2) could not run on macOS. The new Dock is **one Objective-C source on Foundation + QuartzCore + SkyLight + CoreUI + IconServices + CoreServices, WITHOUT AppKit**: `otool -L` of the real Dock (26.7.2) lists exactly these (plus SwiftUICore, Combine, RenderBox and many Swift libraries) and no AppKit. On macOS it links Apple's frameworks, on pearOS our `QuartzCore`, `SkyLight`, `CoreUI` repositories. (An earlier version of this page said "Cocoa/AppKit": wrong.) It is also a bundle (`Contents/Info.plist`, `LSUIElement`), like the real one. The current Dock stays until the new one passes the trace comparison.
-- It **provides** the Mach services of the real Dock (from its launchd plist on the Mac): `com.apple.dock.server`, `.spaces`, `.fullscreen`, `.launchpad`, `.notificationcenter`, `.ppt`, `.spotlight`, `.sidecar`, `.appstore`, `.downloads`, `.remotedesktoppicture`, `com.apple.desktoppicture.cache-delete` (all with `HideUntilCheckIn`). The agent plist (ours, same labels and service names; `KeepAlive` after initial demand and not after a successful exit, `POSIXSpawnType = App`, `ThrottleInterval 1`) is written by us, not copied.
-- It **looks up** the services listed in `DOCK-SERVICES.md` and reads/writes `com.apple.dock` through cfprefsd (`CFPreferences`), not the file.
+1. Indistinguishable from Apple's under trace: the same Mach services looked up and provided, the same files
+   opened, the same preference keys, distributed notifications and SkyLight requests.
+2. Able to replace Apple's Dock on a real Mac (`com.apple.Dock.agent` booted out, ours started under the same
+   label and service names) without the rest of the system noticing.
 
-## Facts about the Mac VM (read 2026-11-16)
-| fact | value |
-|---|---|
-| macOS | 26.7.2, x86_64 |
-| SIP | **disabled**; authenticated root **enabled** (the sealed system volume stays read-only: we never modify `/System`, we replace the *job*) |
-| boot-args | `keepsyms=1` only (AMFI is active) |
-| Dock signature | `flags=0x0 (none)`: no hardened runtime, no team id; **many private entitlements** (`com.apple.private.SkyLight.displaycontrol`, `...screencapturedirect`, `...user-accessibility-report`, `coreservices.canaccessanysharedfilelist`, `dmd.policy`, `backgroundtaskmanagement.manage`, `aps-connection-initiate`, `chrono.controls`, ...) |
-| the job | `gui/501/com.apple.Dock.agent`, plist `/System/Library/LaunchAgents/com.apple.Dock.plist` |
-| tools without root | `lsof`, `launchctl print`, `codesign`, `log`, `clang`, `python3`; **not** `dtrace` / `fs_usage` (they need root; `sudo` asks for a password) |
+It is one Objective-C source on Foundation, QuartzCore, SkyLight, CoreUI, IconServices and CoreServices, without
+AppKit, packaged as a bundle with `LSUIElement`, as Apple's is. It links Apple's frameworks on macOS and ours on
+pearOS. Behaviour is learned by tracing and decompiling; the code is ours (BSD-2-Clause). Each service is
+checked both ways: Apple's client against our server and our client against Apple's server.
 
-## Method
-**Trace (done, 2026-11-16): `research/dock-trace/capture.sh`, dtrace as root (`sudo` with `pear` works on the Mac VM; `fs_usage` does not start there).** The first golden trace is `research/dock-trace/real-dock-startup-macos26.7.2.txt`. What the real Dock does at startup:
-- looks up: `com.apple.CARenderServer`, `CoreServices.coreservicesd`, `dock.server`, `fonts`, `logd`, `PowerManagement.control`, `system.notification_center`, `windowserver.active`;
-- checks in: `com.apple.dock.server` and `EyeCandyDiagnose`;
-- opens 28 XPC connections: analyticsd, appsleep, backgroundtaskmanagement, cfprefsd agent + daemon, coreservices appleevents / launchservicesd / lsbestappsuggestionmanager / sharedfilelistd, distributed_notifications, dmd.policy, dock.{fullscreen,notificationcenter,ppt,remotedesktoppicture,sidecar,spaces}, iconservices (+store), lsd.mapdb / modifydb, ProgressReporting, tccd.system, trustd.agent, uninstall.service, usernoted.dock, wallpaper, windowmanager.external;
-- reads 40 preference keys with `CFPreferencesCopyAppValue`: tilesize, largesize, magnification, orientation, launchanim, mineffect(-immutable), minimize-to-application-immutable, min-in-place-immutable, position-immutable, static-only, static-apps, static-others, persistent-apps, persistent-others, recent-apps, version, loc, region, use-unique-internal-dockextras, force-continuity, expose-sticky-time, workspaces-edge-modifier-binding, wvous-{tl,tr,bl,br}-{corner,modifier}, digduration-{perframe,log,duration,angle}, NSAppNapLaunchDelay, IIOEnableOOP, NSTallLocalizedStrings, Session, Assistant;
-- for every application tile opens the whole bundle for its code signature (`Contents/CodeResources`, `_CodeSignature/*`, `Info.plist`, `MacOS/<exe>`) and its `Contents/PlugIns/*.docktileplugin`; reads `/Library/Caches/com.apple.iconservices.store/*.isdata`, `~/.CFUserTextEncoding`, `~/Downloads`.
-Our Dock must show the same set (the order of reading the keys and the per-tile bundle checks included) to be indistinguishable.
+Build: `make` on a Mac (`Dock.app`), `sh build-bsd.sh OUTDIR` on FreeBSD. `make check` runs the layout tests on
+any host.
 
-**Earlier idea, not needed now (interposer without root):** an interposer dylib (`__DATA,__interpose`, built with clang on the Mac) logs `bootstrap_look_up`, `bootstrap_check_in`, `xpc_connection_create_mach_service`, `open`/`stat` on paths, `CFPreferences*`, `notify_*`, `CFNotificationCenter` (distributed), `SLS*` calls. It is loaded with `DYLD_INSERT_LIBRARIES` through a copy of the agent plist (`EnvironmentVariables`) that we `launchctl bootstrap` into `gui/501` after `launchctl bootout` of the original. The Dock has no hardened runtime, so with SIP off this should be accepted: **not tried yet**.
-**Compare:** the same interposer runs in ours; a script diffs the two logs (names and arguments, ids masked). The real Dock's log is the golden file (kept in `research/`, sanitised of the user's data).
-**Replace:** the same plist mechanism with our binary.
+## State
 
-## Blockers that need the user
-- **Root on the Mac VM**: `sudo` works with the password `pear` (verified). Used for `dtrace`/`fs_usage` (a complete trace including paths the interposer misses) and for the boot-arg below.
-- **AMFI:** our binary will carry the same private entitlements to be served by SkyLight, SystemUIServer and others; AMFI kills an ad-hoc signed binary with restricted entitlements. Likely needed on the Mac VM: `nvram boot-args="keepsyms=1 amfi_get_out_of_my_way=1"` and a reboot (root). Until then ours runs with the public API only and the private requests are refused: that is already a visible difference.
+Works: bar layout for bottom, left and right, icons through IconServices, running indicators, recents, badges of
+running applications, magnification, launch bounce, hover labels, click to open, context menu, drag, resize,
+minimize to a tile and restore (without the genie animation), full screen spaces, wallpaper window, first-start
+default layout, the glass bar.
 
-## Order
-1. Capture the real Dock's trace with the interposer (golden). 2. Write the trace comparator. 3. New Dock skeleton on Cocoa: prefs through `CFPreferences`, the same tile model, the services answering minimally (tile size, magnification, orientation, hide, bounce). 4. Run it on the Mac VM in place of the real one, diff the traces, repeat. 5. The same source on pearOS (`open` AppKit + the stack of `d/`). 6. Look: pixel comparison against the real Dock on the same display.
+Missing: auto-hide, the genie animation, hot corners, Mission Control, Launchpad, folder stacks as a fan or
+grid, notification badges from the push path, the Calendar tile's date (`docktileplugin`), most of the services
+in `DOCK-SERVICES.md`.
 
-## Owner decision (2026-11-26): wire-identical Dock and services
-The Dock and every service it talks to are reimplemented to be identical **on the wire and in behaviour** with macOS 26.7.2: the same Mach / XPC messages byte for byte, the same SkyLight requests, the same CoreAnimation layer tree, the same files and preference keys. The code is ours (BSD-2-Clause, public); Apple's behaviour is learned by decompiling (REA) and by tracing on the Mac VM, and recorded as evidence. Not a function-by-function copy of Apple's machine code.
-Check in both directions, for each service: Apple's client against our server, and our client against Apple's server; the trace comparator (`research/dock-trace/compare.py`) must show equal sets.
-Order (one service at a time, each done before the next; the first run on pearOS showed IconServices blocking the start, see apps/dock-cocoa/README.md "On pearOS"):
-1. **IconServices**: `iconservicesagent` (per user, `com.apple.iconservices`) and `iconservicesd` (`com.apple.iconservices.store`), the store files, the client protocol of IconServices.framework. Repository `IconServices`.
-2. **LaunchServices**: `lsd` (`com.apple.lsd.mapdb`, `.modifydb`, ...) and `coreservices.launchservicesd`, replacing `d/.../lsd-stub`. Repository `LaunchServices`.
-3. **com.apple.dock.\***: what the Dock provides (`dock.server` = CoreDock API, `dock.spaces`, `dock.fullscreen`, `dock.notificationcenter`, ...), in `apps/dock-cocoa`.
-4. **usernoted.dock**: notification badges (push path).
-5. Then the rest of the lookups in `DOCK-SERVICES.md`, in the order the real Dock's startup trace needs them.
+Not verified: parity of the current build with the real Dock's trace.
+
+## Facts about the real Dock (macOS 26.7.2)
+
+* Job `gui/501/com.apple.Dock.agent` (`/System/Library/LaunchAgents/com.apple.Dock.plist`), `RunAtLoad false`,
+  `KeepAlive` after the first demand unless it exited successfully, `POSIXSpawnType App`, `ThrottleInterval 1`.
+* No hardened runtime, many private entitlements (`com.apple.private.SkyLight.*`, shared file lists,
+  `dmd.policy`, `chrono.controls` and others).
+* It draws the wallpaper: with the Dock stopped the desktop is black.
+* Two windows, both the size of the display: level 20 (the bar) and level -2147483624 (wallpaper).
+
+## Tracing
+
+`research/dock-trace/capture.sh` (dtrace as root; `fs_usage` does not start on the VM). The reference trace is
+`real-dock-startup-macos26.7.2.txt`. At startup the real Dock:
+
+* looks up `CARenderServer`, `coreservicesd`, `dock.server`, `fonts`, `logd`, `PowerManagement.control`,
+  `system.notification_center`, `windowserver.active`;
+* checks in `com.apple.dock.server` and `EyeCandyDiagnose`;
+* opens 28 XPC connections (analyticsd, appsleep, backgroundtaskmanagement, cfprefsd agent and daemon, Apple
+  Events, lsbestappsuggestionmanager, sharedfilelistd, distributed_notifications, dmd.policy, dock.*,
+  iconservices, lsd, ProgressReporting, tccd, trustd, uninstall, usernoted.dock, wallpaper,
+  windowmanager.external);
+* reads about 40 preference keys with `CFPreferencesCopyAppValue` (see `DOCK-CONFIG.md`);
+* opens each application tile's bundle (`CodeResources`, `_CodeSignature`, `Info.plist`, executable,
+  `PlugIns/*.docktileplugin`).
+
+`research/dock-trace/compare.py` compares our trace with it; `trace-ours.sh`, `shot-ours.sh` and `pixdiff.py`
+capture ours. Running ours on the Mac with the Dock's entitlements needs AMFI relaxed
+(`amfi_get_out_of_my_way=1`).
+
+## Creating the window and content
+
+Create the layer context first (`+[CAContext contextWithCGSConnection:options:]`), then
+`SLSNewWindowWithOpaqueShapeAndContext` with type 5 and the CAContext object as the context argument (type 2
+gives an empty window, 0 and 1 fail), set level and order in an `SLSTransaction`, then `-[CAContext setLayer:]`
+and `[CATransaction flush]` with a running run loop.
+
+## Measurements used by the layout
+
+1280 x 800: bar 66 high, 5 px above the bottom, pitch 50 at tile size 46, separators 22.4; the list's
+accessibility frame matches within 0.6 px (`make check`). The tile size shrinks until the bar fits (margin 36 at
+the bottom, 18 at the sides). After the persistent applications come the running ones that are not in the Dock
+(`_LSCopyRunningApplicationArray(0xFFFFFFFE)`), then recents that are not running. A side bar is 5 px from the
+edge, tile size + 16 thick, starting 18 below the menu bar.
+
+Hover label: a black pill 27 px high, its top 40 px above the bar, a 12 px pointer ending 9 px above the bar,
+white 14 pt text, width text + 26.6.
+
+Badge: a red circle of 17 px (244, 63, 53) at icon right - 19, icon top. The number for a running application is
+LaunchServices' `StatusLabel`.
+
+Bar glass (dark), read from the Dock's layers: `CABackdropLayer` with `glassBackground` over a `CASDFLayer` with
+corner radius 22, continuous; inner refraction -60 with height 20, blur radius 3, face colour matrix white 0.9,
+black 0.075, saturation 1.06, fill black 0.1, shadow offset (0, 8), radius 24, opacity 0.05. A separator is a
+1 x 48 layer, grey 0.2549, `plusL`. Icon layers use `minificationFilter` lanczos on 128 x 128, 16 bits per
+component, Display P3 images. The default tile size at 1280 x 800 is 52; the rule for other displays is not
+known. The light appearance values are not measured.
+
+## Icons when the icon agent dies
+
+A request in flight answers with a placeholder, so `DockIcons.m` uses `getImageForImageDescriptor:completion:`
+(nil on failure) and retries every 4 s. A connection to a dead `iconservicesagent` does not recover, so after
+20 s of failures for two or more tiles the Dock exits with status 1 and launchd restarts it and the agent (at
+most 3 times per boot, `/tmp/dock-icon-restarts`).
+
+## One instance per job
+
+launchd (`d/darwin/launchd`) does not start a job that already has a process: a look-up of a service whose port
+died while the job runs makes a new port, as `job_start()` of launchd-842 does with `job_active`. Test:
+`d/darwin/launchd/test/one-instance.sh`.

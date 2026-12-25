@@ -1,33 +1,55 @@
-# com.apple.dock.server: what AppKit sends to the Dock (read on the Mac VM, macOS 26.7.2, 2026-11-16)
+# com.apple.dock.server
 
-Method: our Dock (`apps/dock-cocoa`) is started as a launchd job whose plist declares `MachServices: com.apple.dock.server` (`research/dock-trace/dock-switch.sh`), checks in (`bootstrap_check_in`) and logs every message it receives (`touch /tmp/dock-server.debug` turns the log on: `/tmp/dock-server.log`, out-of-line data in `/tmp/dock-ool-<id>-<n>.bin`). Finder is restarted (`killall Finder`) or a window is minimized to make the system send messages.
+The CoreDock service: what applications (AppKit, HIServices) send to the Dock. MIG style, subsystem base 96500,
+reply id = request id + 100. Implementation: `apps/dock-cocoa/DockServer.m`, `DockAlea.m`.
 
-## Messages seen (MIG style, subsystem base 96500: reply id = request id + 100)
-| id | form | meaning (inferred) |
+## Requests
+
+| Id | Form | Meaning |
 |---|---|---|
-| 96519 | complex, 56 bytes, one port descriptor (a send right), NDR, two ints (0, a number that grows) | a client registers (the port is where the Dock can send to it); no reply |
-| 96521 | simple, 40 bytes, expects a reply (reply port in `msgh_remote_port`, bits 0x1112), NDR, two ints (4, 0) | a query with selector 4; **if it gets no answer, the yellow (minimize) button of every window is greyed out**; answering `KERN_SUCCESS` + the int 1 (`DockServer.m`, a guess for the layout and value) turns it coloured again |
-| 96508 | complex, 68 bytes, one out-of-line descriptor (81 920 bytes of which ~110 are data), NDR, ints (0, number, 0x14000, 1); no reply | a window is **registered** (sent when a Finder window is created, NOT by the minimize click). Data: `alea`, u32 3, u32 1, u32 0, u32 4 (dictionary), u32 entry count (2 or 3), u32 0, u32 0, then entries: key = u32 length, u32 0, UTF-16 characters; value of `title` = type, u32 length, u32 0, UTF-16 (the window title: `tmp`, `Applications`); `animate` = u32 2, u32 0 (false; present in one message only); `item` = u32 1, u32 3, u32 4, u32 0, **u32 window id** (0x224 = 548 matched `Finder id 548`). `apps/dock-cocoa/DockAlea.m` reads title, item, animate |
+| 96519 | complex, one port descriptor (send right), NDR, process serial number | a client registers (`_DSRegisterClient`); no reply |
+| 96521 | simple, reply port, two ints (4, 0) | a query. Without an answer the minimize button of every window is greyed out. Ours answers success and 1 (layout and value of the real reply not verified) |
+| 96508 | complex, one out-of-line descriptor (the items), NDR, psn, size, transaction id | `CoreDockMinimizeItemsWithTitle` |
+| 96509 | simple, NDR, psn, window, two order words, transaction id | `CoreDockRestoreItem`; the application waits 8 s for TransactionComplete |
+| 96544 | complex, one out-of-line descriptor with the name, NDR, size, flags | `CoreDockSendNotification`; no reply |
 
-## What works with this
-- Minimize button enabled (the answer to 96521). **Minimize itself does not happen**: the window stays on screen because our Dock does nothing with 96508 (the real Dock hides the window, plays the genie animation and adds a tile with the window image).
+Unknown requests that want a reply get success and the value 1. While `/tmp/dock-server.debug` exists, the Dock
+logs events (to the file named on its first line) and keeps out-of-line data in `/tmp/dock-ool-<id>-<n>.bin`.
 
-## What is missing to do the minimize
-1. Decode the `alea` format (keys and value types; the window ids, the frame, the layer context / surface of the window image).
-2. Take the window out of the screen and animate it: SkyLight transactions (`SLSTransactionOrderWindow` out, alpha / shape), the genie effect (the maths of the old GNUstep Dock: `genie.c` in the history of the apps repository, before commit 39009b2), a minimized-window tile (window image through a SkyLight capture, `SLSHWCaptureWindowList`: prototype unknown).
-3. Restore on click (the reverse message).
-The values of 96521's reply are unverified beyond "the button turns coloured"; the real Dock's reply should be captured (dtrace on `mach_trap::mach_msg2_trap`, whose argument layout is not yet understood: the `syscall` provider sees none of these traps).
+## The Dock to the client
 
-## Update (2026-11-16, later): the minimize click is not sent to the Dock's service
-With the REAL Dock the yellow button minimizes the window (it goes to a small frame and the Dock gets a new tile with the window's thumbnail between the folder and the Trash). With OUR Dock in its place the same click changes nothing and **no message reaches `com.apple.dock.server`** (log empty). So minimizing is not driven through this service: it goes through the window server, which has to know which connection is the Dock. The real Dock makes these SkyLight calls at startup that ours does not: `SLSSetUniversalOwner`, `SLSSetConnectionProperty`, `SLSRegisterConnectionNotifyProc`, `SLSPackagesEnableConnectionWindowModificationNotifications`, `SLSSetDockRectWithOrientation`, `SLSSetBackgroundEventMaskAndShape`, `SLSWindowQueryCreate`; and it carries ~50 private entitlements (`com.apple.private.SkyLight.*`) that our ad-hoc signed binary does not. Most likely the window server serves the Dock role (minimize / window-modification notifications) only to a connection with those entitlements: this needs AMFI relaxed (`amfi_get_out_of_my_way=1` in the boot-args of the Mac VM + reboot), then our binary signed with the same entitlements. NOT tried.
+To the port registered with 96519 (the `DockClientDefs` subsystem, id 97000):
 
-## Update 3 (2026-11-16, evening): AMFI relaxed, entitlements, SkyLight registration: still no minimize
-Mac VM changes made with the user's permission: boot-args `keepsyms=1 amfi_get_out_of_my_way=1` (OpenCore rewrites NVRAM boot-args at every boot, so the change is in `OpenCore/OpenCore-amfi.qcow2`, a COPY of the image, together with `csr-active-config = FF0F0000`; `OpenCore-Boot-amfi.sh` boots from it, without the install disk, inside `screen -S macvm`); SIP in "custom configuration". With AMFI relaxed our Dock, ad-hoc signed with the real Dock's entitlements (read from the real binary at deploy time into `~/dock-ents.plist` on the Mac, not committed), is no longer killed (`OS_REASON_CODESIGNING` before).
-Result: **the yellow button still does nothing and nothing reaches our dock.server.** So the entitlements are not what makes a process "the Dock".
-What the real Dock does at the moment of a minimize (dtrace, SkyLight): ~58 x `SLSSetWindowWarp` (the genie is a mesh warp of the OTHER process's window), a transaction per frame (`SLSTransactionCreate/CommitUsingMethod`), `SLSWindowQueryWindows`, `SLSCopyWindowProperty`, `SLSPreflightScreenCaptureWithWindowIDArray` (the thumbnail), `SLSSpaceCreate` + `SLSTransactionAddWindowToSpace` (a space for the minimized window), `SLSSetWindowTags`, `SLSOrderWindow(List)`.
-What it registers at startup (SLSRegisterConnectionNotifyProc(cid, proc, type, ctx)): types 906 907 904 905 102 103 | 1500 1501 1502 1503 | 106 107 763 764 | 750 751 | 1411 1412 1413 1414 1418 1419 1420 1421 1422 | 119; also `SLSPackagesEnableConnectionWindowModificationNotifications(cid, 1)`, `...OcclusionNotifications(cid, 1)` (more arguments than (cid, int): calling it with two crashes), `SLSSetUniversalOwner(cid, 0x200000003?)`, `SLSSetBackgroundEventMaskAndShape` (mask 0x302 seen) and `SLSSetDockRectWithOrientation`.
-Ours (DockNotify.m, off unless DOCK_NOTIFY is set) registers these and logs; **no notification arrives, not even for new windows**. Not understood: how the callbacks are driven in a process without AppKit (SkyLight exports SLSGetEventPort and SLSGetNextEventRecord; the `...Internal` pump the real Dock calls is not exported), and which request subscribes a connection to the window notifications. Next: trace the callbacks' invocation in the real Dock (CGSConnectionNotifier::notify), the arguments of the Enable... calls, and read the minimize trigger.
+| Id | Meaning |
+|---|---|
+| 97000 | SelectWindow (window id): a click on a minimized tile; AppKit restores the window |
+| 97003 | TransactionComplete (item, transaction id, result: 1 no animation, 0 after the animation) |
 
-## CoreDockSendNotification (2026-12-25)
+## The "alea" serialization
 
-`HIServices` 26.7.2 (`_CoreDockSendNotification`, `__DSSendNotification`, read with rea/Ghidra): message 96544 to the Dock's server port, complex, one out-of-line descriptor with the name in the "alea" serialization (`"alea"`, u32 0, u32 length, u32 0, UTF-16LE), then NDR, size, flags; no reply.  `Apps.app` sends `com.apple.launchpad.toggle` this way.  Our Dock relays that one name as a distributed notification and our Spotlight shows a grid of the applications.  How the Mac's Dock hands it to Spotlight was not observed: the distributed notification is our choice until it is.
+`"alea"`, then u32 values: a dictionary of entries, each a key (u32 length, u32 0, UTF-16LE) and a value (type,
+length, 0, data). Minimize data has `title` (string), `animate` (boolean) and `item` (u32 1, 3, 4, 0, window id).
+A notification name is `"alea"`, u32 0, u32 length, u32 0, UTF-16LE.
+
+## Notifications sent through it
+
+`Apps.app` sends `com.apple.launchpad.toggle` with 96544. Our Dock relays that name as a distributed
+notification and our Spotlight shows a grid of applications. How Apple's Dock hands it on was not observed.
+
+## Full screen
+
+AppKit talks to `com.apple.dock.fullscreen` with XPC dictionaries (`message` is the opcode, numbers are
+uint64): 1 enter, 2 exit, 4 title, 5 create space, 7 remove, 0xc update space, 0xe update subspace, 0x10 can add
+tile, 0x11 add tile, 0x12 to 0x14 tiles. `DockFullScreen.m` creates a type 4 space, moves the windows into it,
+makes it current and answers the rest with success; `/tmp/dock-no-fullscreen` leaves the service out. What
+Apple's Dock does inside (transitions) is not known.
+
+## Minimize
+
+The window goes off screen at once, and a tile with the application's icon appears between the folders and the
+Trash. The real Dock animates a genie with `SLSSetWindowWarp` on the other process's window (about 58 calls),
+puts the window in a space of its own and shows a thumbnail. Missing: the animation and the thumbnail.
+
+The real Dock also registers for window notifications (`SLSRegisterConnectionNotifyProc` types 102, 103, 106,
+107, 119, 750, 751, 763, 764, 904 to 907, 1411 to 1422, 1500 to 1503). `DockNotify.m` registers them when
+`DOCK_NOTIFY` is set; no notification arrived on a Mac, and how they are delivered without AppKit is not known.
