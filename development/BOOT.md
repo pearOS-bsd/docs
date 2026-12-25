@@ -50,6 +50,9 @@ Japanese and Chinese sentences were not compared word by word with Apple's pictu
 
 The pear is our own artwork, drawn 93 points high (the height of a Mac's logo). The sign and the folder are drawn by code.
 
+A GPU driver that replaces the firmware framebuffer may not be able to draw the splash picture: `vt_drmfb` (drm-kmod) has no `vd_bitblt_argb`. vt(4) then draws its built-in logo (base
+`patches/0005-vt-splash-no-argb.patch`); without the check the machine reset when the driver loaded on a muted console.
+
 ### The bar
 
 The bar has 1024 steps. The loader fills 0 to 256 from the bytes it has read: the size of the kernel and of every `*_load="YES"` module of
