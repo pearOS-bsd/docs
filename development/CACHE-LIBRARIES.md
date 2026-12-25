@@ -59,9 +59,10 @@ UIFoundation, the text system, is the largest missing piece for an AppKit that d
   references count from the object after the root.
 * `libswiftCore` links CoreFoundation normally (Apple delay-loads it): a delay-initialised CoreFoundation does not set
   up the Block classes on our stack, and without CoreFoundation `objc_retain` of a Block crashes.
-* In the image (`iso/tools/swift-runtime.sh`, `SWIFT=own`, default): files in `/usr/lib/swift`, that folder in
+* In the amd64 image (`iso/tools/swift-runtime.sh`, `SWIFT=own`, default): files in `/usr/lib/swift`, that folder in
   `DYLD_LIBRARY_PATH` (without a `DYLD_` path variable dyld keeps a customer cache's copy). `wsbsd_swift="mac"` switches
-  back. A library that lacks a name the cache images import is kept aside (`tools/incomplete.sh`).
+  back. A library that lacks a name the cache images import is kept aside (`tools/incomplete.sh`). The arm64 image skips
+  the archive (`SWIFT=mac`), since the runtime archive contains only x86_64 libraries.
 * Not done: no ISO built with it; arm64 not built. Our `UniformTypeIdentifiers.framework` (SDK `build-uttype.sh`) has
   not been run on FreeBSD. `os_workgroup_max_parallel_threads` returns 0 because darwinator does not implement
   `bsdthread_ctl QOS_MAX_PARALLELISM`.
