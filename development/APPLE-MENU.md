@@ -114,3 +114,11 @@ Blocked again by shared machines, no code added.
 - Mac VM: /tmp/macvm.lock is held (flock -n fails), a Mac qemu is running, free -g shows 6 GB available (10 GB needed). Not touched.
 - Real fraction unchanged: 3 of about 8 appleeventsd commands (100, 300, 600). No menu item has run on pearOS or the Mac VM.
 - Next: run labtest-ae.sh when the shots stack is gone; Mac VM observations of command 300/600 under flock; then ship loginwindow session job and rewrite AppKit/back-wsd/WsdMenuBar.m (Option alternates, Recent Items, send Apple events instead of running shutdown itself).
+
+## On pearOS, 2026-12-25
+
+The agent is built on FreeBSD (`loginwindow/session/bsd.manifest`, `BSD_ROOT` for the deeper directory) and `iso/build.sh` puts it in `/usr/libexec/pearos/loginwindow-session.app` with the job `com.apple.loginwindow.session`.  The image with that job was not built; the program was copied into a private VM running ISO dv26 and started by hand.
+
+Verified there (software and virgl GL sessions): Apple's `_NSAppleMenu` in Finder and Calculator delivers `rrst`, `abtm` and `apwn` through Apple's AE.framework and our `appleeventsd` to the agent (the first delivery between processes proven on pearOS).  Restart shows the dialog with the countdown, Cancel works, Force Quit lists the running applications.  Restart and then "Restart" took the VM down; it did not come back up within five minutes (cause not determined).
+
+Not working: About This Mac opens the launcher but no window appears, because nothing serves `com.apple.systemprofiler` (on a Mac, System Information does).  Not tried: Shut Down, Log Out, Lock Screen, Sleep.
