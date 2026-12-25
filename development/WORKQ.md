@@ -1,38 +1,50 @@
-# Workqueue emulation: lost thread requests (darwinator)
+# Workqueue and workloop emulation
 
-Code: `darwinator/src/syscalls_workq.c`. Test: `darwinator/tests/c/wqreq.c`.
+Code: `darwinator/src/syscalls_workq.c`.
 
-## How it works
-XNU starts a dispatch worker when an event arrives. darwinator has no such upcall: parked pool threads poll the thread requests (`req[]`) of workloops that libdispatch made with `NOTE_WL_THREAD_REQUEST`. Before a pool thread takes a request it reads the queue state (`dq_state`, address `eaddr`) with `copyin`, with the lock off, and drops the request if the state no longer matches the mask/value of the request ("stale", as XNU does not wake for a changed state).
+XNU starts a dispatch worker when an event arrives. darwinator has no such upcall: parked pool threads poll the thread
+requests of workloops that libdispatch made with `NOTE_WL_THREAD_REQUEST`.
 
-## The bug
-libdispatch updates the request of the same workloop with a second `NOTE_WL_THREAD_REQUEST` (new mask and value). If that came while a pool thread judged the old version (lock off), the thread then dropped the slot `req[k]` by `eaddr` alone, which threw away the new request, whose state matched. The workloop never got a thread. The connection queue of an XPC connection is such a workloop, so the first message of the connection was never sent: Apple's `mdfind`, `mdutil`, `mdcfg` hung in `mach_msg` receive, about 1 in 20 launches (6 of 100 against a bare 30-line XPC echo server `d/darwin/mds/test/xpcecho.c`).
+## Thread requests
 
-## The fix
-Each request carries a generation (`gen`, new at every add or update). After the lock is off and taken again, the thread drops the request only if id and generation are those it judged; if they changed, it judges the new version (`k--`). Sysctl `kern.darwinator.wq_judge_delay_us` (default 0, tests only) widens the window.
+Before a pool thread takes a request it reads the queue state (`dq_state`) with `copyin`, with the lock off, and drops
+the request if the state no longer matches the request's mask and value.
 
-## Evidence (private lab VM, FreeBSD 14.5 amd64, Apple's `mdcfg paths` against the echo service, 5 s limit)
-- module before the fix: 299 of 300 answered, 1 hung.
-- module with the fix: 1000 of 1000 answered, 0 hung (earlier run of 100: 100).
-- `tests/c/wqreq` with `wq_judge_delay_us=300`: without the fix "10 lost request(s)"; with the fix 6000 updated requests, a thread came for each. Run by `tests/run.sh`.
+libdispatch can update the request of the same workloop with a second `NOTE_WL_THREAD_REQUEST` while the thread is
+judging the old one. Each request therefore carries a generation, new at every add or update. After taking the lock
+again, the thread drops the request only if id and generation are those it judged; otherwise it judges the new version.
+Without this the new request is lost, and the workloop (for example the connection queue of an XPC connection) never
+gets a thread.
 
-## Not verified
-arm64 runtime of the test (CI builds it; the test is x86-64 only like `kqid`); the Mac VM has the XNU behaviour only by reading, the claim "XNU does not wake for a changed state" is from the existing code comment.
+`kern.darwinator.wq_judge_delay_us` (default 0, tests only) widens the window.
 
-# Workloop synchronisation: wakes crossed between processes (2026-12-24)
+## Sync wait and wake
 
-Seen as: clients of a service that dies (and programs at login) stopped in `_dispatch_lane_class_dispose` ("release of a locked queue" or "queue with corrupt state", dq_state `0x1ffe2000000001`: idle but still ENQUEUED), sometimes SIGSEGV/SIGBUS in the queue drain.  ControlCenter and WindowManager most often.
+`NOTE_WL_SYNC_WAIT` / `NOTE_WL_SYNC_WAKE` waiters are keyed by (pid, workloop, ident). The ident is a thread port name,
+unique only inside a process (the main thread has the same one in every process), so the ident alone is not enough: a
+wake that arrives before its wait is stored, and another process could take it and go on as owner of a queue it does not
+hold. Entries are removed when the process exits (`darwin_wl_sync_exit`). XNU keeps one knote per waiter in the
+workloop of the process.
 
-## Cause
-The waiters of `NOTE_WL_SYNC_WAIT`/`NOTE_WL_SYNC_WAKE` were in one table keyed by the ident alone.  The ident is a thread port name, unique only inside a process (the main thread has the same one in every process).  A wake that comes before its wait is kept in the table; the wait of another process (or of another workloop) with the same name took it and returned at once.  That thread went on as the owner of a queue it did not hold, took the pending thread request back and the servicer released the queue while it was enqueued.  XNU keeps one knote per waiter in the workloop of the process.
+## ESTALE
 
-## Fix
-The key is (pid, workloop, ident); the entries go when the process exits (`darwin_wl_sync_exit`).  Test: `tests/c/wqsyncwake.c` (red on the previous module: the other process and the other workloop both take the wake).
+`EV_DELETE` of a thread request without `NOTE_WL_IGNORE_ESTALE`, on a queue that has work again, is answered `ESTALE`
+with fflags, mask and state filled in. When the change came with `WQOPS_THREAD_WORKLOOP_RETURN`, the same thread is
+started again with the error events, as XNU does (libpthread `kern/kern_support.c`, `workq_handle_stack_events`). Only
+errors of `EVFILT_WORKLOOP` are given back; errors of other filters are dropped, unlike XNU.
 
-## Evidence (private 4 GB VM, UFS copy of the image of 2026-12-19, current module, the image's old `lsd`)
-Thread-request log of two crashes (debug module): thread request served to a pool thread; the main thread's `SYNC_WAIT` returned with no `SYNC_WAKE` from anybody in that process; it sent `EV_DELETE`, `SYNC_WAKE`, `SYNC_END` as owner; the pool thread never came back and crashed.
-Reproduction: kill `ControlCenter`, `NotificationCenter`, `WindowManager`, then `lsd` while they start.  Previous module, 48 rounds: 2 corrupt-state deaths of ControlCenter/WindowManager plus SIGSEGV/SIGBUS.  Fixed module, 72 rounds: none of these.  Still seen in those 72: `lsd` (the image's old one) SIGSEGV in `objc_release` 3 times and abort twice, NotificationCenter SIGBUS in `CFRetain` once (not analysed).
+## Tests
 
-# Thread requests taken back too late: ESTALE (2026-12-24)
+`darwinator/tests/c/`:
 
-Found while reading the same path.  `EV_DELETE` of a thread request without `NOTE_WL_IGNORE_ESTALE` on a queue that has work again is answered `ESTALE`.  darwinator zeroed fflags, mask and state in that answer (libdispatch stops on such an answer), and when the change came with `WQOPS_THREAD_WORKLOOP_RETURN` it dropped the error and parked the thread.  XNU starts the same thread again with the error events (libpthread `kern/kern_support.c`, `workq_handle_stack_events`).  Fixed; test `tests/c/wqestale.c`.  Only errors of `EVFILT_WORKLOOP` are given back to the thread; errors of other filters are dropped as before (XNU gives them back too: not done).
+* `wqreq.c`: updated requests are not lost (run by `tests/run.sh` with `wq_judge_delay_us=300`).
+* `wqsyncwake.c`: a wake does not cross processes or workloops.
+* `wqestale.c`: the ESTALE answer.
+
+The tests run on x86-64; CI only builds them for arm64. That XNU does not wake a workloop for a changed state comes
+from reading code, not from observing the Mac.
+
+## Known crashes, not analysed
+
+In a test that killed ControlCenter, NotificationCenter, WindowManager and `lsd` while they started, `lsd` still
+crashed in `objc_release` and NotificationCenter in `CFRetain` once. This was with an older `lsd`.

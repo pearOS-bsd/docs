@@ -1,12 +1,29 @@
 # Solarium (Liquid Glass)
 
-Repository: github.com/pearOS-bsd/Solarium (layer 3, above QuartzCore, below AppKit; BSD-2).
+Repository: github.com/pearOS-bsd/Solarium (layer 3, above QuartzCore, below AppKit; BSD-2). Documents in its `docs/`.
 
-What is established (evidence in the repository, `docs/`):
-- Architecture: `CASDFLayer` + effects (`CASDFGlassDisplacementEffect`, `CASDFGlassHighlightEffect` ...), defaults read from the real classes (`tools/sdf-defaults.m`).
-- `CA::OGL::GlassBackgroundFilter::render` (QuartzCore): ~50 numeric filter keys with Apple's defaults, packed into the shader constants.
-- 18 of 18 glass Metal shaders (`glass_background*`, `glass_foreground*`, `displacement_map`, `sdf_gen_*`) translate to valid SPIR-V with metal2vulkan (GPL-2+/LGPL-3+ tool, used only as a tool).
+## What works
 
-How the evidence was obtained (repeatable): dyld cache copied from the Mac VM to `~/.pear/dsc`, `ipsw dyld extract <cache> QuartzCore`, opened in REA; metallib files copied from the Mac (never committed); `metal2vulkan` built with nightly-2026-11-03; SPIRV-Tools v2026.4 for `spirv-val` (the distro one is too old for the FMA capability).
+* The window server draws Control Center's glass with QuartzCore's `glass_background_sdf_lpf` shader
+  (`WindowServer/src/glass_gpu.c`, uniforms decompiled). Light and dark mode match the Mac within 6 per channel
+  (`docs/CONTROLCENTER-GLASS.md`).
+* Without Metal, the GL compositor runs the same shader as GLSL ES 3.00. `macdeps` (`glass-shaders.sh`,
+  `tools/msl2gles.py`) makes it from the user's own metallib.
+* The image enables the glass path by default (dyld's extended version map and the Finder linked against SDK 26.0).
 
-Not done: key names, `GlassForegroundFilter`, run on a GPU, pixel comparison with the Mac, AppKit `NSGlassEffectView` / `GlassMaterialProvider` mapping.
+## What is known about Apple's implementation
+
+* `CASDFLayer` with effects (`CASDFGlassDisplacementEffect`, `CASDFGlassHighlightEffect`), defaults read from the real
+  classes (`tools/sdf-defaults.m`).
+* `CA::OGL::GlassBackgroundFilter::render` in QuartzCore: about 50 numeric filter keys with Apple's defaults, packed into
+  the shader constants.
+* The 18 glass Metal shaders (`glass_background*`, `glass_foreground*`, `displacement_map`, `sdf_gen_*`) translate to
+  valid SPIR-V with metal2vulkan (GPL/LGPL, used only as a tool).
+
+To repeat: copy the dyld cache from the Mac, `ipsw dyld extract <cache> QuartzCore`, open it in REA; copy the metallib
+files from the Mac (never commit them); build `metal2vulkan` and use `spirv-val` from SPIRV-Tools v2026.4 (older ones
+lack the FMA capability).
+
+## Missing
+
+Key names, `GlassForegroundFilter`, the AppKit mapping of `NSGlassEffectView` / `GlassMaterialProvider`.

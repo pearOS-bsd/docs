@@ -1,22 +1,66 @@
-# AppleKeyStore: the key store service of the Mac, as a darwinator kernel service
+# AppleKeyStore
 
-Branch `feat/applekeystore` of darwinator (not merged), `Security` `feat/secd-full` for the tests.  Status (2026-12-23): selector map done; the kernel service answers the calls of the Mac's libaks listed below; `securityd`'s `keybag.c` (branch `feat/securityd-aks` of Security, based on `feat/securityd-full`) and `secd` (`AKS_KERNEL=1 sh build-secd.sh`) use Apple's libaks over it; the unlocked state is shared by all processes.  Not done: the DER operations of selector 0x2b (reference keys), device state (0x11), stash, escrow, backup bags, persona bags, FileVault, smart card, Secure Enclave selectors: they answer kIOReturnUnsupported.
+The Mac's key store service, as a darwinator kernel service. Code: `darwinator` `src/applekeystore.c`, glue in `src/mach_ipc.c`.
 
-## The service (darwinator `src/applekeystore.c`, glue in `mach_ipc.c`)
-* IOKit node `AppleKeyStore` (class `AppleKeyStore`, under `IOResources`), user client methods = selectors below; `kern.darwinator.debug=1` logs every call.
-* Bags: Apple's key bag format (`DATA{VERS 5, TYPE, UUID, HMCK, WRAP, SALT, ITER 100000, GRCE, CFGF, USID, GRID, classes 1 2 3 5..12}` + `SIGN`), made in the kernel with the class keys, passcode key = PBKDF2-HMAC-SHA1 tangled with the device key, AES key wrap RFC 3394, class 2 an X25519 pair, HMAC-SHA1 SIGN.  The device key ("UID"): 32 random bytes made once per machine and kept in `/var/db/AppleKeyStore.uid` (root 0600), read only by the kernel and never given to a program.  The system (device) bag is made at the first use with no passcode and kept in `/var/db/AppleKeyStore.device.kb`.
-* Session bags: a bag made (create_bag with session -1) or loaded by a process belongs to the effective user id of that process; handle 0 (session) of a process of that user is that bag, else the device bag.  The same bag loaded twice is the same handle with its lock state.  A locked class answers kIOReturnNotPermitted (secd turns it into errSecInteractionNotAllowed), class 8 and 11 (always) stay open.
-* Callers: `kern.darwinator.aks_entitlements` 1 (default): a program with a code signature needs the entitlement of the call (`com.apple.keystore.access-keychain-keys` for wrap/unwrap/ref keys, `keybag.create` for create/save, `keybag.load` for load/unload, `lockassertion`, `enable_cache_flow`, any of the device / console / config entitlements for unlock and lock), read from its real signature (`csops` blob); an unsigned program (our own builds: no signing tool on the VM) passes.  2: every program is checked.  0: no check.
-* Tests: `Security/tests/akshost.sh` (the module's code in a user program; its bags open in the user-space key store `src/secd/aks.c`), `aksprobe` (the real libaks against the service), `tests/aks-scenario.sh` (securityd's calls and secd as the user, lock state shared).
+## What works
 
+The kernel service answers the libaks calls in the selector table below. `securityd`'s `keybag.c` and `secd`
+(build with `AKS_KERNEL=1 sh build-secd.sh`) in the `Security` repository use Apple's libaks over it.
+The unlocked state is shared by all processes.
 
-## How libaks talks to the kernel (decompiled from the Mac's AppleKeyStore.framework, macOS 26.7.2, taken from the loaded shared cache by `Security/tests/dylibdump.c`)
-* The framework opens `IOService:/IOResources/AppleKeyStore` (`IORegistryEntryFromPath`; else `IOServiceGetMatchingService("AppleKeyStore")`), `IOServiceOpen` type 0, then calls **selector 0** once ("open userclient": it must succeed) and keeps the connection.
-* Every call is `IOConnectCallMethod(conn, selector, scalarsIn, nIn, structIn, structInSize, scalarsOut, &nOut, structOut, &structOutSize)`; the return value of the call is the `aks_return` (IOReturn values: 0 success, 0xe00002c2 bad argument, 0xe00002bc error, ...).  A connection that cannot be made is 0xe00002bc.
-* Passcodes are **not** in a struct: the scalars hold the address and length of the caller's buffer (the kernel reads the caller's memory).
-* Calls that need more (reference keys, `aks_operation`) use one selector, **0x2b**, with a DER dictionary as input and output struct (up to 0x8000 bytes).
+## What is missing
 
-## Selectors of the functions secd, securityd and the keychain need (scalars in; struct in / out)
+The DER operations of selector 0x2b (reference keys), device state (0x11), stash, escrow, backup bags, persona bags,
+FileVault, smart card and Secure Enclave selectors. They answer `kIOReturnUnsupported`.
+
+## The service
+
+* IOKit node `AppleKeyStore` (class `AppleKeyStore`, under `IOResources`). The user client methods are the selectors below.
+  `kern.darwinator.debug=1` logs every call.
+* Bags use Apple's key bag format: `DATA{VERS 5, TYPE, UUID, HMCK, WRAP, SALT, ITER 100000, GRCE, CFGF, USID, GRID,
+  classes 1 2 3 5..12}` plus `SIGN`. The kernel makes them with the class keys. The passcode key is PBKDF2-HMAC-SHA1
+  tangled with the device key, AES key wrap RFC 3394, class 2 an X25519 pair, HMAC-SHA1 SIGN.
+* The device key ("UID") is 32 random bytes made once per machine, kept in `/var/db/AppleKeyStore.uid` (root 0600),
+  read only by the kernel and never given to a program.
+* The system (device) bag is made at first use with no passcode and kept in `/var/db/AppleKeyStore.device.kb`.
+* Session bags: a bag made (`create_bag` with session -1) or loaded by a process belongs to the effective user id of
+  that process. Handle 0 for a process of that user is that bag, else the device bag. The same bag loaded twice has
+  the same handle and lock state. A locked class answers `kIOReturnNotPermitted` (secd turns it into
+  `errSecInteractionNotAllowed`). Classes 8 and 11 (always) stay open.
+* Callers, sysctl `kern.darwinator.aks_entitlements`:
+  * 1 (default): a signed program needs the entitlement of the call, read from its signature (`csops` blob):
+    `com.apple.keystore.access-keychain-keys` for wrap, unwrap and ref keys; `keybag.create` for create and save;
+    `keybag.load` for load and unload; `lockassertion`; `enable_cache_flow`; any of the device, console or config
+    entitlements for unlock and lock. An unsigned program (our own builds) passes.
+  * 2: every program is checked.
+  * 0: no check.
+
+## Tests
+
+In `Security`:
+
+* `tests/akshost.sh`: the module's code in a user program; its bags open in the user-space key store `src/secd/aks.c`.
+* `aksprobe`: the real libaks against the service.
+* `tests/aks-scenario.sh`: securityd's calls and secd as the user, with shared lock state.
+
+## How libaks talks to the kernel
+
+From decompiling `AppleKeyStore.framework` of macOS 26.7.2, taken from the loaded shared cache by
+`Security/tests/dylibdump.c`.
+
+* The framework opens `IOService:/IOResources/AppleKeyStore` (`IORegistryEntryFromPath`, else
+  `IOServiceGetMatchingService("AppleKeyStore")`), calls `IOServiceOpen` type 0, then selector 0 once (it must
+  succeed) and keeps the connection.
+* Every call is `IOConnectCallMethod(conn, selector, scalarsIn, nIn, structIn, structInSize, scalarsOut, &nOut,
+  structOut, &structOutSize)`. The return value is the `aks_return` (IOReturn: 0 success, 0xe00002c2 bad argument,
+  0xe00002bc error). A connection that cannot be made is 0xe00002bc.
+* Passcodes are not in a struct: the scalars hold the address and length of the caller's buffer, and the kernel reads
+  the caller's memory.
+* Calls that need more (reference keys, `aks_operation`) use selector 0x2b, with a DER dictionary as input and output
+  struct (up to 0x8000 bytes).
+
+## Selectors used by secd, securityd and the keychain
+
 | selector | function | scalars in | struct in | out |
 |---|---|---|---|---|
 | 0 | open the user client | - | - | - |
@@ -41,4 +85,6 @@ Branch `feat/applekeystore` of darwinator (not merged), `Security` `feat/secd-fu
 | 0x69 | aks_change_secret_epilogue | 4 scalars | - | - |
 | 0xa0 | aks_enable_cache_flow | 1 | - | - |
 
-The complete list of the 154 call sites of the framework (selector, number of scalars, struct directions), with the other selectors (stash 0x22..0x35, smartcard 0x3b..0x3e, secure enclave 0x46..0x6b, persona 0x60..0x75, identity 0x79..0x80, key chain backup 0x81..0x84, volume keys, attestation, ...), is in `tests/aks-selectors.txt` of the Security repository.
+The list of the framework's 154 call sites (selector, number of scalars, struct directions), with the other selectors
+(stash 0x22..0x35, smart card 0x3b..0x3e, Secure Enclave 0x46..0x6b, persona 0x60..0x75, identity 0x79..0x80,
+keychain backup 0x81..0x84, volume keys, attestation), is `tests/aks-selectors.txt` in `Security`.

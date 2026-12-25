@@ -1,6 +1,6 @@
 # ABI completeness
 
-Counts how many of the names Apple's libraries export (macOS 26, x86_64 dyld shared cache) our built Mach-O libraries define.
+Counts how many of the names exported by Apple's libraries (macOS 26, x86_64 dyld shared cache) our Mach-O libraries define.
 Result: [development/ABI-COMPLETENESS.md](../../development/ABI-COMPLETENESS.md).
 
 ## Run
