@@ -322,3 +322,20 @@ protocol to `com.apple.usymptomsd`), libsystem_darwindirectory (3: a reader of a
 `ipsw dyld extract` leaves stubs that Ghidra names wrongly (every call of darwindirectory came out as one local function, and the callers were cut off as
 non-returning).  Resolve each `__stubs` slot on the Mac (dlopen the library, read the pointer the stub jumps through, `dladdr`), rename the stub
 functions with a Ghidra pre-script and switch off both "Non-Returning Functions" analysers before analysis.
+
+## libsystem_darwindirectory and libsystem_symptoms (2026-12-25)
+
+| library | names | where (`libsystem/src/closed`) | check on macOS 26.7.2 (`test/closed.sh`) |
+|---|---|---|---|
+| libsystem_darwindirectory | 3 of 3 | `darwindirectory` | the same 358 lines: every user and group of the Mac's store, by id, name and UUID |
+| libsystem_symptoms | 10 of 10 | `symptoms` | the same 61 lines: the test is usymptomsd and symptomsd and prints every byte sent (clock and unused name bytes apart) |
+
+* **Record store** (`/private/var/db/DarwinDirectory/local/recordStore.data`, else `/System/Library/DarwinDirectory/system/recordStore.data`):
+  an xpc serialisation of a dictionary with `ddrsKeyBootUUID` (all zero or the boot session), `ddrsKey{User,Group}RecordList` and
+  `ddrsKey{User,Group}{ID,Name,UUID}Map` (text -> int64 index).  Reload on `notify(3)` `com.apple.darwindirectory.local`.
+  The library stops the process when there is no store, as Apple's does, and **pearOS has nothing that writes one yet**.
+* **usymptomsd messages**: XPC `{payload: data}` of nested 4-byte-header records; layout in `symptoms/symptoms.h`.  pearOS has
+  no usymptomsd or symptomsd: the library then gives the connection up, as on a Mac without the daemon.
+* Not tested: the age limit across a reboot, the reconnect back-off delays, the behaviour after a second lost connection.
+* **libsystem_networkextension (188) is still missing.**  It is large (about 18,800 lines of decompiled code without logging:
+  `ne_session_*`, `NEHelper*`, `ne_tracker_*`, `ne_trie_*`, the app UUID cache) and needs a task of its own.
