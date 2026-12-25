@@ -24,7 +24,6 @@ import shutil
 import subprocess
 import sys
 import urllib.request
-import xml.etree.ElementTree
 
 import areas
 
@@ -37,7 +36,6 @@ SWIFT_IMAGE = "swift:6.2-noble"
 REPO = "https://github.com/pearOS-bsd/docs"
 ORG = "https://github.com/pearOS-bsd"
 CHANNEL = "https://www.youtube.com/pearos"
-FEED = "https://www.youtube.com/feeds/videos.xml?channel_id=UCPDoVlbiFrjrfqNpPMh__sA"
 ORIGIN = "https://docs.pearos.xyz"
 BASE = "/documentation/pearos"
 SKIP_DIRS = {"_build", "upstream", "node_modules", "site"}
@@ -45,14 +43,10 @@ IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".svg"}
 
 # Never published (business and legal planning).
 PRIVATE_FILES = {"development/PEAR-CLOUD.md"}
-# Lab accounts, passwords and paths of the developers' machines, removed from the published copies.
+# Lab accounts and paths of the developers' machines, removed from the published copies (the password of the
+# test machines is public on purpose).
 REDACTIONS = [
-    (r"`sudo` with `pear` works", "`sudo` works"),
-    (r"`sudo` works with the password `pear`", "`sudo` works"),
-    (r"`sudo` with the password `pear`", "`sudo`"),
-    (r"password login of alex / pear", "password login of the desktop user"),
-    (r"the typed `pear` \+ Return", "the typed password + Return"),
-    (r"type `pear` \+ R", "type the password + R"),
+    (r"password login of alex / pear", "password login of the desktop user, password pear"),
     (r"/(Users|users)/alex\b", r"/\1/user"),
     (r"\bsu alex\b", "su user"),
     (r"\b(authtest\.c|LAUNCHD out WORKDIR) alex\b", r"\1 user"),
@@ -64,8 +58,7 @@ REDACTIONS = [
 ]
 # The build fails if any of these is in the published files.
 FORBIDDEN = [
-    r"alxb421", r"/home/alx", r"BEGIN [A-Z ]*PRIVATE KEY", r"password `pear`", r"`sudo` with `pear`", r"alex / pear",
-    r"/Users/alex\b", r"[\w.+-]+@(gmail|outlook|yahoo|proton|pear-software|pearos)\.[a-z]+", r"pear-software\.com",
+    r"alxb421", r"/home/alx", r"BEGIN [A-Z ]*PRIVATE KEY", r"alex / pear", r"/Users/alex\b", r"[\w.+-]+@(gmail|outlook|yahoo|proton|pear-software|pearos)\.[a-z]+", r"pear-software\.com",
     r"gh[pousr]_[A-Za-z0-9]{30,}", r"\bsk-[A-Za-z0-9_-]{30,}",
 ]
 
@@ -311,14 +304,34 @@ def catalog(docs, images, organised):
                     page += [f"### {label}", ""] + [f"- <doc:{d['name']}>" for d in group] + [""]
             write(t["name"], "\n".join(page) + "\n")
     write("pearOS", "\n".join(root) + "\n")
+    with open(os.path.join(CATALOG, "header.html"), "w", encoding="utf-8") as f:
+        f.write(topnav())
     font = "'Bucharest UI', sans-serif"
     with open(os.path.join(CATALOG, "theme-settings.json"), "w", encoding="utf-8") as f:
         json.dump({"theme": {"typography": {"html-font": font}}}, f)
 
 
+NAV = [("Get Started", BASE + "/what-is-pearos"), ("Technologies", "/documentation/#technologies"),
+       ("Documentation", "/documentation/"), ("Videos", "/#videos"), ("Community", ORG),
+       ("Downloads", "https://pearos.xyz/bsd/"), ("Support", REPO + "/issues")]
+
+
+def topnav():
+    """The slim bar at the top of every page. swift-docc-render shows it in a shadow tree, hence the style inside."""
+    with open(os.path.join(HERE, "header.css"), encoding="utf-8") as f:
+        style = f.read()
+    links = "".join(f'<a href="{u}">{t}</a>' for t, u in NAV)
+    lens = ('<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6">'
+            '<circle cx="6.5" cy="6.5" r="4.8"/><path d="M10.2 10.2 15 15"/></svg>')
+    return (f'<style>{style}</style><nav class="pear-top" aria-label="pearOS Developer"><div class="in">'
+            f'<a class="logo" href="/"><i></i>Developer</a>{links}'
+            f'<button type="button" data-pear-search aria-label="Search the documentation">{lens}</button></div></nav>')
+
+
 def docc():
     args = ["convert", "pearOS.docc", "--output-path", "site", "--transform-for-static-hosting",
-            "--fallback-display-name", "pearOS", "--fallback-bundle-identifier", "xyz.pearos.docs"]
+            "--fallback-display-name", "pearOS", "--fallback-bundle-identifier", "xyz.pearos.docs",
+            "--experimental-enable-custom-templates"]
     binary = os.environ.get("DOCC")
     if binary:
         command = [binary, *args]
@@ -340,10 +353,10 @@ def write_file(path, text):
         f.write(text)
 
 
-def page(title, body, extra=""):
+def page(title, body, extra="", kind=""):
     return (f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{html.escape(title)}</title>{extra}{HEAD}</head><body class="pear-page">{body}</body></html>\n')
+            f'<title>{html.escape(title)}</title>{extra}{HEAD}</head><body class="pear-page {kind}">{body}</body></html>\n')
 
 
 def fetch(url):
@@ -353,19 +366,9 @@ def fetch(url):
 
 
 def videos():
-    """The videos of the channel: its public feed added to the known list (.site/videos.json)."""
-    try:
-        ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
-        entries = xml.etree.ElementTree.fromstring(fetch(FEED)).findall("a:entry", ns)
-        found = [{"id": e.findtext("yt:videoId", "", ns), "title": e.findtext("a:title", "", ns),
-                  "date": e.findtext("a:published", "", ns)[:10]} for e in entries]
-    except (OSError, xml.etree.ElementTree.ParseError) as error:
-        print(f"warning: the YouTube feed cannot be read ({error}); using .site/videos.json only")
-        found = []
-    # the feed sometimes answers with only the newest video: keep what was seen before
+    """Only the videos listed in .site/videos.json.  The list is kept by hand: add a video here when it is public."""
     with open(os.path.join(HERE, "videos.json"), encoding="utf-8") as f:
-        merged = {v["id"]: v for v in json.load(f) + found}
-    found = sorted(merged.values(), key=lambda v: v["date"], reverse=True)
+        found = sorted(json.load(f), key=lambda v: v["date"], reverse=True)
     found = [v for v in found if re.fullmatch(r"[A-Za-z0-9_-]{11}", v["id"])]
     for v in found:
         # thumbnails are served by us: opening the page sends nothing to YouTube
@@ -379,12 +382,6 @@ def videos():
         except OSError as error:
             print(f"warning: no thumbnail for {v['id']} ({error})")
     return found
-
-
-def header(brand, home):
-    return (f'<header class="bar"><a class="brand" href="{home}">{brand}</a><nav>'
-            f'<a href="/documentation/">Documentation</a><a href="/#videos">Videos</a>'
-            f'<a href="https://pearos.xyz/bsd/">pearOS BSD</a><a href="{ORG}">GitHub</a></nav></header>')
 
 
 def footer():
@@ -411,7 +408,7 @@ def home(docs, organised, clips):
         f'<a class="video" href="https://www.youtube.com/watch?v={v["id"]}">'
         + (f'<img src="{v["image"]}" alt="" loading="lazy">' if v["image"] else '<span class="blank"></span>')
         + f'<strong>{esc(v["title"])}</strong><time>{esc(v["date"])}</time></a>' for v in clips)
-    return page("pearOS Developer", f'''{header("Developer", "/")}
+    return page("pearOS Developer", f'''{topnav()}
 <main>
 <div class="hero home"><img src="/pearos/pear-tile.webp" alt="The pearOS icon" width="180" height="180">
 <h1>Make pearOS with us</h1>
@@ -427,36 +424,49 @@ def home(docs, organised, clips):
 {footer()}''', '<meta name="description" content="pearOS BSD for developers: documentation, source code and videos.">')
 
 
+# our own icon for a technology: three stacked sheets
+STACK = ('<svg viewBox="0 0 18 16" width="18" height="16" fill="currentColor" aria-hidden="true"><path d="M9 0 18 4 9 8 0 4Z"/>'
+         '<path d="m2.4 6.7 6.6 3 6.6-3L18 7.8 9 11.8 0 7.8Z"/><path d="m2.4 10.5 6.6 3 6.6-3 2.4 1.1L9 15.6l-9-4Z"/></svg>')
+FEATURES = [("run-a-mac-app", "apps", "Run real Mac apps on FreeBSD",
+             "Open an application bundle made for the Mac and see what happens, step by step."),
+            ("architecture", "layers", "See how the pieces fit",
+             "From the kernel to the Dock: every layer of the system and the repository that owns it."),
+            ("build-the-image", "disc", "Build the image yourself",
+             "Go from the sources to an ISO that boots, on your own FreeBSD machine.")]
+
+
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
 def overview(docs, organised):
-    """The technologies page, in the manner of developer.apple.com/documentation."""
+    """/documentation/, laid out like developer.apple.com/documentation: all technologies in a sidebar, a large
+    title over our own drawing, a few feature cards, then the technologies by category."""
     esc = html.escape
-    cards = "".join(
-        f'<a class="card" href="{url_of(d["name"])}"><span class="eyebrow">Get started</span>'
-        f'<strong>{esc(d["title"])}</strong><span>{esc(areas.GET_STARTED[n])}</span></a>'
-        for n, d in ((n, docs[n + ".md"]) for n in areas.GET_STARTED if n + ".md" in docs))
+    names = sorted((t for _, technologies in organised for t in technologies), key=lambda t: t["title"].lower())
+    side = "".join(f'<li><a href="{url_of(t["name"])}">{STACK}{esc(t["title"])}</a></li>' for t in names)
+    features = "".join(
+        f'<a class="feature" href="{url_of(docs[n + ".md"]["name"])}"><span class="words"><strong>{esc(title)}</strong>'
+        f'<span>{esc(text)}</span><em>Read the article &rsaquo;</em></span><img src="/pearos/art/{art}.svg" alt=""></a>'
+        for n, art, title, text in FEATURES if n + ".md" in docs)
     sections = []
     for category, technologies in organised:
-        items = []
-        for t in technologies:
-            links = "".join(f'<li><a href="{url_of(d["name"])}">{esc(d["title"])}</a></li>' for d in t["docs"])
-            count = f'{len(t["docs"])} documents' if len(t["docs"]) > 1 else "1 document"
-            items.append(f'<div class="tech"><a class="tech-title" href="{url_of(t["name"])}">{esc(t["title"])}</a>'
-                         f'<p>{esc(t["blurb"])}</p><span class="count">{count}</span><ul>{links}</ul></div>')
-        sections.append(f'<section id="{slug(category)}"><h2>{esc(category)}</h2><div class="techs">{"".join(items)}</div></section>')
-    return page("Documentation | pearOS BSD", f'''{header("Documentation", "/documentation/")}
-<main>
-<div class="hero"><h1>Documentation</h1>
-<p>A Mac-style desktop on FreeBSD that runs real Mac apps. Browse the technologies of pearOS BSD.</p></div>
-<div class="cards">{cards}</div>
-<div class="filter"><h2>Technologies</h2><input id="filter" type="search" placeholder="Filter on this page" aria-label="Filter technologies"></div>
-{"".join(sections)}
-<p id="none" hidden>No technology matches.</p>
-</main>
-{footer()}''', '<meta name="description" content="Documentation of pearOS BSD.">')
+        items = "".join(f'<div class="tech"><a class="tech-title" href="{url_of(t["name"])}">{esc(t["title"])}</a>'
+                        f'<p>{esc(t["blurb"])}</p></div>' for t in technologies)
+        sections.append(f'<section id="{slug(category)}"><h3>{esc(category)}</h3><div class="techs">{items}</div></section>')
+    toggle = ('<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">'
+              '<rect x="1" y="2" width="16" height="14" rx="1.5"/><path d="M7 2v14M3 6h2M3 9h2"/></svg>')
+    return page("Documentation | pearOS BSD", f'''{topnav()}
+<div class="subbar"><button type="button" id="toggle" aria-label="Show or hide the sidebar">{toggle}</button><span>Documentation</span></div>
+<div class="layout">
+<aside class="side"><ul>{side}</ul><p id="none" hidden>No technology matches.</p>
+<div class="sidefilter"><input id="filter" type="search" placeholder="Filter" aria-label="Filter technologies"><kbd>/</kbd></div></aside>
+<div class="content">
+<div class="splash"><img src="/pearos/art/splash.svg" alt=""><h1>pearOS Developer Documentation</h1>
+<p>Browse the articles, measurements and plans behind pearOS BSD.</p></div>
+<main><h2 class="discover">Discover pearOS BSD</h2>{features}
+<h2 class="discover" id="technologies">Technologies</h2>{"".join(sections)}</main>
+{footer()}</div></div>''', '<meta name="description" content="Documentation of pearOS BSD.">', "docs")
 
 
 def redirect(old, new, anchors=None):
@@ -487,7 +497,7 @@ def decorate(docs, images, organised):
 
     write_file("index.html", home(docs, organised, videos()))
     write_file("documentation/index.html", overview(docs, organised))
-    write_file("404.html", page("Page not found | pearOS BSD", header("Developer", "/")
+    write_file("404.html", page("Page not found | pearOS BSD", topnav()
                                 + '<main><div class="hero"><h1>Page not found</h1>'
                                   '<p><a href="/documentation/">See all the documentation.</a></p></div></main>'))
     index = [{"t": d["title"], "u": url_of(d["name"]), "a": t["title"], "x": d["search"]}
