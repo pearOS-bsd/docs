@@ -46,8 +46,8 @@ has run on it. It runs with the Compute graph backend (`SWIFTUI_OPENATTRIBUTESHI
 
 * A test window (`tests/window`: Text, Button, rows) draws through `NSHostingView` on macOS 26.7.2 and on pearOS, and a
   click updates its state. On pearOS the frameworks below it are still Apple's.
-* `tests/probe` against Apple's SwiftUI on macOS: layout traces and view sizes equal; 5 of 7 scenes give the same pixels
-  (`layout` and `gradients` differ). OpenRenderBox draws with Metal, or with CoreGraphics without a device
+* `tests/probe` against Apple's SwiftUI on macOS: layout traces and view sizes equal; all 7 scenes give the same pixels within 1/255 (debug build), with
+  Metal and with CoreGraphics. OpenRenderBox draws with Metal, or with CoreGraphics without a device
   (`SwiftUI/docs/RENDERBOX.md`); filters, shadows, images and text are not implemented there.
 * `ScrollView`, `List`, `Form`: 31 of 32 layout scenes equal to Apple's (rows are not created lazily). No
   `ScrollViewReader`. Scrolling, clicks and selection are not tested.
