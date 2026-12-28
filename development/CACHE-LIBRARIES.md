@@ -66,17 +66,17 @@ UIFoundation, the text system, is the largest missing piece for an AppKit that d
 * Not done: no ISO built with it; arm64 not built. Our `UniformTypeIdentifiers.framework` (SDK `build-uttype.sh`) has
   not been run on FreeBSD. `os_workgroup_max_parallel_threads` returns 0 because darwinator does not implement
   `bsdthread_ctl QOS_MAX_PARALLELISM`.
-* Boot verified 2026-12-25 (private VM from the 2026-12-19 root with the current boot files, not an ISO): `own` = every
+* Boot verified on a private VM (not from an ISO): `own` = every
   Mach process maps our files (`procstat -v`), `mac` = none does; desktop and Swift apps run in both.
   `libswiftRemoteMirror` is not in `swift-installed.txt` (the shared cache has none, so `mac` keeps ours).
   `swift-inspect` starts; `dump-*` on another process answers "does not have libswiftCore.dylib loaded" (open).
 
-### Apple's Clock (signal 10), 2026-12-25
+### Apple's Clock (signal 10)
 
 Not a Swift runtime problem (same with either). Apple's `Clock.app` copied from macOS 26.7.2 (our own Clock is fine):
 
 1. Sandboxed app: without the `com.apple.secinitd` job it aborts in `libsystem_secinit` ("Failed to look up
-   com.apple.secinitd"). The image build installs the job; the old root used for the test lacked it.
+   com.apple.secinitd"). The image build installs the job.
 2. With secinitd: `-[UINSApplicationDelegate _sendActionsForGroupToAppropriateScenes:]` (UIKitMacHelper) raises
    `NSInternalInconsistencyException` "_mainSceneIdentifier should have been set by now!".  The FrontBoard scene request
    completes, but `didCreateUIScene:transitionContext:` and `updateMainSceneIdentifier:` are never called: the UIScene

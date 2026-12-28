@@ -16,7 +16,7 @@ defined 708 of them (74 %); of the Finder's 413, 368. Missing: newer private cla
 alert sheets) and Swift names.
 
 Defining a name is not behaving like Apple. By method names, of the classes both have, ours has about 11 %
-(`NSView`, `NSWindow` a few percent). The counts were not repeated since 2026-12-16.
+(`NSView`, `NSWindow` a few percent). The counts may be behind the current code.
 
 ## What is compared and equal
 

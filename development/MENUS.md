@@ -51,8 +51,7 @@ again since the event fixes in [EVENTS.md](EVENTS.md). Feature status is in
 
 ## Open
 
-* In bar menus the hovered row turns its text white but has no highlight pill (context menus have it). Last
-  seen 2026-12-03.
+* In bar menus the hovered row turns its text white but has no highlight pill (context menus have it).
 * AppKit does not release the windows and contexts of closed Finder windows (about 4 windows and 2 contexts per
   open and close), so the window server grows by about 7 MB per cycle.
 * `carender-stub` `send_gflr` allocates a receive right per fence reply and does not destroy it.
