@@ -41,10 +41,22 @@ Not re-run on the current system.
 ## An open SwiftUI of our own
 
 `pearOS-bsd/SwiftUI` holds an imported open implementation (`upstream/SwiftUI`, MIT, module name `SwiftUI` with Apple's
-ABI module name). It compiles but does not run with its own AttributeGraph backend, and does not replace Apple's: 54 %
-of the declared API of macOS 26.7.2, no `List`, `ScrollView`, navigation, `TabView`, `Table` or materials. Numbers,
-method and limits: `research/docs/openswiftui-coverage.md`. Our Swift runtime is in
-[CACHE-LIBRARIES.md](CACHE-LIBRARIES.md).
+ABI module name) and our additions. It does not replace Apple's: no application uses it, and no unmodified Mac program
+has run on it. It runs with the Compute graph backend (`SWIFTUI_OPENATTRIBUTESHIMS_COMPUTE=1`).
+
+* A test window (`tests/window`: Text, Button, rows) draws through `NSHostingView` on macOS 26.7.2 and on pearOS, and a
+  click updates its state. On pearOS the frameworks below it are still Apple's.
+* `tests/probe` against Apple's SwiftUI on macOS: layout traces and view sizes equal; 5 of 7 scenes give the same pixels
+  (`layout` and `gradients` differ). OpenRenderBox draws with Metal, or with CoreGraphics without a device
+  (`SwiftUI/docs/RENDERBOX.md`); filters, shadows, images and text are not implemented there.
+* `ScrollView`, `List`, `Form`: 31 of 32 layout scenes equal to Apple's (rows are not created lazily). No
+  `ScrollViewReader`. Scrolling, clicks and selection are not tested.
+* Grids, `NavigationStack`, `NavigationSplitView`, `TabView`, `Table`: written; `TabView` and the navigation back button
+  differ from macOS 26, which puts them in the window toolbar. No materials (glass).
+* Not tested on arm64. The pixel and container comparisons have not been run on pearOS.
+
+The share of Apple's API it declares was 54 % before these additions and has not been measured since; method and
+limits: `research/docs/openswiftui-coverage.md`. Our Swift runtime is in [CACHE-LIBRARIES.md](CACHE-LIBRARIES.md).
 
 ## Testing
 
