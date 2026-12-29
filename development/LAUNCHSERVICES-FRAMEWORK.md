@@ -8,7 +8,10 @@ Our replacement of `CoreServices.framework/.../LaunchServices.framework`. Code: 
 |---|---|---|
 | `UTType...` C API, `kUT...` constants | `uttype.c`, `constants.c`, `dynamic.c` | 42588 lines, 0 differences (macOS 26.7.2) |
 | applications of a bundle identifier; default and all handlers of a type, URL scheme, URL, file | `apps.c` | 467 lines, 0 differences on macOS 26.7.2 (Mac's database) and on pearOS (Apple's framework and ours over our lsd) |
-| `LSOpenCFURLRef`, `LSOpenFromURLSpec`, `LSOpenURLsWithRole`, `LSOpenApplication`, `LSOpenFSRef`, `LSOpenFromRefSpec` | `open.c` | macOS 26.7.2: results and events received by a probe application equal for document with application, document by type, URL by scheme, reopen, cold launch, two errors (the first four functions' first two only; the others are not tested) |
+| `LSOpenCFURLRef`, `LSOpenFromURLSpec`, `LSOpenURLsWithRole`, `LSOpenApplication`, `LSOpenFSRef`, `LSOpenFromRefSpec` | `open.c` | macOS 26.7.2 and a pearOS desktop session: results and events received by a probe application equal (document with application, by type, URL by scheme, reopen, cold launch, launch arguments, two errors); `LSOpenURLsWithRole`, `LSOpenFSRef`, `LSOpenFromRefSpec` are not tested |
+| 135 other string constants | `lsconstants.c` | equal on macOS and pearOS |
+| `LSASN` and application information SPI (client of launchservicesd) | `lsapp.c` | 33 lines equal on macOS; on pearOS equal except that Apple's `_LSCopyMatchingApplications` answers nothing there while ours finds the Finder |
+| `LSRecord`, `LSBundleRecord`, `LSApplicationRecord` (by identifier and URL; identifier, URL, executable, versions, names) | `lsrecord.m` | 112 lines equal on macOS; equal on pearOS |
 
 `sh LaunchServices/test/run.sh OUT` on a Mac with a login session runs the three comparisons.
 
@@ -28,11 +31,9 @@ On a Mac, Apple's framework hands the open of a command line caller to CoreServi
 
 ## Not done
 
-- On pearOS `LSOpen` starts the process through runningboardd and notifies launchservicesd, but the events were not seen to arrive: the probe application does not finish launching under a private launchd (Apple's framework shows no event there either). Test in a desktop session.
-- Our runningboardd ignores launch arguments (`argv` is the path only).
 - Bring to front, hide, `-j`, wait, slice preference, translocation and quarantine checks.
 - Setting default handlers (`LSSetDefault...`), `LSRegisterURL`, `LSFindApplicationForInfo`, `LSCanURLAcceptURL`, item information.
 
 ## What replacing Apple's needs
 
-Other images of the dyld cache (600) import 481 exports of LaunchServices; ours has 136 of them. Missing: private `_LS...` functions, `LSASN` and application information, 30 classes (first `LSApplicationRecord`, `LSApplicationWorkspace`, `LSBundleRecord`), and the `CoreServices` umbrella that re-exports the framework. The image installs ours aside in `/usr/local/lib/pear-coreservices`; nothing loads it.
+Other images of the dyld cache (600) import 481 exports of LaunchServices; ours has 292 of them. Missing: notifications and other private `_LS...` functions, item information, IconRef functions, the other classes (`LSApplicationWorkspace`, `LSApplicationProxy`, extension records, ...) and most of the record classes' methods, and the `CoreServices` umbrella that re-exports the framework. The image installs ours aside in `/usr/local/lib/pear-coreservices`; nothing loads it.
