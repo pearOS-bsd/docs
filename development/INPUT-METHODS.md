@@ -4,9 +4,33 @@ Input methods must work and type on pearOS. Measured on macOS 26.7.2.
 
 ## State
 
-No input method types on pearOS yet. Selection works, the menu bar shows the badge, and the chain starts
-AinuIM. Since the last test, darwinator got `csops` op 11 (CS_OPS_IDENTITY), which was the known break; typing
-has not been tried again. VietnameseIM is not started.
+2026-12-29: AinuIM types in TextEdit on pearOS (katakana, `irankarapte ` gives イランカラㇷ゚テ), but not reliably.
+Tested on a private FreeBSD 14.5 VM: the dv26 image, the darwinator module of main (`csops` op 11), files copied
+in as the new `wsbsd_macdeps` does, the CJK fonts of the fonts repository copied in (the image is older than them).
+
+Fixed:
+
+* The cache disk files of the input methods are used at boot (iso main `wsbsd_macdeps`, `input_methods`).
+* The sandbox profiles of the Mac (`/System/Library/Sandbox/Profiles`) are copied by macdeps and linked at boot.
+  Without them `pboard` exits ("com.apple.pboard: profile not found") and nothing can be typed. darwinator
+  answers the built-in profile question like the Mac, so only the files were missing.
+
+Open:
+
+1. TSM is active in only some launches of an application (`IsTSMContextActive` 0, `ProcessHasKeyFocus` 0 in the
+   others), and switching to another application and back does not recover it. Keys then go in as plain letters.
+   `GetKeyFocusProcess` returns the right process serial number in both cases. Suspects: the application
+   activation event arrives before the key window is set, and no later event makes TSM look again
+   (`ws_activate_owners`, `set_key_window` in WindowServer). Next: decompile HIToolbox's
+   `TSMAppActivationHandler` and record what the Mac sends.
+2. `imklaunchagent` does not start AinuIM. Tests were done after `open "/System/Library/Input Methods/AinuIM.app"`.
+   The agent's message 8000 handler skips the launch when `LSCopyApplicationsWithPath` returns something, else
+   calls `LSOpenURLWithCompletionHandler`. Debug keys (defaults of `com.apple.imklaunchagent`):
+   `IMKLaunchAgentGeneralDebugging`, `IMKLaunchAgentXPCTracing`, `imklaunchagent_logging` (writes
+   `/tmp/IMKLaunchAgentLog.txt`).
+3. The menu bar shows no input source badge; TextInputMenuAgent was not seen running.
+
+VietnameseIM is not started.
 
 ## What a Mac input method is
 
