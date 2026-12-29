@@ -36,6 +36,14 @@ A single launchd, as on a Mac, is not done.
 
 `iso/overlay/boot/loader.conf` sets `init_path="/sbin/launchd"`. There is no fallback.
 
+## A killed daemon comes back (Mach launchd, 2026-12-29)
+
+As on a Mac, a job's Mach service port outlives the job: launchd asks for the receive right back at check-in
+(darwinator `MACH_NOTIFY_PORT_DESTROYED`), clients keep their send rights, and the next message starts the job.
+`ResetAtClose` keeps the port-death behaviour. Details and test: `d`, `darwin/launchd/README.md`,
+`darwin/launchd/test/demand.sh`. Process 1's daemons have no Mach services; they come back through their `KeepAlive`
+(not killed one by one in a live system yet).
+
 ## Removing rc
 
 `iso/launchd/no-rc.sh ROOT` runs at the end of the image build. It removes `/etc/rc*`, `/etc/rc.d`,
