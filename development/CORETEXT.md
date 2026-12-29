@@ -24,6 +24,8 @@ interface.  Ours CoreGraphics draws no glyphs yet: it needs `CGContextShowGlyphs
 `test/ct_test.c` is built against both libraries and reads the same font files; CI `coretext-diff` (arm64 and x86_64
 runners, the same counts on both): font 363/380 lines, line 1177/1425, rtl 326/456, frame 134/134, system 355/364, extra 124/144 (line heights, text
 styles, outsets, variation axes, carets, emoji metrics; the rest is the variable font's advance rounding).
+On the pearOS live system (dv26) the same binaries give the same counts, except extra (108/144): that image has no
+`AppleColorEmoji` font, so the two libraries substitute different ones.
 
 Behaviour of Apple's measured and reproduced:
 
