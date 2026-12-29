@@ -59,8 +59,8 @@ FreeBSD and runs both on a macOS runner.
 
 ## Not done
 
-1. Dock and Finder. On a booted image with ours through `DYLD_FRAMEWORK_PATH`, Finder reaches `-[NSApplication run]`
-   and idles with no desktop icons or menu bar: the open-application Apple event never arrives. The Dock was not tried.
+1. Dock and Finder on darwinator. On the Mac VM they run on ours (below); they were not run again on a booted pearOS
+   image since.
 2. 135 stubs (`tools/build.py`, was 197). Stubs that Apple's libraries import and that are still stubs: the server side
    of Apple's daemons (notification registrar, preferences daemon, pasteboard server; pearOS has its own daemons),
    `_CFStringTokenizer*` (forwards to CoreNLP, which nothing provides), statistical writing directions, the raw bidi
@@ -92,6 +92,30 @@ On FreeBSD (darwinator with `kern.darwinator.dyld=1`, Mac cache, ours through `D
 
 The hang of an Apple client at the first pasteboard `SetData` is not a CoreFoundation fault: it waits for
 `com.apple.lsd.mapdb`, and the image has the `lsd` job.
+
+## Apple's applications on ours (2026-12-29, Mac VM, macOS 26.7.2)
+
+Apple's Finder and Dock (their launchd jobs), copies of TextEdit and Calculator opened by LaunchServices, and a small
+Cocoa application (`tests/launch`, CI step "Cocoa launch") run with ours through `DYLD_FRAMEWORK_PATH`. Finder shows
+windows, the Dock its tiles. What was missing, each now compared with Apple's by `tests/parity/spi10.m`:
+
+| Symptom | Cause |
+|---|---|
+| Never `didFinishLaunching` when opened by LaunchServices | `CFRunLoopGetRunOptions` was a stub; AppKit counts pending events only when the run has option 2 |
+| NSRunLoop methods of Foundation read missing ivars | `_CFRunLoopGet2` must ask Foundation (`+[NSRunLoop _new:]`); Apple's ivar layout |
+| Crash in a weak map table (fonts) | freed CF objects kept weak references (`objc_destructInstance`) |
+| TextEdit crash on an XPC thread | `__NSMakeSpecialForwardingCaptureBlock` returns a retained block, not autoreleased |
+| Associated objects of blocks never freed | libclosure's destructor is registered by CoreFoundation (`_Block_use_RR2`) |
+| System strings show their keys | strings of system frameworks are in `<table>.loctable` |
+| Calculator crash in libFontParser | looking up NULL in a dictionary of CF keys answers NULL |
+| Frameworks of the shared cache cannot be loaded | no executable file on disk: `dlopen_preflight` |
+
+To run Apple's Dock or Finder on ours (SIP off, AMFI relaxed): `sudo launchctl debug gui/501/com.apple.Dock.agent
+--environment DYLD_FRAMEWORK_PATH=<dir>` in the background (it waits), then `launchctl kickstart -k` the same job; the
+setting is for one start. `vmmap` (root) shows which CoreFoundation is mapped.
+
+To find an over-release that `NSZombieEnabled` and lldb do not show (it did not happen under a debugger): an inserted
+library that interposes `free`, keeps a ring of (pointer, backtrace) and reports on SIGSEGV, with `libgmalloc`.
 
 ## Traps
 
