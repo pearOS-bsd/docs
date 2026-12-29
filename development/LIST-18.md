@@ -20,7 +20,7 @@ Effort is one agent's working time, an estimate.
 | 7 | 3 fonts | ours, default | 3 script groups (CJK, emoji, symbols), 1 boot check | 1-2 days |
 | 8 | 18 Metal | compute and render work in a VM; on by default (from 3.5 GB of memory), the system's programs included, with a nil device when there is no usable Vulkan | full e2e not run; hardware drivers not checked | days |
 | 9 | 12 CoreServices, LaunchServices | daemons `lsd`, `launchservicesd` | CoreServices: only the FSEvents sub-framework (22 exports of 5137 for the umbrella); AE, CarbonCore, DictionaryServices, LaunchServices, Metadata, OSServices, SearchKit, SharedFileList missing; LaunchServices framework missing | weeks |
-| 10 | 9 Security.framework | loads in place of the Mac's, not default | 0 bound names missing (some answer "not available"); 4483 of 4594 exports; Authorization and DP keychain unproven | weeks |
+| 10 | 9 Security.framework | default for the desktop in iso main (not yet in a built image), switch `wsbsd_security="mac"` | 0 bound names missing (some answer "not available"); 4504 of 4594 exports; Authorization and data protection keychain proven in place on a pearOS VM; image build, coreauthd ACL items, iCloud untested | weeks |
 | 11 | 7 Core Foundation | built aside, not used | 201 stubs; 1585 of 2785 methods; Dock and Finder do not start on it | weeks |
 | 12 | 10 SystemConfiguration, CFNetwork | `configd` built from Apple's source | 2 frameworks (CFNetwork has no open source) | weeks, months for CFNetwork |
 | 13 | 11 ImageIO, CoreAudio client | `coreaudiod` works | 2 frameworks (ImageIO repository empty) | weeks to months |
