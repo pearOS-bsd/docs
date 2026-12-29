@@ -144,6 +144,10 @@ invokeSuper`/`copyWithZone:`, `-[NSBlock performAfterDelay:]`, `-[NSDateComponen
 Control with Apple's CoreFoundation on the same VM and steps: TextEdit stays "Not Saved" after command-S and the
 open panel service dies in `DesktopServicesPriv` (`TNode::GetPath`) there too. Both are pearOS gaps.
 
+Last full run (CoreFoundation c95afcb): 52 processes on ours, the only deaths the open panel service and
+`WindowManager` once (a trap in libdispatch disposing a queue; launchd restarted it). `WindowManager` had not died in
+the earlier runs; the cause is not known.
+
 Method notes: ELF libraries at framework paths (the GNUstep ones) must be moved away once any
 `DYLD_FRAMEWORK_PATH` is set; do not restart WindowServer in place; a program started by hand over ssh is in another
 bootstrap namespace and hangs in `bootstrap_look_up`. The login window takes the keyboard only now and then, with
