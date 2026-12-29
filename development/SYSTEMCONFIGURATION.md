@@ -39,5 +39,12 @@ There is no current open source.  Proposed order, each step proven by a differen
 3. NSURLSession / NSURLConnection / NSURLProtocol: HTTP/1.1, then HTTP/2 (nghttp2, MIT), TLS through Security.
 4. The private interface Foundation, Network and WebKit use (`_CFURL*`, `_CFHTTP*`, `_CFNetwork*`): read from the disassembly (zword); largest risk.
 
-To check first: old Apple releases of CFNetwork (APSL, about version 129) for step 1, and swift-corelibs-foundation (Apache 2.0) for step 3.
+**Step 1 is done** (2026-12-30, CFNetwork main): Apple released CFNetwork 129.20 under APSL 2.0 (apple-oss-distributions/CFNetwork), so the step starts from
+Apple's source.  CFStream socket streams, CFHost, CFNetService, CFHTTPMessage and authentication are built from it; the proxy functions, which that release
+does not have, are written from what macOS 26.7.2 does; PAC files run on JavaScriptCore.  It builds on FreeBSD without a Mac, and CI compares it with
+macOS 26 section by section (constants, message, auth, host, service, stream, tls, proxy): no difference.  418 of the 953 names are defined, so it does not
+replace the cache's framework yet.  On the pearOS VM (cache CFNetwork beside ours, our mdnsd) constants, message, auth and service equal the Mac's
+output; the differences left are the machine's: TLS certificate verification fails (errSSLBadCert, -9808), the SystemConfiguration proxy dictionary is
+empty, reachability flags are zero, and a refused loopback connection is reported by the open call itself.
+To check for step 3: swift-corelibs-foundation (Apache 2.0).
 Estimate: months.
