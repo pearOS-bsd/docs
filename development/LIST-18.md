@@ -16,7 +16,7 @@ Effort is one agent's working time, an estimate.
 | 3 | 2 certificates, Valid database | done | 0 | 0 |
 | 4 | 1 ICU, feature flags, time zones, language id | done | 1 boot check (`langid.inv`) | hours |
 | 5 | 6 Swift runtime | default in the image scripts | 192 of 14899 names of the core library (98.7 %); `swift-inspect dump-*` | days |
-| 6 | 4 coreservicesd | ours, default | 1 routine (10051, diagnostics), 2 factories (`ComponentMgr`, `CLVCacheable`), directory trees above 16 entries, 1 end-to-end Finder run | 1-2 days |
+| 6 | 4 coreservicesd | done 2026-12-29: all routines, the three cacheable factories and the directory tree; compared with Apple's on the Mac, Finder run on pearOS | the image needs a build with it; AppleScript/JavaScript component resources (macdeps) | hours |
 | 7 | 3 fonts | ours, default | 3 script groups (CJK, emoji, symbols), 1 boot check | 1-2 days |
 | 8 | 18 Metal | compute and render work in a VM; on by default for applications outside `/System` and `/usr` (from 3.5 GB of memory), with a nil device when there is no usable Vulkan | the system's own programs get no device (empty Finder desktop, broken Dock icons with one: cause not found); full e2e not run; hardware drivers not checked | days |
 | 9 | 12 CoreServices, LaunchServices | daemons `lsd`, `launchservicesd` | both frameworks (CoreServices repository empty) | weeks |
