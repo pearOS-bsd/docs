@@ -59,10 +59,10 @@ FreeBSD and runs both on a macOS runner.
 
 ## Not done
 
-1. Dock and Finder on darwinator. On the Mac VM they run on ours (below); they were not run again on a booted pearOS
-   image since.
-2. 135 stubs (`tools/build.py`, was 197). Stubs that Apple's libraries import and that are still stubs: the server side
-   of Apple's daemons (notification registrar, preferences daemon, pasteboard server; pearOS has its own daemons),
+1. Default in the image. The booted-desktop run below held, but in a VM where ours was put in place by hand; the
+   switch `wsbsd_corefoundation="own"` of iso has not been tried in a built image. The default stays `mac`.
+2. 133 stubs (`tools/build.py`, was 197). Stubs that Apple's libraries import and that are still stubs: the server side
+   of Apple's daemons (notification registrar, preferences daemon, pasteboard store; pearOS has its own daemons),
    `_CFStringTokenizer*` (forwards to CoreNLP, which nothing provides), statistical writing directions, the raw bidi
    algorithm, hyphenation points, the paste verification token.
 3. Methods of Apple's CF classes: about 1300 of 2569 are missing by name (`tests/parity/methods.c` lists them), mostly
@@ -116,6 +116,27 @@ setting is for one start. `vmmap` (root) shows which CoreFoundation is mapped.
 
 To find an over-release that `NSZombieEnabled` and lldb do not show (it did not happen under a debugger): an inserted
 library that interposes `free`, keeps a ring of (pointer, backtrace) and reports on SIGSEGV, with `libgmalloc`.
+
+## Booted pearOS on ours (2026-12-29, FreeBSD VM, dv26 image with the Mac cache disk)
+
+The Foundation variant through `DYLD_FRAMEWORK_PATH`, set before login in the launch agents of the session and in
+`wsbsd_macstack`. 43 processes of the session map it (launchd jobs of the stack, Dock, Finder, SystemUIServer,
+ControlCenter, NotificationCenter, Spotlight, WindowManager, cfprefsd, lsd, pboard); the GNUstep ELF programs and
+`/usr/libexec/launchd` do not. Menu bar, desktop icons, Dock, widgets, a Finder folder window, System Settings, Notes,
+TextEdit (opening a text file), Contacts, Reminders, Maps, FakeTime, Pames, copy in the session.
+
+Found and fixed there:
+
+| Symptom | Cause |
+|---|---|
+| `pboard` loops on a missing symbol | `__CFPBStart`, `__CFPasteboardStartServicingConnection`, `_CFPasteboardServerQueue`: the Mac's `/usr/libexec/pboard` is a small program over these. The protocol core moved here from `d` (`CFPearPasteboardCore.c`) |
+| TextEdit dies opening a file (nil URL in the spell checker) | `/System/Library/LinguisticData/Latn` and `Cyrl` were empty. Apple's word tokenizer returns no words without ICU data, so AppKit never read them; ours does. macdeps now copies them, as on a Mac |
+| TextEdit dies closing a window | `-[__NSCFDictionary enumerateKeysAndObjectsUsingBlock:]` retained the keys; AppKit's drag manager keeps window numbers as keys |
+
+Method notes: ELF libraries at framework paths (the GNUstep ones) must be moved away once any
+`DYLD_FRAMEWORK_PATH` is set; do not restart WindowServer in place; a program started by hand over ssh is in another
+bootstrap namespace and hangs in `bootstrap_look_up`. The login window takes the keyboard only now and then, with
+either CoreFoundation.
 
 ## Traps
 
