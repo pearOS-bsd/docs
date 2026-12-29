@@ -89,7 +89,8 @@ TextEdit opens a plain text file, takes typing and saves it with Cmd-S
 `NSNibBindingConnector`, so the preferences do not apply), rulers and many `NSTextView` settings; Format, Find,
 printing and the open and save panels were not tested.
 
-Stickies opens two notes on its first launch, one exactly on the other; not compared with a fresh Apple account.
+On its first launch Stickies copies the two sample notes of its bundle.  Here they show up empty, one exactly on the
+other: a bug, cause not found yet.
 
 ## Missing
 
