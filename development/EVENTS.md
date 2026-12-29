@@ -38,3 +38,9 @@ To try a new stub on a running VM: copy `/usr/libexec/pearos` to `/tmp/lx`, repl
 `mount -t nullfs /tmp/lx /usr/libexec/pearos`, kill the launchd and stand-in daemons,
 `service wsbsd_macstack restart` and log in again. `wswins | grep 2000` shows a left over loginwindow shield
 that eats clicks. Reboot to undo.
+
+## The login window takes the keyboard alone
+
+While an on-screen window at level 2000 or higher that covers the screen belongs to a system (root) process, WindowServer keeps the key window on it, orders from other
+programs do not move the focus, and event taps and the global key filter get nothing (`shield_update` in `src/server.c`, test `test/test_shield.c`). Before this the
+lock screen did not take the password and a click behind it reached the Dock. The clock window of `loginwindow` is at level 1999, below its controls.

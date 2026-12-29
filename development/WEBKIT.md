@@ -15,7 +15,7 @@ Numbers below are for macOS 26.7.2 (WebKit 624.5.1.11.3).
 | `http://` by IP address, `localhost` or a name | works |
 | `https://` | works for most sites tried; hangs on some (see Network loads) |
 | Pafari | draws a local page and follows a link; the address field does not take text |
-| Open and Save panels | do not appear (see below) |
+| Open and Save panels | the service runs, the panel is blank (see below) |
 | `takeSnapshotWithConfiguration:`, `WKDownload`, cookies and cache across runs, scrolling, video, canvas, WebGL, WebGPU, WebRTC | not tested |
 
 These results come from lab VMs with files copied in. They are not verified on a current ISO. The page animates at about
@@ -129,9 +129,13 @@ framework path) through ViewBridge. The service builds the panel and dies with S
 `d` branch `feat/hid-services` serves that name (not merged; an Objective-C program that must be built on a Mac, so the
 image build cannot make it). The service still starts without it.
 
-Next: find why the service sees the volume node without volume information while a plain process does not
-(`-[FIDSNode nodePermissions:error:]`, the flag test in the node setup function at unslid `0x7ff80890dfac`). The service
-also gets errors from `com.apple.coreservices.sharedfilelistd.xpc` and FileProvider, which are possible causes.
+**The crashes, found and fixed (29 December 2026).** On a Mac `stat("/dev").st_dev` equals `statfs("/dev").f_fsid.val[0]`; darwinator ran the devfs
+device through its major/minor translation in `stat` only (`ff000000` against `7100ff00`), so `kCFURLVolumeURLKey` failed for `/dev` (CFError 4), DesktopServices made a
+node without volume information and the service died in `TNode::GetPermissions`. Fixed in darwinator (`darwin_from_dev`, test `tests/c/mounts.c`). Two other faults seen on
+the image of 19 December: `~/Library/Containers` missing (the service died in `TNode::GetPath`; `iso` `launchd/libexec/macdesktop` makes it now), and the login window
+taking no keys (WindowServer). Verified in a VM of that image with only the new module: the service stays up after File > Open in TextEdit, **but the panel is still
+blank**: the service logs `endpoint for listener 'com.apple.view-bridge': Connection invalid` (that name is served by the `SafariPlatformSupport.Helper` job of `d`, which
+the old image lacks). Not yet checked on a current image.
 
 ## Test and debug
 
