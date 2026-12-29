@@ -123,7 +123,7 @@ The Foundation variant through `DYLD_FRAMEWORK_PATH`, set before login in the la
 `wsbsd_macstack`. 43 processes of the session map it (launchd jobs of the stack, Dock, Finder, SystemUIServer,
 ControlCenter, NotificationCenter, Spotlight, WindowManager, cfprefsd, lsd, pboard); the GNUstep ELF programs and
 `/usr/libexec/launchd` do not. Menu bar, desktop icons, Dock, widgets, a Finder folder window, System Settings, Notes,
-TextEdit (opening a text file), Contacts, Reminders, Maps, FakeTime, Pames, copy in the session.
+TextEdit (opening a text file), Contacts, Reminders, Maps, FakeTime, Pames.
 
 Found and fixed there:
 
@@ -132,6 +132,17 @@ Found and fixed there:
 | `pboard` loops on a missing symbol | `__CFPBStart`, `__CFPasteboardStartServicingConnection`, `_CFPasteboardServerQueue`: the Mac's `/usr/libexec/pboard` is a small program over these. The protocol core moved here from `d` (`CFPearPasteboardCore.c`) |
 | TextEdit dies opening a file (nil URL in the spell checker) | `/System/Library/LinguisticData/Latn` and `Cyrl` were empty. Apple's word tokenizer returns no words without ICU data, so AppKit never read them; ours does. macdeps now copies them, as on a Mac |
 | TextEdit dies closing a window | `-[__NSCFDictionary enumerateKeysAndObjectsUsingBlock:]` retained the keys; AppKit's drag manager keeps window numbers as keys |
+| TextEdit dies saving (`enumerateAttributesInRange:...` not recognised) | `__NSCFAttributedString` was under `NSObject`; it goes under Foundation's `NSMutableAttributedString`, set at load |
+| The open and save panel service asserts (`unable to obtain dictionary`) | `NSArgumentDomain` (from the command line) and `NSRegistrationDomain` did not exist until something was put in them |
+| The quicklook thumbnail agent dies in `-[NSMachPort init]` | `CFMachPort` is an `NSMachPort` on a Mac, and Foundation counts plain ones through two methods of CoreFoundation's |
+
+Methods of Apple's CoreFoundation that classes of ours still do not answer (dumped on the Mac, asked under ours; the
+private CF and preferences classes aside): `NSException ...osLogPack:size:`, `NSFileSecurity` coding, `NSInvocation
+invokeSuper`/`copyWithZone:`, `-[NSBlock performAfterDelay:]`, `-[NSDateComponents _initWithCFDateComponents:]`,
+`NSSharedKeySet` (21), a few `_mutate`.
+
+Control with Apple's CoreFoundation on the same VM and steps: TextEdit stays "Not Saved" after command-S and the
+open panel service dies in `DesktopServicesPriv` (`TNode::GetPath`) there too. Both are pearOS gaps.
 
 Method notes: ELF libraries at framework paths (the GNUstep ones) must be moved away once any
 `DYLD_FRAMEWORK_PATH` is set; do not restart WindowServer in place; a program started by hand over ssh is in another
