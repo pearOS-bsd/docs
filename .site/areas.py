@@ -39,7 +39,7 @@ CATEGORIES = [
         ("security", "Security", "Keychain, trust, authorization and containers.",
          ["development/SECURITY*", "development/SECINITD", "development/TRUSTD-SECD", "development/AUTHD"]),
         ("systemconfiguration", "System Configuration", "configd and the system daemons.",
-         ["development/CONFIGD", "development/SYSTEM-DAEMONS"]),
+         ["development/CONFIGD", "development/SYSTEMCONFIGURATION", "development/SYSTEM-DAEMONS"]),
     ]),
     ("App frameworks", [
         ("appkit", "AppKit", "Windows, menus, events, scrolling, drag and drop.",
