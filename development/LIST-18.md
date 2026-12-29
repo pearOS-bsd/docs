@@ -19,7 +19,7 @@ Effort is one agent's working time, an estimate.
 | 6 | 4 coreservicesd | done 2026-12-29: all routines, the three cacheable factories and the directory tree; compared with Apple's on the Mac, Finder run on pearOS | the image needs a build with it; AppleScript/JavaScript component resources (macdeps) | hours |
 | 7 | 3 fonts | ours, default | 3 script groups (CJK, emoji, symbols), 1 boot check | 1-2 days |
 | 8 | 18 Metal | compute and render work in a VM; on by default (from 3.5 GB of memory), the system's programs included, with a nil device when there is no usable Vulkan | full e2e not run; hardware drivers not checked | days |
-| 9 | 12 CoreServices, LaunchServices | daemons `lsd`, `launchservicesd` | both frameworks (CoreServices repository empty) | weeks |
+| 9 | 12 CoreServices, LaunchServices | daemons `lsd`, `launchservicesd` | CoreServices: only the FSEvents sub-framework (22 exports of 5137 for the umbrella); AE, CarbonCore, DictionaryServices, LaunchServices, Metadata, OSServices, SearchKit, SharedFileList missing; LaunchServices framework missing | weeks |
 | 10 | 9 Security.framework | loads in place of the Mac's, not default | 0 bound names missing (some answer "not available"); 4483 of 4594 exports; Authorization and DP keychain unproven | weeks |
 | 11 | 7 Core Foundation | built aside, not used | 201 stubs; 1585 of 2785 methods; Dock and Finder do not start on it | weeks |
 | 12 | 10 SystemConfiguration, CFNetwork | `configd` built from Apple's source | 2 frameworks (CFNetwork has no open source) | weeks, months for CFNetwork |

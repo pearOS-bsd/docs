@@ -8,7 +8,7 @@ the Mac VM (macOS 26.7.2, x86_64 slice), from the dyld cache (`FSEvents.framewor
 |---|---|---|
 | kernel stream `/dev/fsevents` | darwinator | real events from Mach-O processes; see `FSEVENTS-KERNEL.md` |
 | daemon `fseventsd` (Mach service `com.apple.FSEvents`) | `d/darwin/fseventsd`, in the image (`iso/build.sh`) | this document |
-| client (`FSEventStream*` of CoreServices) | Apple's own | used unchanged |
+| client (`FSEventStream*` of CoreServices) | Apple's own (in the shared cache); ours: `CoreServices/FSEvents` | Apple's used on the image; ours differential-tested against it |
 | Finder | `apps/finder-cocoa/FCWatch.m` | one stream per shown folder and the desktop; a vnode source stays for native FreeBSD programs |
 
 ## 1. Kernel records (xnu, verified against the real kernel of the Mac VM)
@@ -36,7 +36,7 @@ Service `com.apple.FSEvents` (client: `bootstrap_look_up2`).  Subsystem **f2d** 
 
 | id | routine | request (after header 24 and NDR 8 where it is simple) | reply |
 |---|---|---|---|
-| 66000 | register | complex, 5 descriptors: port (MAKE_SEND of the client's callback port), OOL path offsets u32[n], OOL path blob, OOL exclusion offsets, OOL exclusion blob; inline @112: dev, n, n, bloblen, nexcl, nexcl, exclbloblen, double latency (8, unaligned), u32 flags, u64 sinceWhen; size 0xa0 | complex, 1 port (the stream's private port, MAKE_SEND), size 0x28 |
+| 66000 | register | complex, 5 descriptors: port (MAKE_SEND of the client's callback port), OOL path offsets u32[n], OOL path blob, OOL exclusion offsets, OOL exclusion blob; inline @112: dev, n, n, bloblen, nexcl, nexcl, exclbloblen, u64 latency in microseconds (8, unaligned), u32 flags, u64 sinceWhen; size 0xa0 | complex, 1 port (the stream's private port, MAKE_SEND), size 0x28 |
 | 66001 | flush (private port) | - | u64 @36: id of the last event sent to this stream (0: nothing to wait for), size 0x2c |
 | 66002 | get server uuid | dev @32 | 36 bytes of the UUID text @36, size 0x48 |
 | 66003 | current event id | - | u64 @36, size 0x2c |
@@ -130,3 +130,21 @@ Native FreeBSD processes make no events (only Darwin system calls are reported).
 * The CoreAnalytics event is not sent (pearOS collects none).
 * Ours delivers to all clients from one thread (Apple: one per client), so a client that does not read delays the others up to 200 ms once.
 * The CI job on macOS runs the unit checks and the probes against the runner's own Apple daemon; the differential runs on the lab VM are by hand (`test/vm-run.sh`).
+
+## Our framework client on pearOS (2026-12-29)
+
+`CoreServices/FSEvents` (built on FreeBSD) with this daemon, on the live image with a shared cache disk, running
+`FSEvents/test/fsdiff.c` as root and as a user, gives the Mac's output except:
+
+* WatchRoot: the client's own `RootChanged` events (id 0) never arrive. The kqueue is filled, but `ktrace` shows no
+  `kevent` call on it after the rename, so the dispatch read source on a kqueue does not fire. Cause not determined
+  (darwinator or libdispatch).
+* `FSEventsCopyUUIDForDevice` / `LastEventIdForDeviceBeforeTime` answer nothing for `/tmp`: it is a tmpfs there, with
+  no history (on the Mac it is on the data volume).
+
+Apple's own client, same program, dies on the image in CoreFoundation right after `FSEventStreamCreate`
+(`FSEventStreamCopyPathsBeingWatched` / `CFStringGetCString`); not investigated.
+
+Fixed with that run: the latency (microseconds, was read as a double and so ignored), file and document ids of
+extended data, file events of a user's stream under the nullfs at `/System/Volumes/Data` (all were filtered out).
+The run used the newer `darwinator.ko` of the lab VM, not the one of the dv26 image (not compared).
