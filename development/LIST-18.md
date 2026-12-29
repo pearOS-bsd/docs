@@ -18,7 +18,7 @@ Effort is one agent's working time, an estimate.
 | 5 | 6 Swift runtime | default in the image scripts | 192 of 14899 names of the core library (98.7 %); `swift-inspect dump-*` | days |
 | 6 | 4 coreservicesd | ours, default | 1 routine (10051, diagnostics), 2 factories (`ComponentMgr`, `CLVCacheable`), directory trees above 16 entries, 1 end-to-end Finder run | 1-2 days |
 | 7 | 3 fonts | ours, default | 3 script groups (CJK, emoji, symbols), 1 boot check | 1-2 days |
-| 8 | 18 Metal | compute and render work in a VM | off by default; hardware drivers not checked | days |
+| 8 | 18 Metal | compute and render work in a VM; on by default for applications outside `/System` and `/usr` (from 3.5 GB of memory), with a nil device when there is no usable Vulkan | the system's own programs get no device (empty Finder desktop, broken Dock icons with one: cause not found); full e2e not run; hardware drivers not checked | days |
 | 9 | 12 CoreServices, LaunchServices | daemons `lsd`, `launchservicesd` | both frameworks (CoreServices repository empty) | weeks |
 | 10 | 9 Security.framework | builds, cannot load | 417 of 1449 bound names; 1398 of 4594 exports; 67 of 777 files do not compile | weeks |
 | 11 | 7 Core Foundation | built aside, not used | 201 stubs; 1585 of 2785 methods; Dock and Finder do not start on it | weeks |
