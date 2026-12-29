@@ -23,6 +23,14 @@ Open:
    activation event arrives before the key window is set, and no later event makes TSM look again
    (`ws_activate_owners`, `set_key_window` in WindowServer). Next: decompile HIToolbox's
    `TSMAppActivationHandler` and record what the Mac sends.
+   2026-12-29, second look: HIToolbox's handler makes the context active only when `CPSGetKeyFocusProcess` names
+   the application itself. WindowServer answered the previous application while an activated application had no
+   window on the screen yet; branch `fix/keyfocus-front` of WindowServer answers the activated one (unit test
+   only; not checked on the Mac, not merged). A probe (`tsmstate`, six launches, WindowServer of main, image
+   dv26) found TSM active in 6 of 6, so the failure did not reproduce and the branch is not proven to fix it.
+   On the image dv26 the input source of AinuIM is `com.apple.inputmethod.AinuIM.Ainu` (Apple's bundle from the
+   cache disk). Job files copied into `/usr/libexec/pearos/jobs` after boot are not loaded: copy them before the
+   first login.
 2. `imklaunchagent` does not start AinuIM. Tests were done after `open "/System/Library/Input Methods/AinuIM.app"`.
    The agent's message 8000 handler skips the launch when `LSCopyApplicationsWithPath` returns something, else
    calls `LSOpenURLWithCompletionHandler`. Debug keys (defaults of `com.apple.imklaunchagent`):
