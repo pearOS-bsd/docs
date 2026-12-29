@@ -66,6 +66,9 @@ Tests:
   (`___CFPasteboardStartInProcessServer`) and to ours and compares every reply field.
 * `test/live-macos.sh` (CI `pboard.yml`, job `live`) replaces Apple's pboard on a macOS runner with ours under
   the same label and Mach name and compares the results of real clients.
+* The protocol core is `CoreFoundation/src/CFPearPasteboardCore.c` (`d/darwin/pboard` includes it from a sibling
+  checkout). Our CoreFoundation also exports `__CFPBStart` and `__CFPasteboardStartServicingConnection`, so Apple's
+  `pboard` program runs on it.
 * CoreFoundation `tests/parity/pasteboard.c` gives the same output with Apple's and our daemon.
 
 ## User notifications
