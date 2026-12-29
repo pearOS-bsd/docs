@@ -25,7 +25,7 @@ Effort is one agent's working time, an estimate.
 | 12 | 10 SystemConfiguration, CFNetwork | `configd` built from Apple's source | 2 frameworks (CFNetwork has no open source) | weeks, months for CFNetwork |
 | 13 | 11 ImageIO, CoreAudio client | `coreaudiod` works | 2 frameworks (ImageIO repository empty) | weeks to months |
 | 14 | 15 WebKit | analysed, not built | the whole build; depends on points 7, 10, 11, 13, 14 | months |
-| 15 | 17 SwiftUI (other agents) | unmodified test program runs | 2498 of 3598 imported symbols; not the system SwiftUI | months |
+| 15 | 17 SwiftUI (other agents) | the system SwiftUI for programs whose imports ours has all of | 2498 of 3598 imported symbols; no Apple app yet | months |
 | 16 | 14 CoreText, CoreGraphics | CoreGraphics slice | 172 of 727 public CoreGraphics functions; CoreText 0 | months |
 | 17 | 13 Foundation | exported functions and constants | the classes | months to years |
 | 18 | 16 HIToolbox, text system, AppKit | keyboard layouts, first text classes, part of AppKit | HIToolbox code, most of UIFoundation and AppKit | years |
