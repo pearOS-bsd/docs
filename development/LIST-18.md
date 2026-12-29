@@ -26,7 +26,7 @@ Effort is one agent's working time, an estimate.
 | 13 | 11 ImageIO, CoreAudio client | `coreaudiod` works; ImageIO first pass 2026-12-29 ([IMAGEIO.md](IMAGEIO.md)): PNG, JPEG, TIFF, GIF, BMP, icns, metadata; not in the image | ImageIO: private functions (267 stubs), other formats; the CoreAudio client framework | weeks to months |
 | 14 | 15 WebKit | analysed, not built | the whole build; depends on points 7, 10, 11, 13, 14 | months |
 | 15 | 17 SwiftUI | the system SwiftUI for programs whose imports ours has all of; Apple's QuickTime Player runs on it | 2614 of 3598 imported names; Clock needs a Mac Catalyst build | weeks |
-| 16 | 14 CoreText, CoreGraphics | CoreGraphics partly ours | 330 of 727 public CoreGraphics functions (190 of the 727 are SkyLight re-exports); no PDF; CoreText 0 | months |
+| 16 | 14 CoreText, CoreGraphics | CoreGraphics partly ours | 458 of 727 public CoreGraphics functions (190 of the 727 are SkyLight re-exports); PDF, patterns, ICC spaces in; CoreText 0 | months |
 | 17 | 13 Foundation | exported functions and constants | the classes | months to years |
 | 18 | 16 HIToolbox, text system, AppKit | keyboard layouts, first text classes, part of AppKit | HIToolbox code, most of UIFoundation and AppKit | years |
 

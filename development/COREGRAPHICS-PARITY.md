@@ -132,6 +132,26 @@ functions (`CGPDFDocument*`, `CGPDFPage*`, `CGPDFContext*`; candidate source: th
 `CGContextDrawShading` / `CGShading*`, `CGContextReplacePathWithStrokedPath` / `CGPathCreateCopyByStrokingPath`,
 ICC colour spaces, patterns.
 
+## Round 8 (2026-12-29): PDF, patterns, colour spaces
+
+458 of 727 functions.  macOS 26.7.2 x86_64: 31,857 of 34,262 lines equal; FreeBSD 14.5 builds and runs the portable
+test.  arm64 not checked (runner queue).
+
+Measured rules:
+
+* **PDF reading.** Page boxes are returned as written; an invalid box array falls back to the parent; rotation is
+  returned as written.  The drawing transform uses box intersected with the media box, never scales up, and for an
+  empty box keeps the linear part with `tx`, `ty` NaN.  `CGContextDrawPDFPage` does not clip to the crop box.  A file
+  without a trailer does not open.  Dictionaries count null and dangling entries.
+* **Content scanner.** Only PDF operators are delivered (never `BX`, `EX`); unknown ones leave their operands; a known
+  operator without a callback drops as many as it takes; a failed typed pop still consumes.
+* **PDF writing.** The box keys are `MediaBox`, `CropBox`, ...; the other `kCGPDFContext*` keys spell their own names.
+* **Patterns.** Cells live in the context's base space (the CTM does not move them), are not cut to their bounds, and a
+  translucent pattern composites as one group.  Open: Apple resamples a single rendered cell for scaled tilings.
+* **Colour spaces.** Property lists are a number for most named spaces (sRGB 15, Display P3 7, ...), a name for the
+  generic and device ones, the ICC data for a space without a name.  Indexed colour components run 0..1 over the table.
+  Lab components are not clamped to the range.  Profiles equal to a built-in space take its name.
+
 ## Round 7 (2026-12-29): shadows, shadings, stroked paths, colour matching
 
 On the macOS 26.7.2 VM, all sections without events: 28,359 of 29,974 lines equal (static = interposed).
