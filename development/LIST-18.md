@@ -13,13 +13,13 @@ Effort is one agent's working time, an estimate.
 |---|---|---|---|---|
 | 1 | 5 cfprefsd | done | 0 | 0 |
 | 2 | 8 libxpc | done, default | 0 of 800 names; 1 unexplained shutdown stall in about 25 boots | 0 |
-| 3 | 2 certificates, Valid database | done; trustd CI red | 1 red workflow | hours |
+| 3 | 2 certificates, Valid database | done | 0 | 0 |
 | 4 | 1 ICU, feature flags, time zones, language id | done | 1 boot check (`langid.inv`) | hours |
-| 5 | 6 Swift runtime | default in the image scripts; CI red | 2 red workflows; 192 of 14899 names of the core library (98.7 %); `swift-inspect dump-*` | hours for CI, days for names |
+| 5 | 6 Swift runtime | default in the image scripts | 192 of 14899 names of the core library (98.7 %); `swift-inspect dump-*` | days |
 | 6 | 4 coreservicesd | ours, default | 1 routine (10051), 2 factories, directory trees above 16 entries, 1 end-to-end Finder run | 1-2 days |
 | 7 | 3 fonts | ours, default | 3 script groups (CJK, emoji, symbols), 1 boot check | 1-2 days |
 | 8 | 18 Metal | compute and render work in a VM | off by default; hardware drivers not checked | days |
-| 9 | 12 CoreServices, LaunchServices | daemons `lsd`, `launchservicesd`; LaunchServices CI red | 1 red workflow; both frameworks (CoreServices repository empty) | hours for CI, weeks |
+| 9 | 12 CoreServices, LaunchServices | daemons `lsd`, `launchservicesd` | both frameworks (CoreServices repository empty) | weeks |
 | 10 | 9 Security.framework | builds, cannot load | 417 of 1449 bound names; 1398 of 4594 exports; 67 of 777 files do not compile | weeks |
 | 11 | 7 Core Foundation | built aside, not used | 201 stubs; 1585 of 2785 methods; Dock and Finder do not start on it | weeks |
 | 12 | 10 SystemConfiguration, CFNetwork | `configd` built from Apple's source | 2 frameworks (CFNetwork has no open source) | weeks, months for CFNetwork |
@@ -35,13 +35,9 @@ libSystem is not one of the 18 points: it is built and installed aside, not the 
 
 ## Red workflows on `main`
 
-| repository | workflow | point |
-|---|---|---|
-| `swift-runtime` | `build`, `swift suite` | 6 |
-| `Security` | `trustd` | 2 |
-| `LaunchServices` | `check` | 12 |
-| `SDK` | `hygiene`, `UniformTypeIdentifiers` | 6 |
-| `IOKit` | `iohid-event` | outside the list |
+`IOKit` `iohid-event` (outside the list): 48 of 19236 lines differ from Apple's on the arm64 runner; it has not
+passed yet. The workflows of the points above were green on 2026-12-29 (the weekly `swift suite` of `swift-runtime`
+is reported in its own run). Several earlier failures were macOS runners that GitHub never assigned; a rerun is enough.
 
 ## Work that can run in parallel
 
