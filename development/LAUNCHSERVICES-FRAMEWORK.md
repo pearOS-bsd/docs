@@ -14,9 +14,11 @@ Our replacement of `CoreServices.framework/.../LaunchServices.framework`. Code: 
 
 ## Order of handlers (`apps.c`)
 
-Decompiled from `LaunchServices::BindingEvaluation` of 26.7.2 (Zword). Claims of the type and of its tags form one group, claims of the types it conforms to a second one; a wildcard parent type (flag 0x200) passes no claims down. Inside a group `compareBindings` decides: launch-disabled, volume, Apple default claim, non-wildcard claim, role, handler rank, type before tag, directory class, Apple bundle, version of equal identifiers, identifier, path. The user's choice (`HandlerPref`) goes first. Bundles in temporary directories are never offered.
+Decompiled from `LaunchServices::BindingEvaluation` of 26.7.2 (Zword). Claims of the type and of its tags form one group, claims of the types it conforms to a second one; a wildcard parent type (flag 0x200) passes no claims down. Inside a group `compareBindings` decides: launch-disabled (such a bundle is a handler only while it is on disk), volume, Apple default claim, non-wildcard claim, role, handler rank, type before tag, directory class, Apple bundle, version of equal identifiers, identifier, path. The user's choice (`HandlerPref`) goes first. Bundles in temporary directories are never offered.
 
-Observed, not decompiled: an application type has no handler; claims of tags do not apply to folders and volumes.
+Observed, not decompiled: an application type has no handler; claims of tags do not apply to folders and volumes. The applications of one identifier are grouped at the place of the best one, newest first (seen with seven Xcode on a GitHub runner).
+
+Open: on that runner, applications whose claims tie at the end of a file's list come in another order than Apple's (Instruments of several Xcode, Chrome and Chrome for Testing). CI compares that tail as a set (`PEAR_LS_UNORDERED_TAIL`); on a normal Mac the comparison is strict.
 
 ## The launch (`open.c`)
 
