@@ -11,7 +11,7 @@ the Mac's file.
 | item | state |
 |---|---|
 | ICU data and feature flags | ours, default; verified on a booted system |
-| `Certificates.bundle` and the Valid database | ours: open anchors, Valid database and supplementals over https; EV roots stay Apple's |
+| `Certificates.bundle` and the Valid database | ours: built from Apple's open security_certificates (290 anchors, EV, CT, pinning); Valid database and supplementals over https |
 | time zones | ours, default |
 | language identification (`langid.inv`) | ours, default; not run on a booted image |
 | fonts | ours in the image; with the cache disk the Mac's are copied over them ([FONTS.md](FONTS.md)) |

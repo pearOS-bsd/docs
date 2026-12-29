@@ -9,6 +9,7 @@ Start here:
 | [How the pieces fit](architecture.md) | the picture, one line per repository |
 | [Build the image](build-the-image.md) | from the sources to a bootable ISO |
 | [Running without a Mac](development/NO-MAC-INVENTORY.md) | what is still taken from a Mac |
+| [The 18 points](development/LIST-18.md) | what is left before no Mac file is needed, easiest first |
 | [Cache-free items](development/CACHE-FREE.md) | ICU data, feature flags, time zones and other files built by us |
 | [System Settings](development/SYSTEM-SETTINGS.md) | how it works and what ours does |
 | [System Integrity Protection](development/SIP.md) | what macOS protects, how pearOS does it, and its limits |
