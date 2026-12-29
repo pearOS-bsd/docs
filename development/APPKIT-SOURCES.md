@@ -161,11 +161,60 @@ darling-cocotron has no Foundation. Darling's is [darling-foundation](https://gi
 The CoreGraphics of cocotron is its own renderer (Onyx2D). Ours is compared with Apple's output line by line, which
 cocotron's is not ([COREGRAPHICS-PARITY.md](COREGRAPHICS-PARITY.md)).
 
+## PureDarwin
+
+Added 2026-12-29: [PureDarwin](https://github.com/PureDarwin/PureDarwin) `b2385bf`, `src/Frameworks`. Its AppKit,
+CoreGraphics, Onyx2D and QuartzCore are Cocotron as carried by ravynOS, completed by PureDarwin. Same method and
+demand as above. "MIT/BSD" keeps only MIT files and files offered as "MPL-2.0 OR BSD-2-Clause".
+
+(class, method) pairs with a real body:
+
+| app | ours | cocotron non-GPL | PureDarwin | PureDarwin MIT/BSD | ours + cocotron | ours + PureDarwin MIT/BSD | ours + both | ours + both + Reef |
+|---|---|---|---|---|---|---|---|---|
+| Stickies | 43 % | 72 % | 71 % | 69 % | 78 % | 75 % | 81 % | 85 % |
+| TextEdit | 40 % | 63 % | 65 % | 63 % | 72 % | 71 % | 76 % | 82 % |
+| Preview | 30 % | 63 % | 62 % | 60 % | 68 % | 64 % | 70 % | 75 % |
+| Finder | 25 % | 55 % | 56 % | 54 % | 60 % | 58 % | 64 % | 71 % |
+| all four | 25 % | 55 % | 56 % | 54 % | 61 % | 58 % | 64 % | 71 % |
+
+Classes present and C functions and constants (PureDarwin MIT/BSD against cocotron non-GPL):
+
+| app | classes | cocotron | functions and constants | cocotron |
+|---|---|---|---|---|
+| Stickies | 90 % | 85 % | 100 % | 67 % |
+| TextEdit | 89 % | 78 % | 92 % | 21 % |
+| Preview | 86 % | 76 % | 77 % | 74 % |
+| Finder | 77 % | 68 % | 56 % | 75 % |
+| all four | 76 % | 67 % | 65 % | 65 % |
+
+Licences by file header (`.h .m .c`):
+
+| framework | MIT | MPL-2.0 OR BSD-2 | MPL-2.0 only | Apache-2.0 | copyright line only | no header |
+|---|---|---|---|---|---|---|
+| AppKit | 450 | 106 | 20 | 0 | 16 | 61 |
+| Foundation | 3 | 47 | 207 | 0 | 0 | 8 |
+| CoreFoundation | 0 | 7 | 5 | 188 | 10 | 7 |
+| CoreGraphics | 52 | 4 | 2 | 0 | 0 | 9 |
+| CoreText | 6 | 24 | 0 | 0 | 0 | 0 |
+| QuartzCore | 12 | 21 | 0 | 0 | 0 | 52 |
+| Onyx2D | 132 | 6 | 0 | 0 | 1 | 59 |
+
+No GPL or LGPL header in these directories. `NOTICE` names Cocotron (MIT) through ravynOS as the base of AppKit,
+CoreGraphics, Onyx2D, CoreText and CoreData, and says the licence of a file is the one stated in the file.
+
+Foundation and CoreGraphics by names (all licences): PureDarwin Foundation with CoreFoundation has 79 of 85
+classes and 67 of 82 functions and constants (7 stubs), but most of that Foundation is MPL-2.0 only. CoreGraphics
+with Onyx2D defines 213 of 282 (7 stubs).
+
+Verdict: for AppKit it is as good as cocotron in method bodies and better in classes and constants, with no GPL
+files. The two differ: together with ours they give 64 % against 61 % (cocotron) and 58 % (PureDarwin). Use both,
+PureDarwin first where both have a class. With Reef it adds 1 point to the old union (70 % to 71 %).
+
 ## Recommendation
 
 1. Keep our AppKit as the tree. Its constants, C functions, text storage, paragraph styles and view drawing are the
    only parts compared with Apple's.
-2. Fill the missing classes and methods from **darling-cocotron's MIT files first**. It is source, it compiles, and
+2. Fill the missing classes and methods from **PureDarwin's and darling-cocotron's MIT/BSD files first**. It is source, it compiles, and
    it needs a few lines of change per class. This replaces step 3 of the earlier plan (decompile Reef for the
    skeleton): Reef covers about as much, but is a binary.
 3. Decompile Reef only for what cocotron non-GPL lacks and Reef has (the union is 9 points above ours + cocotron).
@@ -179,4 +228,6 @@ cocotron's is not ([COREGRAPHICS-PARITY.md](COREGRAPHICS-PARITY.md)).
 
 `dump.m`, `apps.py` and `collect.sh` run on a Mac (copy them to `~/akm`). Then on Linux:
 `python3 measure.py MACDIR SRCROOT REEF_APPKIT PEAROS_REPOS OUT`. `SRCROOT` holds `cocotron`, `cocotron2025` and
-`gnustep-gui`. `fnd.py`, `cgcopy.py`, `lic.py` and `trial.py` use the same directory layout.
+`gnustep-gui`. For PureDarwin set `PUREDARWIN` (checkout) and `PD_LICENCES` (output file), run
+`pdlic.py AppKit Foundation CoreFoundation CoreGraphics CoreText QuartzCore Onyx2D`, then `measure-puredarwin.py`
+with the arguments of `measure.py`. `fnd.py`, `cgcopy.py`, `lic.py` and `trial.py` use the same directory layout.
