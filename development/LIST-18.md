@@ -26,7 +26,7 @@ Effort is one agent's working time, an estimate.
 | 13 | 11 ImageIO, CoreAudio client | `coreaudiod` works | 2 frameworks (ImageIO repository empty) | weeks to months |
 | 14 | 15 WebKit | analysed, not built | the whole build; depends on points 7, 10, 11, 13, 14 | months |
 | 15 | 17 SwiftUI (other agents) | the system SwiftUI for programs whose imports ours has all of | 2498 of 3598 imported symbols; no Apple app yet | months |
-| 16 | 14 CoreText, CoreGraphics | CoreGraphics slice | 172 of 727 public CoreGraphics functions; CoreText 0 | months |
+| 16 | 14 CoreText, CoreGraphics | CoreGraphics slice | 319 of 727 public CoreGraphics functions (190 of the 727 are SkyLight re-exports; 277 of CoreGraphics' own 537); CoreText 0 | months |
 | 17 | 13 Foundation | exported functions and constants | the classes | months to years |
 | 18 | 16 HIToolbox, text system, AppKit | keyboard layouts, first text classes, part of AppKit | HIToolbox code, most of UIFoundation and AppKit | years |
 
@@ -42,5 +42,5 @@ is reported in its own run). Several earlier failures were macOS runners that Gi
 ## Work that can run in parallel
 
 * Fonts (point 3): only the `fonts` repository and the font step of `iso/build.sh`.
-* CoreGraphics (point 14): only the `CoreGraphics` repository; 8 commits wait on `feature/cg-slice-geometry-bitmap`.
+* CoreGraphics (point 14): only the `CoreGraphics` repository; see [COREGRAPHICS-PARITY.md](COREGRAPHICS-PARITY.md), round 6.
 * Security.framework (point 9): only `Security/framework`.

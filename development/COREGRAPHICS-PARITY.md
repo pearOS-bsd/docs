@@ -101,3 +101,33 @@ bit from Apple's, so only conclusions from plain arithmetic are safe on a local 
 * Rounded rect element count, `ContainsPoint` on open paths, relative arcs.
 * `CGDataProviderGetInfo` and `CGAffineTransformDecompose` are not implemented.
 * The `CGEvent` field defaults and scroll fields are not compared with Apple's output yet.
+
+## Round 6 (2026-12-29): SkyLight re-exports, 69 more functions
+
+Status: 319 of 727 public functions (43.9 %).  Merged to `main` of the CoreGraphics repository; `cg-diff.yml` green on
+macos-latest (arm64) and macos-15-intel: 25,676 and 25,703 of 28,337 lines equal (static); the event lines are most of
+the difference.  On the macOS 26.7.2 VM without the events section: 25,343 of 26,658.  Nothing on pearOS uses the
+library yet.
+
+**CoreGraphics does not contain the display and event code.**  `dyld_info -exports` of Apple's library (macOS 26.7.2)
+shows 190 of the 727 public functions as re-exports of SkyLight (`_CGMainDisplayID (_SLMainDisplayID from SkyLight)`;
+SkyLight is linked "upward").  They are SkyLight's job (list: `docs/reexports.tsv` in the repository).  CoreGraphics' own
+functions are 537; 277 of them exist here.
+
+Measured in this round:
+
+* `CGRectMakeWithDictionaryRepresentation` and the point and size forms read X, Y, Width, Height one by one and stop at
+  the first missing key, leaving what was read.  A value that is not a number raises an exception.
+* `CGColorGetConstantColor`: white, black and clear are in `kCGColorSpaceGenericGrayGamma2_2`.
+* With anti-aliasing off, every pixel the shape touches is painted.
+* `CGColorSpaceCreateWithName` returns the device spaces too (ours refused them before).
+* A layer's context reports an identity CTM even when the parent context was scaled.
+* Inside Apple's library these crash or hang, so the test does not ask them: `CGEventSourceCreate` /
+  `CGEventSourceFlagsState` with an invalid state ID (deadlock in SkyLight), `CGDataConsumerCreate` with NULL callbacks,
+  the last release of a consumer without `putBytes`.
+
+Most imported functions still missing (89 programs and 528 frameworks of the Mac, `tools/imports-rank.py`), own code
+only: `CGContextSetShadowWithColor`, `CGColorCreateCopyByMatchingToColorSpace` (needs colour management), the PDF
+functions (`CGPDFDocument*`, `CGPDFPage*`, `CGPDFContext*`; candidate source: the PDF code of Onyx2D, MIT),
+`CGContextDrawShading` / `CGShading*`, `CGContextReplacePathWithStrokedPath` / `CGPathCreateCopyByStrokingPath`,
+ICC colour spaces, patterns.
