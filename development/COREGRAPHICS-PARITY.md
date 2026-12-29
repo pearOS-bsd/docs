@@ -11,7 +11,7 @@ The goal is that ours can replace Apple's with no visible difference. Nothing re
   window server (post, taps, serialisation, HID state).
 * The last full comparison with Apple's output (macOS 15 x86_64 runner): 23,933 of 25,091 lines equal (95.4 %), more
   after later fixes that have no runner output yet.
-* `CoreText`: no function implemented. Only an inventory (31 functions our programs call, 74 call sites).
+* `CoreText`: first implementation, see [CORETEXT.md](CORETEXT.md).
 
 ## Method
 
