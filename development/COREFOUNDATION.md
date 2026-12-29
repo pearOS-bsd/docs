@@ -61,11 +61,13 @@ FreeBSD and runs both on a macOS runner.
 
 1. Dock and Finder. On a booted image with ours through `DYLD_FRAMEWORK_PATH`, Finder reaches `-[NSApplication run]`
    and idles with no desktop icons or menu bar: the open-application Apple event never arrives. The Dock was not tried.
-2. 201 stubs, none imported by Foundation or AppKit: preferences, notification registrar, URL, tokenizer, bundle, file
-   coordination.
-3. 1585 of 2785 methods of Apple's CF classes are missing by name, mostly private classes. `NSSharedKeySet`, the
-   constant classes, coding placeholders and Foundation's concrete collection classes (`__NSArrayI`, ...) are missing, so
-   `%@` of collections and tagged dates differs.
+2. 135 stubs (`tools/build.py`, was 197). Stubs that Apple's libraries import and that are still stubs: the server side
+   of Apple's daemons (notification registrar, preferences daemon, pasteboard server; pearOS has its own daemons),
+   `_CFStringTokenizer*` (forwards to CoreNLP, which nothing provides), statistical writing directions, the raw bidi
+   algorithm, hyphenation points, the paste verification token.
+3. Methods of Apple's CF classes: about 1300 of 2569 are missing by name (`tests/parity/methods.c` lists them), mostly
+   private classes (preferences daemon, pasteboard store, concrete `__NSArrayM`-like classes whose work our classes do).
+   With Foundation loaded, about 110 are not answered by any superclass, nearly all private.
 4. Resolving a bookmark. Without the cache, resource values, the hidden flag and bookmarks of file URLs need
    CoreServicesInternal, which nothing provides.
 5. Encodings: Mac Japanese, Chinese, Korean, Tibetan, Keyboard Symbols, Shift JIS X0213, Big 5-E, Mac Mail Western.
@@ -74,6 +76,22 @@ FreeBSD and runs both on a macOS runner.
 8. Cloud and managed preference sources, sandbox containers, pasteboard approval dialogs and universal clipboard.
 9. Error texts of the Cocoa domain are Foundation's.
 10. arm64 is not tested.
+
+## Round of 2026-12-29 (branch `feat/cf-finish`)
+
+Added, each compared with macOS 26.7.2 by `tests/parity/spi5` to `spi9` (all lines the same): promise names, protected
+folders, URL property lists, XPC, ports, bidi classes; preferences read-only and direct mode, managed domains,
+application map, containers; bundle privates and the `plst` resource; recursive run loop observers; notification session
+reset; `_CFStringCompareForHFS` (table from apple-oss-distributions/hfs, `upstream/hfs`); editing and equality of CF
+mutable attributed strings, `-[NSCache allObjects]`, `+[NSData supportsSecureCoding]`, shared key sets (ours do not share
+key storage). Whole parity run on the Mac: 2276 of 2388 lines, no program lower than before.
+
+On FreeBSD (darwinator with `kern.darwinator.dyld=1`, Mac cache, ours through `DYLD_FRAMEWORK_PATH`, no daemons): `spi8`
+7/7 and `spi9` 12/12 as the Mac, `spi5` 87/88 (`CFLogTest` has no log folder), `types` as on the Mac; `spi6` needs
+`cfprefsd`, `spi7` needs `Finder.app` (it crashes with Apple's CoreFoundation there too).
+
+The hang of an Apple client at the first pasteboard `SetData` is not a CoreFoundation fault: it waits for
+`com.apple.lsd.mapdb`, and the image has the `lsd` job.
 
 ## Traps
 
