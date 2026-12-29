@@ -17,16 +17,16 @@ Effort is one agent's working time, an estimate.
 | 4 | 1 ICU, feature flags, time zones, language id | done | 1 boot check (`langid.inv`) | hours |
 | 5 | 6 Swift runtime | default in the image scripts | 192 of 14899 names of the core library (98.7 %); `swift-inspect dump-*` | days |
 | 6 | 4 coreservicesd | done 2026-12-29: all routines, the three cacheable factories and the directory tree; compared with Apple's on the Mac, Finder run on pearOS | the image needs a build with it; AppleScript/JavaScript component resources (macdeps) | hours |
-| 7 | 3 fonts | ours, default | 3 script groups (CJK, emoji, symbols), 1 boot check | 1-2 days |
+| 7 | 3 fonts | done 2026-12-29: ours, default, with CJK, emoji and symbols; fallback equal to the Mac in 107 of 107 strings | a few symbols still draw as boxes; not tried in a built image | hours |
 | 8 | 18 Metal | compute and render work in a VM; on by default (from 3.5 GB of memory), the system's programs included, with a nil device when there is no usable Vulkan | full e2e not run; hardware drivers not checked | days |
 | 9 | 12 CoreServices, LaunchServices | daemons `lsd`, `launchservicesd` | CoreServices: only the FSEvents sub-framework (22 exports of 5137 for the umbrella); AE, CarbonCore, DictionaryServices, Metadata, OSServices, SearchKit, SharedFileList missing; LaunchServices framework started (UTType C API and kUT constants, equal to Apple's; not in the image; no LS functions or classes) | weeks |
 | 10 | 9 Security.framework | default for the desktop in iso main (not yet in a built image), switch `wsbsd_security="mac"` | 0 bound names missing (some answer "not available"); 4504 of 4594 exports; Authorization and data protection keychain proven in place on a pearOS VM; image build, coreauthd ACL items, iCloud untested | weeks |
-| 11 | 7 Core Foundation | built aside, not used | 201 stubs; 1585 of 2785 methods; Dock and Finder do not start on it | weeks |
+| 11 | 7 Core Foundation | built aside, not used | 135 stubs; about 1300 of 2569 Apple methods; Dock and Finder do not start on it | weeks |
 | 12 | 10 SystemConfiguration, CFNetwork | `configd` built from Apple's source | 2 frameworks (CFNetwork has no open source) | weeks, months for CFNetwork |
 | 13 | 11 ImageIO, CoreAudio client | `coreaudiod` works | 2 frameworks (ImageIO repository empty) | weeks to months |
 | 14 | 15 WebKit | analysed, not built | the whole build; depends on points 7, 10, 11, 13, 14 | months |
-| 15 | 17 SwiftUI (other agents) | the system SwiftUI for programs whose imports ours has all of | 2498 of 3598 imported symbols; no Apple app yet | months |
-| 16 | 14 CoreText, CoreGraphics | CoreGraphics slice | 319 of 727 public CoreGraphics functions (190 of the 727 are SkyLight re-exports; 277 of CoreGraphics' own 537); CoreText 0 | months |
+| 15 | 17 SwiftUI | the system SwiftUI for programs whose imports ours has all of; Apple's QuickTime Player runs on it | 2614 of 3598 imported names; Clock needs a Mac Catalyst build | weeks |
+| 16 | 14 CoreText, CoreGraphics | CoreGraphics partly ours | 330 of 727 public CoreGraphics functions (190 of the 727 are SkyLight re-exports); no PDF; CoreText 0 | months |
 | 17 | 13 Foundation | exported functions and constants | the classes | months to years |
 | 18 | 16 HIToolbox, text system, AppKit | keyboard layouts, first text classes, part of AppKit | HIToolbox code, most of UIFoundation and AppKit | years |
 
@@ -38,9 +38,3 @@ libSystem is not one of the 18 points: it is built and installed aside, not the 
 `IOKit` `iohid-event` (outside the list): 48 of 19236 lines differ from Apple's on the arm64 runner; it has not
 passed yet. The workflows of the points above were green on 2026-12-29 (the weekly `swift suite` of `swift-runtime`
 is reported in its own run). Several earlier failures were macOS runners that GitHub never assigned; a rerun is enough.
-
-## Work that can run in parallel
-
-* Fonts (point 3): only the `fonts` repository and the font step of `iso/build.sh`.
-* CoreGraphics (point 14): only the `CoreGraphics` repository; see [COREGRAPHICS-PARITY.md](COREGRAPHICS-PARITY.md), round 6.
-* Security.framework (point 9): only `Security/framework`.
