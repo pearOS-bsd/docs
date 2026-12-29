@@ -27,6 +27,9 @@ Defining a name is not behaving like Apple. By method names, of the classes both
 | `NSParagraphStyle`, `NSMutableParagraphStyle`, `NSTextTab` | `UIFoundation/src` | `paragraphstyle` | identical (on pearOS one difference: the archive of a decimal tab's terminator, from that Foundation) |
 | `NSTextList`, `NSTextBlock`, `NSTextTable`, `NSTextTableBlock` | `UIFoundation/src` | `reflect` | samples identical |
 | custom view drawing: `NSRectFill*`, `NSFrameRect*`, `NSRectClip`, `NSBezierPath` fill, stroke, clip, device colors | `AppKit/decompiled/src/OpenDrawing.m` | `window` (`window_probe`) | 10 of 10 scenes pixel identical |
+| window cascading (29 points), key view loop, initial first responder, RTF / RTFD of `NSTextView` | `NSWindow.m`, `NSView.m`, `OpenText.m` | `window` (`notes_probe`) | all lines identical on pearOS |
+| autosaving in place: 15 s after the edit, and at quit | `OpenDocument.m` | `window` (`autosave_probe`) | identical on pearOS |
+| autoresizing (64 masks), scroll view content size, `indexOfItemWithTarget:andAction:`, text view size limits | `NSView.m`, `NSScrollView.m`, `NSMenu.m` | `window` (`layout_probe`) | identical on pearOS |
 | `NSView` display path: needs display flags, `display*`, `lockFocus`, `cacheDisplayInRect:toBitmapImageRep:` | `OpenDisplay.m`, `NSView.m`, `NSBitmapImageRep.m` | `window` (`display_probe`) | 54 of 54 lines identical; cached bitmaps differ by at most 1 level |
 
 A real window of ours shows and redraws on a test window server under darwinator
@@ -72,6 +75,21 @@ Inserting a library with `DYLD_INSERT_LIBRARIES` does not replace a class of the
 keeps Apple's. Replacement means replacing the whole image (UIFoundation with `NSLayoutManager` and `NSFont`,
 because Apple's layout manager calls about 20 private selectors of the text storage). Not done on a Mac, and
 `/open/AppKit` takes UIFoundation from the cache.
+
+## Stickies on our AppKit
+
+The unmodified Stickies of macOS 26.7.2 runs on this AppKit on a pearOS test VM (load commands pointed at
+`/open/AppKit` by `open/open-patch.py`): two notes are typed, saved as `.rtfd` packages under `~/Library/Stickies`
+and come back after a restart.  Still different: the title bar buttons of a note are small dots, the default text
+colour is written into the RTF, and a note read back needs the font file of its RTF font (Helvetica Neue).
+Lab picture: [appkit-stickies-pearos.png](appkit-stickies-pearos.png).
+
+TextEdit opens a plain text file, takes typing and saves it with Cmd-S
+([appkit-textedit-pearos.png](appkit-textedit-pearos.png)).  Still missing there: bindings (`NSUserDefaultsController`,
+`NSNibBindingConnector`, so the preferences do not apply), rulers and many `NSTextView` settings; Format, Find,
+printing and the open and save panels were not tested.
+
+Stickies opens two notes on its first launch, one exactly on the other; not compared with a fresh Apple account.
 
 ## Missing
 
