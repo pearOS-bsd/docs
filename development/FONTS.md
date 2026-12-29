@@ -2,6 +2,7 @@
 
 pearOS ships its own fonts ([pearOS-bsd/fonts](https://github.com/pearOS-bsd/fonts)): open fonts under the SIL OFL 1.1 (Inter, JetBrains Mono, Source Serif 4, Nunito, Noto Sans, Last
 Resort), renamed to the Bucharest family.
+CJK, emoji, symbols and mathematics: Noto Sans CJK, Noto Color Emoji, Noto Sans Symbols and STIX Two Math, under Apple's file and PostScript names only.
 
 ## How Apple's CoreText finds a system font
 Evidence: macOS 26.7.2 (25G332), x86_64 dyld cache; `CoreText` and `libFontRegistry.dylib` decompiled with Ghidra; `tests/ctprobe.c` run on the Mac and on the lab VM under darwinator.
@@ -49,6 +50,26 @@ Verified: CI of the fonts repository on a macOS 26 runner (no face of 9202 maps 
 
 Not verified: in a booted image with a real keyboard (no ISO was built; how the window server picks a layout is not covered here).
 
+## CJK, emoji and symbols (2026-12-29)
+Evidence, macOS 26 (CI job `probe` of the fonts repository, `tests/ctfallback.c`): CoreText answers `.PingFangUIText*` for Chinese (file
+`PrivateFrameworks/FontServices.framework/Resources/Reserved/PingFangUI.ttc`), `.CJKSymbolsFallback*` and `.HiraKakuInterface-W4` for kana and Japanese,
+`.AppleSDGothicNeoI-*` for Korean, `.AppleColorEmojiUI`, `AppleSymbols`, `ZapfDingbatsITC`, `STIXTwoMath-Regular`, `AppleBraille`.
+
+* **The fallback is a name from static data, not a search of what the files hold.**  A font lacking a code point its name is chosen for shows a box.  So the symbol code points that the
+  Mac takes from a font are recorded (`apple-cover.tsv`, from a scan through public API) and missing ones are copied into our font of that name from OFL donors (`scripts/fill.py`).
+* **File names are compared byte for byte here.**  The registry asks for the Japanese file names decomposed (NFD), as the Mac's disk has them.
+* The CJK faces are one variable collection (33 MB); Apple's other CJK file names are symbolic links to it.  `macdeps` removes a link before it copies the Mac's font of that name.
+* Emoji: `CBDT` bitmaps moved to `sbix`, the table CoreText draws.
+* Size: about 50 MB more in the image (CJK 33 MB, emoji 11 MB), uncompressed.
+
+On pearOS (test ISO `dv26` booted in QEMU, the Mac's cache for CoreText, `/System/Library/Fonts` replaced by ours only): the fallback names are the Mac's for all 107 probe strings;
+every Apple face name of the new files is found by `CTFontManagerCreateFontDescriptorsFromURL`; Finder draws the file names on the desktop and TextEdit the text:
+
+![CoreText fallback on pearOS](img/fonts-cjk-coretext.png)
+![TextEdit and Finder on pearOS](img/fonts-cjk-textedit.png)
+
+Not verified: an ISO built with these fonts (the set was copied into a booted system), input methods (typing CJK), GNUstep/fontconfig programs (they do not use these paths).
+
 ## Line metrics
 Set to the values the Mac reports (`METRICS.md` of the fonts repository).  Advance widths are the upstream design's: Bucharest UI text is about 4 % wider than SF Pro (556.97 against 535.50
 points for the sample line at 18 pt), so tight layouts may truncate earlier.
@@ -61,7 +82,8 @@ points for the sample line at 18 pt), so tight layouts may truncate earlier.
 ## Not done / not verified
 * Not in a booted image (no ISO was built), so no desktop screenshot with these fonts; the `wsbsd_fonts` switch is tested as a shell function only.
 * AppKit's `NSFont` system, monospaced, rounded and serif designs were not called from an AppKit program; only CoreText.
-* No Chinese, Japanese, Korean, emoji or symbol fonts.
+* No serif or rounded CJK (Songti, Mincho, STHeiti, Hiragino Maru Gothic), no Indic scripts beyond Devanagari, no Armenian or Georgian.
+* U+1D11E (G clef) and a few other symbols that none of the donor fonts has still show a box.
 * Width, optical size (beyond Inter's 14...32) and grade variants of SF do not exist in the upstreams.
 * The compatibility files carry Apple's and third parties' font names as PostScript names (`Helvetica`, `Menlo`, `TimesNewRomanPSMT` ...).  Whether to ship names that are trademarks is
   not decided.
