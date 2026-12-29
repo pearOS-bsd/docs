@@ -53,7 +53,11 @@ Layout and the 42-routine table: `research/docs/CORESERVICESD-WIRE.md` (from Car
   entitlements `com.apple.private.vfs.fsevents-watcher` and `com.apple.system-task-ports.token.control`, listens to
   `com.apple.system.kernel.mount/unmount/mountupdate` and DiskArbitration, and runs in a sandbox.
 
-Ours serves every routine except ServerStatus 10051. Verified against Apple's daemon:
+Ours serves every routine except ServerStatus 10051, and one of the three cacheable factories, `FSReservation` (file name
+reservations). Verified against Apple's daemon:
+
+* `FSReservationCreateWithPath` / `Acquire` / `Relinquish` through Apple's CarbonCore: the same output, on macOS 26 (CI) and
+  on pearOS.
 
 * Session root, FileIDTree root and the volume record of `/` are byte for byte equal. Non-ASCII names get the same
   hashes, flags and file ids, in either case (both use `u_strToLower` and `UCCompareTextNoLocale(0x1000008)`).
@@ -65,8 +69,8 @@ Ours serves every routine except ServerStatus 10051. Verified against Apple's da
 * The Finder keeps an item after a manual `umount` because the empty directory stays in `/Volumes`; Apple's daemon does
   the same.
 
-Not done: ServerStatus 10051; Apple's three cacheable factories (`ComponentMgr`, `CLVCacheable`, `FSReservation`;
-CarbonCore then builds the CLV table itself, and programs using the other two get an error); directories of more than
+Not done: ServerStatus 10051; two of Apple's cacheable factories (`ComponentMgr`, `CLVCacheable`;
+CarbonCore then builds the CLV table itself, and users of the Component Manager get an error); directories of more than
 16 entries as trees; 32-bit and big-endian clients; reuse of removed records' storage. The 38-scenario Finder run was
 not done with it.
 
