@@ -47,7 +47,7 @@ UIFoundation, the text system, is the largest missing piece for an AppKit that d
 * The imports of 17 desktop programs and 5 applications are all present.
 * Export names against macOS 26.7.2: all of Apple's in Concurrency, StringProcessing, Regex*, OnoneSupport,
   Synchronization, Observation, `_Builtin_float`, XPC, Dispatch, ObjectiveC, Darwin, DarwinFoundation1,
-  CoreFoundation; Core 98.7 %; UTType 92 %; os 15 %.
+  CoreFoundation; Core 98.7 %; os and UniformTypeIdentifiers all.
 * Under darwinator without Apple's files (`use_cache=0`, root with our CoreFoundation and ICU) six Mac-built programs
   print the same as on macOS. With Apple's cache (`tests/cache.sh`, `tests/freebsd.sh ... CACHE`) the test programs,
   `plutil`, `dddiagnose` and an XPC client/server in all four pairs print the same as with Apple's libraries. Apple's
