@@ -58,6 +58,13 @@ has run on it. It runs with the Compute graph backend (`SWIFTUI_OPENATTRIBUTESHI
 The share of Apple's API it declares was 54 % before these additions and has not been measured since; method and
 limits: `research/docs/openswiftui-coverage.md`. Our Swift runtime is in [CACHE-LIBRARIES.md](CACHE-LIBRARIES.md).
 
+## Ours as the system's SwiftUI (2026-12-29)
+
+pearOS' dyld gives a program ours, without any `DYLD_*` variable, when ours defines every name the program imports from
+SwiftUI; other programs keep the cache's.  Ours is in `/usr/local/lib/pear-swiftui` (release `swiftui-framework` of
+`pearOS-bsd/SwiftUI`, installed by `iso/tools/swiftui.sh`; `wsbsd_swiftui="mac"` turns it off).  The rule and its limits:
+`dyld/docs/SYSTEM-SWIFTUI.md`; what was checked: `SwiftUI/docs/UNMODIFIED.md`.
+
 ## Testing
 
 * Test beds: `SwiftUI/tests/hello` (Mac: `swiftc -parse-as-library -target x86_64-apple-macosx14.0`; options
