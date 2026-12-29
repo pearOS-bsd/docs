@@ -131,3 +131,32 @@ only: `CGContextSetShadowWithColor`, `CGColorCreateCopyByMatchingToColorSpace` (
 functions (`CGPDFDocument*`, `CGPDFPage*`, `CGPDFContext*`; candidate source: the PDF code of Onyx2D, MIT),
 `CGContextDrawShading` / `CGShading*`, `CGContextReplacePathWithStrokedPath` / `CGPathCreateCopyByStrokingPath`,
 ICC colour spaces, patterns.
+
+## Round 7 (2026-12-29): shadows, shadings, stroked paths, colour matching
+
+On the macOS 26.7.2 VM, all sections without events: 28,359 of 29,974 lines equal (static = interposed).
+
+Measured rules:
+
+* **Shadows.** Offset and blur are in base space (the CTM does not scale them); the offset is rounded to whole pixels.
+  The blur is a separable Gaussian of radius `r = ceil(blur)` (none below 0.5), `sigma = r/2`, sampled, normalised and
+  rounded once. Source alpha `sa = round(shadow alpha * object alpha * context alpha * 255)`, pixel
+  `floor(coverage * sa / 255)`. `CGContextSetShadow` is black at alpha 1/3. `ClearRect` with a shadow clears by the
+  blurred shape, ignoring the shadow colour. A transparency layer casts one shadow. `DrawPath` with fill and stroke
+  casts two: the stroke's shadow falls over the fill. Gradients and images cast shadows.
+* **Shadings** are sampled like gradients: the `CGFunction` is asked for 0, the `K` cell centres and 1
+  (`K` as for gradients), mapped from [0,1] to its domain. A gradient not extended excludes `t = 1`.
+* **Stroked outlines.** An open subpath is one contour (left side, end cap, other side backwards, start cap), a closed
+  one is two; inner corners go straight from one offset edge to the next; miter = edge end, tip, next start; round join
+  = one cubic; round cap = two quarter cubics; a zero-length subpath is a circle or a square turned 45 degrees. A simple
+  curve's offset is the cubic with the same end directions through the offset of its middle.
+* **Colour.** `DeviceRGB` behaves as sRGB, `DeviceGray` and `GenericGrayGamma2_2` use the sRGB curve on luminance,
+  `GenericRGB`/`GenericGray` gamma 461/256, Adobe RGB 563/256, ITU 2020 gamma 2.4; PCS is D50 XYZ. A calibrated fill or
+  stroke colour is matched to the destination.
+
+Still different: blurred shadow corners by 1; gradient dithering inside a shadow pass by up to 2; curve outlines are cut
+at other places than Apple's; matching differs in the 3rd decimal near zero, Lab destinations more (Apple uses tables);
+CMYK (no profile).
+
+Next: PDF (document model and page boxes first, then the content interpreter; candidate source Onyx2D, MIT), ICC colour
+spaces (lcms2, MIT), patterns, curve flattening and stroke rasterisation as Apple's.
