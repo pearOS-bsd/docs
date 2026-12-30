@@ -1,8 +1,9 @@
 # CoreFoundation of our own
 
 Repository `CoreFoundation`. The goal is to replace Apple's CoreFoundation (names, install path, exports, behaviour).
-**The image uses Apple's.** `iso/build.sh` builds ours aside into `/usr/local/lib/pearos-cf` (with `cfcheck`) and into
-the system root without the Mac cache.
+**The desktop and the daemons use ours by default** (`wsbsd_corefoundation="own"`, since 2026-12-30; no image has been
+built with that default yet). `iso/build.sh` builds it into `/usr/local/lib/pear-corefoundation`; `wsbsd_macdeps` falls
+back to the cache's when `dyldcheck` does not load it.
 
 ## Source
 
@@ -59,9 +60,10 @@ FreeBSD and runs both on a macOS runner.
 
 ## Not done
 
-1. Default in the image. The booted-desktop run below held, but in a VM where ours was put in place by hand; the
-   switch `wsbsd_corefoundation="own"` of iso has not been tried in a built image. The default stays `mac`.
-2. 133 stubs (`tools/build.py`, was 197). Stubs that Apple's libraries import and that are still stubs: the server side
+1. A built image with the default `own`: the booted-desktop runs below put ours in place by hand.
+2. 133 stubs (`tools/build.py`, was 197). No process called one in a traced login and desktop session (`PEAR_CF_TRACE=1`).
+   18 are imported by a binary of macOS 26.7.2; most importers: statistical writing directions (5: CoreText, SwiftUICore,
+   TextInput, UIFoundation, UIKitCore), tokenizer (3). Stubs that Apple's libraries import and that are still stubs: the server side
    of Apple's daemons (notification registrar, preferences daemon, pasteboard store; pearOS has its own daemons),
    `_CFStringTokenizer*` (forwards to CoreNLP, which nothing provides), statistical writing directions, the raw bidi
    algorithm, hyphenation points, the paste verification token.
@@ -147,6 +149,22 @@ open panel service dies in `DesktopServicesPriv` (`TNode::GetPath`) there too. B
 Last full run (CoreFoundation c95afcb): 52 processes on ours, the only deaths the open panel service and
 `WindowManager` once (a trap in libdispatch disposing a queue; launchd restarted it). `WindowManager` had not died in
 the earlier runs; the cause is not known.
+
+### 2026-12-30
+
+Verified on the desktop: TextEdit opens a file from the desktop; Select All, Copy, New, Paste; another process reads the
+pasteboard and writes text that TextEdit pastes; Finder copies and pastes a file; a Finder window and System Settings open.
+The only death was the open panel service, which dies with Apple's library too.
+
+| Symptom | Cause |
+|---|---|
+| Copy left an empty pasteboard in every application | `CFPasteboardBeginGeneration` answers two words, {error, generation}; AppKit writes with the second. Ours answered one (`tests/parity/spi12.c`) |
+| US English, week from Sunday, no preferences | the locale did not read the user's preferences, and CF's own registration domain (`AppleLocale` `en_001`, `AppleLanguages` `("en-001")`, `NSLanguages`, `NSInterfaceStyle` `macintosh`) was missing (`spi11.c`) |
+
+`runningboardd` passes `DYLD_FRAMEWORK_PATH` on to the applications it launches. The `WindowManager` trap did not come
+back in any later boot. Time zone name on pearOS: ours `UTC`, Apple's `GMT`. Command-key chords sent over VNC reach
+neither library's session, so menus were used. A dyld cache in the VM is slid: symbolicate with the VM's own `.map`.
+For a crash on a workqueue thread use DTrace (`fbt::trapsignal:entry` and `ustack`).
 
 Method notes: ELF libraries at framework paths (the GNUstep ones) must be moved away once any
 `DYLD_FRAMEWORK_PATH` is set; do not restart WindowServer in place; a program started by hand over ssh is in another
