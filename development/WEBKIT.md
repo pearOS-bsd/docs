@@ -151,6 +151,19 @@ panel (columns, path pop-up, search, Cancel, Open), with and without `hid-servic
 * File > Save attaches the sheet (the parent window dims, the service starts) but the sheet is not on screen;
 * the sidebar has no items (`sharedfilelistd` of `d` was not installed in that VM; not checked with it).
 
+**Events of a remote view, traced on macOS 26.7.2 (30 December 2026, dtrace on `openpanel` and on the service while an `NSOpenPanel` was up):**
+
+| fact | observed |
+|---|---|
+| windows | the host has the panel window on the screen; the service has a window with the same frame (888x448 at 196,93) that is not on the screen |
+| mouse | the window server gives the events to the service itself: `-[NSViewServiceApplication sendEvent:]`, event window = the service's window, location relative to that window |
+| the host's part | it gets `mouseMoved:`, then `serviceViewReceivedLeftMouseDown:` over ViewBridge and makes its own click (`-[NSRemoteView _sendWindowFakeClick:why:]`) |
+| keys | the service gets them first; what it does not handle goes back to the host (`+[NSRemoteViewMarshal handleEventAsHost:fullDispatch:reply:]`, then `forwardKeyboardEvent:withSemaphore:`) |
+| who asks for the keys | the host, when the panel opens: `-[BKSHIDEventDeliveryManager deferEventsMatchingPredicate:restrictedToEventDescriptors:toTarget:withReason:]`; neither program called a `SLS*KeyFocus*` function |
+| remote view events | the host activates `SLSRemoteViewEventClient` (service `com.apple.windowserver.remote-view-events`) |
+
+pearOS's window server does not do this routing yet: it gives the events to the host's window.
+
 ## Test and debug
 
 `tests` repository, `webkit/`: `run.sh`, `kern` (kernel checks), `jsc`, `wk.sh` (a `WKWebView` load; `WKURL=` for a URL),
