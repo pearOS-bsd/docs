@@ -43,8 +43,20 @@ There is no current open source.  Proposed order, each step proven by a differen
 Apple's source.  CFStream socket streams, CFHost, CFNetService, CFHTTPMessage and authentication are built from it; the proxy functions, which that release
 does not have, are written from what macOS 26.7.2 does; PAC files run on JavaScriptCore.  It builds on FreeBSD without a Mac, and CI compares it with
 macOS 26 section by section (constants, message, auth, host, service, stream, tls, proxy): no difference.  418 of the 953 names are defined, so it does not
-replace the cache's framework yet.  On the pearOS VM (cache CFNetwork beside ours, our mdnsd) constants, message, auth and service equal the Mac's
-output; the differences left are the machine's: TLS certificate verification fails (errSSLBadCert, -9808), the SystemConfiguration proxy dictionary is
-empty, reachability flags are zero, and a refused loopback connection is reported by the open call itself.
+replace the cache's framework yet.
+
+**The pearOS failures of step 1 were the test image's, except one kernel bug** (2026-12-30).  The run used an image of 2026-12-19; on that image, with
+today's darwinator.ko, securityd, trustd, configd and mdnsd, every section equals the Mac's output except the reachability flags of `CFHost`, which need
+`com.apple.dnssd.service` (with the image's `com.apple.mDNSResponder` job the SCNetworkReachability callback gives the Mac's 0x30002).
+
+| seen | cause | owner |
+|---|---|---|
+| TLS `-9808` with certificate validation | no `securityd`: `SecTrustCopyPublicKey` goes through CDSA, whose module directory asks `com.apple.SecurityServer` | image (iso builds securityd now) |
+| the cache's CFNetwork hangs in TLS | gone with securityd, trustd and mdnsd running | image |
+| empty proxy dictionary, zero reachability flags | no configd; and configd died: `setsockopt(SO_RCVBUF)` on the kernel event socket answered `ENOTSOCK`, KernelEventMonitor gave up and configd then dispatched to a NULL queue | **darwinator** (fixed, main 743b421) |
+| a refused loopback connect reported by the open call | gone with today's darwinator.ko | darwinator |
+
+`securityd` and the other daemons need the Mac's sandbox profiles (`/System/Library/Sandbox/Profiles`, `macdeps/system-resources.sh`).
+
 To check for step 3: swift-corelibs-foundation (Apache 2.0).
 Estimate: months.
