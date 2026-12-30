@@ -15,7 +15,7 @@ Effort is one agent's working time, an estimate.
 | 2 | 8 libxpc | done, default | 0 of 800 names; 1 unexplained shutdown stall in about 25 boots | 0 |
 | 3 | 2 certificates, Valid database | done | 0 | 0 |
 | 4 | 1 ICU, feature flags, time zones, language id | done; ours booted on pearOS: the same language as Apple's model and as the Mac for 10 of 10 texts | 0 | 0 |
-| 5 | 6 Swift runtime | default in the image scripts | 192 of 14899 names of the core library (98.7 %); `swift-inspect dump-*` | days |
+| 5 | 6 Swift runtime | done 2026-12-30: default in the image scripts; all 14899 names of the core library; the six `swift-inspect dump-*` work on pearOS as on the Mac | 0 names; `task_suspend` does not stop the threads of an inspected program; arm64 not built; not tried in a built image | 0 |
 | 6 | 4 coreservicesd | done 2026-12-29: all routines, the three cacheable factories and the directory tree; compared with Apple's on the Mac, Finder run on pearOS | the image needs a build with it; components of `~/Library/Components` and the AppleScript/JavaScript component files (macdeps) added 2026-12-29 | 0 |
 | 7 | 3 fonts | done 2026-12-29: ours, default, with CJK, emoji and symbols; fallback equal to the Mac in 107 of 107 strings | a few symbols still draw as boxes; not tried in a built image | hours |
 | 8 | 18 Metal | compute and render work in a VM; on by default (from 3.5 GB of memory), the system's programs included, with a nil device when there is no usable Vulkan | full e2e not run; hardware drivers not checked | days |

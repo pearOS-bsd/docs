@@ -69,7 +69,12 @@ UIFoundation, the text system, is the largest missing piece for an AppKit that d
 * Boot verified on a private VM (not from an ISO): `own` = every
   Mach process maps our files (`procstat -v`), `mac` = none does; desktop and Swift apps run in both.
   `libswiftRemoteMirror` is not in `swift-installed.txt` (the shared cache has none, so `mac` keeps ours).
-  `swift-inspect` starts; `dump-*` on another process answers "does not have libswiftCore.dylib loaded" (open).
+  `swift-inspect` of the Mac with our `libswiftRemoteMirror`, FreeBSD with Apple's cache (2026-12-30, by hand, private VM):
+  the six `dump-*` exit 0; `dump-concurrency` prints the Mac's lines (addresses aside). What it needed, in darwinator
+  (a2f8746): `task_info(TASK_FLAGS_INFO)` (without it CoreSymbolication gives no symbolicator), `mach_vm_region_recurse`,
+  `mach_vm_remap` from another task, `task_suspend2`/`resume2` (the token is a send-once right; threads are not stopped),
+  freeing a port set by its own right, `fsgetpath` of an open file (dyld writes the shared cache's path with it). In
+  `swift-runtime`: RemoteMirror built with libdispatch's lock header, or running state and async backtraces are lost.
 
 ### Apple's Clock (signal 10)
 
