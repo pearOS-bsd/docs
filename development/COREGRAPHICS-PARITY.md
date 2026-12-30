@@ -180,3 +180,28 @@ CMYK (no profile).
 
 Next: PDF (document model and page boxes first, then the content interpreter; candidate source Onyx2D, MIT), ICC colour
 spaces (lcms2, MIT), patterns, curve flattening and stroke rasterisation as Apple's.
+
+## Round 9 (2026-12-30): text
+
+`CGFont`, the glyph drawing calls, text in PDF files.  Measured on macOS 26.7.2 (x86_64) with a TrueType font of our
+own (`CoreGraphics/test/fonts/pcgtest.ttf`, no instructions) and the Mac's fonts:
+
+* **Coverage** is linear exact area, no gamma.
+* **Font smoothing** is the glyph outline swept by the rectangle [-dx, +dx] x [0, dy] (dy upwards, dy = 2 dx), grown in
+  proportion to the em in device pixels and capped at dx 0.3, dy 0.6.  The amount depends on the fill colour only (its
+  sRGB-encoded relative luminance L, 0..255): top edge in 1/255 px per px of em: L < 99.5: 2.97; < 164.5: 4.33;
+  < 207.5: 5.45; < 240.5: 6.76; else 8.03.  It applies on transparent bitmaps too.  Off with
+  `ShouldSmoothFonts(false)`, `AllowsFontSmoothing(false)` or anti-aliasing off.
+* **Origins** are rounded down (up being the text's up) to 1/n pixel, per axis: n_x = min(5, ceil(100 / (3 em))),
+  n_y = min(5, ceil(25 / (3 em))).  `ShouldSubpixelQuantizeFonts(false)` turns it off; `ShouldSubpixelPositionFonts`
+  changes nothing by default.
+* **Variation axes:** the `kCGFontVariationAxis*` keys are strings equal to their own names; the variation dictionaries
+  use the axis display names.
+* **PDF.** A PDF context keeps glyphs as text (Type0, Identity-H, a subset with the original glyph numbers, ToUnicode).
+  Apple draws the file and PDFKit extracts the strings.  Pages drawn here from Apple's file: 86 % of the inked pixels
+  within 8 levels of Apple's own drawing.
+
+Open: heights of Mac system fonts snap to whole pixels at many sizes up to 18 (Menlo 13: 9.48 to 9; 16: 11.66 to 12;
+17: 12.39 to 13), always exact from 19; FreeType's TrueType interpreter does not give the same numbers (Menlo 17: 12,
+Helvetica 13: 10), so it was not brought in.  Stroke and fill together lack Apple's missing bottom row.  `StemV` is 0.
+Test `text`: 1,894 of 2,465 lines equal; the glyph shapes of the own font are equal or one level off.
