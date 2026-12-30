@@ -201,6 +201,13 @@ own (`CoreGraphics/test/fonts/pcgtest.ttf`, no instructions) and the Mac's fonts
   Apple draws the file and PDFKit extracts the strings.  Pages drawn here from Apple's file: 86 % of the inked pixels
   within 8 levels of Apple's own drawing.
 
+Also this round:
+
+* **Patterns.** With constant-spacing tiling (or a step that is already whole) macOS snaps step and origin to whole
+  pixels and scales the cell to the step; with no-distortion tiling and a fractional step, or a rotation, it draws each
+  cell where it falls.
+* **ICC tables.** `mft1`/`mft2` through `A2B1`/`B2A1`, multilinear; CMYK through the system's Generic CMYK profile.
+
 Open: heights of Mac system fonts snap to whole pixels at many sizes up to 18 (Menlo 13: 9.48 to 9; 16: 11.66 to 12;
 17: 12.39 to 13), always exact from 19; FreeType's TrueType interpreter does not give the same numbers (Menlo 17: 12,
 Helvetica 13: 10), so it was not brought in.  Stroke and fill together lack Apple's missing bottom row.  `StemV` is 0.
