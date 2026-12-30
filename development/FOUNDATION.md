@@ -35,7 +35,7 @@ objects, a few methods programs' startup needs, and the headers darling-foundati
 
 | where | equal | the rest |
 |---|---|---|
-| macOS 26 (Mac VM) | 324 of 329 (Objective-C and Swift lines) | error texts (darling writes its own on purpose), length of a binary keyed archive, `-description` of NSURLQueryItem, one coding error |
+| macOS 26 (Mac VM) | 343 of 348 (Objective-C and Swift lines) | error texts (darling writes its own on purpose), length of a binary keyed archive, `-description` of NSURLQueryItem, one coding error |
 | pearOS VM (our dyld and lower layers, `use_cache=0` chroot, `--no-swift`) | 255 of 272 | the same 4; 11 preferences lines (no `cfprefsd` in the chroot); 1 bundle name (program directory); no Finder.app in the chroot |
 
 A keyed archive has the same XML property list as Apple's and each side reads the other's; only the binary plist
@@ -48,7 +48,18 @@ Apple's answers all 4490).
 `upstream/swift-foundation-overlay` is the Objective-C overlay of Foundation from Swift 5.3 (Apache-2.0), built into
 the framework, so the `_$s10Foundation...` symbols of that generation are there. `tests/parity/swift_parity.swift`
 runs with both frameworks (strings, bridging, values, coding, system). The Swift-native API of newer releases
-(`SortDescriptor`, `LocalizedStringResource`, `FormatStyle`, `AttributedString`, `URL` additions) is **not** there.
+(`SortDescriptor`, `LocalizedStringResource`, `FormatStyle`, `AttributedString`, `URL` additions) is **not** there, except what follows.
+
+`upstream/swift-foundation` (declarations from swift-foundation 6.3.3, Apache-2.0) and `ours/port/swift` add the
+first newer API that system libraries call while an application starts: `FormatStyle`, `Date.ISO8601FormatStyle`
+(formatting), `Date.now`, `Locale.Language`/`LanguageCode`/`Script`/`Region`, `URL(filePath:)` and
+`path(percentEncoded:)`, `String.LocalizationValue` and `String(localized:)`. The `modern` section of the Swift parity
+test compares 20 lines of them with Apple's.
+
+## NSXPCConnection with macOS's services
+`uttype` asks `lsd` and gets Apple's answer. What that took: `bplist17` from the first message, the method signature in
+the compiler's form (`v24@0:8@?16`), `bplist17`'s string back-references (marker `0x8N` and the offset of the first
+copy), `_setTargetUserIdentifier:`. The first message is byte for byte Apple's.
 
 Build options of `tools/build.py`:
 
@@ -65,21 +76,25 @@ loading, CFNetwork's).
 
 ## Running programs (Mac VM, `DYLD_FRAMEWORK_PATH`, built with `--apple-reexports`)
 * All imported symbols are present for 122 of 246 measured programs that link Foundation (76 before the overlay).
-* Command line tools: 33 of 41 cases give Apple's output. The rest: `defaults delete` (preference SPI of our
+* Command line tools: 34 of 41 cases give Apple's output. The rest: `defaults delete` (preference SPI of our
   CoreFoundation), `textutil` text and info (the HTML reader's XPC service), `sips -g all` (crash, not analysed),
-  `uttype` (NSXPCConnection to lsd), `osascript` twice (no scripting component), `system_profiler` (our
+  `osascript` twice (no scripting component), `system_profiler` (our
   CoreFoundation's version dictionary has no `ShortVersionString`).
-* Applications: **none runs yet.** Ten were tried. Five AppKit ones now pass `+[NSApplication initialize]` and into
-  nib loading (TextEdit) and stop where a Swift system library needs newer Foundation API; the others do not load for
-  the same reason.
+* Applications: **none runs yet.** TextEdit goes furthest: its process lives for 15 to 40 seconds (dyld is slow with
+  the override) without showing a window, then stops in `SwiftUICore`, which needs
+  `AttributeScopes.FoundationAttributes`, that is the whole `AttributedString` family. A test that only looks after
+  10 seconds reports such an application as running: check for a window.
+  The Mac script `whosym.py` in the agent's folder names the missing symbol a crash called (the image and offset from
+  the crash report, the slot read in a copy running with Apple's frameworks).
 
 `tools/measure/categories.m dump all` lists every method Apple's Foundation implements; `check` says which ones ours
 does not answer (4504 of 13836, most of them private and in classes nothing on the system asks for).
 
 ## Not done
-* The newer Swift-native Foundation API: the main blocker for applications.
+* The rest of the newer Swift-native Foundation API, first `AttributedString` (swift-foundation's, with the rope of
+  swift-collections): the blocker for applications.
 * 419 of 4490 imported methods (95.3 % found, weighted by programs) and some absent classes.
-* NSXPCConnection talking to Apple's or our services.
+* NSXPCConnection beyond what `lsd` exercised (the HTML reader's service of `textutil` still breaks off).
 * NSURL loading (CFNetwork's part).
 * Behaviour of most methods is upstream's and not compared with Apple's.
 * Methods that are CoreFoundation's on macOS and missing in ours are added in `ours/port` for now.
