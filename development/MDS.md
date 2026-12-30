@@ -8,7 +8,7 @@ that of [FSEVENTSD.md](FSEVENTSD.md): Apple's clients against our daemon, output
 
 | part (on the Mac) | what it is | pearOS |
 |---|---|---|
-| `Metadata.framework` (in the dyld cache) | client library: MDQuery, MDItem, MDImporter, `_MDConfig*`, `_mds*` MIG stubs | Apple's, unchanged |
+| `Metadata.framework` (in the dyld cache) | client library: MDQuery, MDItem, MDImporter, `_MDConfig*`, `_mds*` MIG stubs | Apple's in the image; ours (`CoreServices/Metadata`) has MDItem and MDQuery, see "Our framework" |
 | `mds` | configuration, volumes, store life cycle, importer scheduling, queries | configuration calls, queries, live index, importers |
 | `mds_stores` | owns the Store-V2 index files | not yet |
 | `mdworker_shared`, `mdworker` | importer host | our `mdworker` runs the Mac's plug-ins; not sandboxed |
@@ -82,7 +82,7 @@ All messages are dictionaries with a `message` key on the XPC connection; synchr
 |---|---|
 | `openQuery` {`streamConnection` (endpoint), `params` (md03)} | `{status}`, then `queryResults` on the endpoint |
 | `requestAllStoresProperties` | `plistBytes` (one md03 dict per store, with `kMDSStoreDevice`, `kMDSStoreSnapshots` (24 bytes), `kMDSStoreSupportsVolFS`, `kMDSStoreUUID`) and `storeTokens` (u64 per store: token << 32 \| 0x0ade0000) |
-| `FetchItems` {md03 `[path]`} | `oids`: per path a header `store << 32 \| 0xadd << 16 \| 1`, then the item id (inode) |
+| `FetchItems` {md03 `[path]`} | `oids`: per path a header `store << 32 \| 0xadd << 16 \| 1`, then the item id (inode). A path without an item (nothing there, or a symbolic link) keeps its place with the header `0xadd << 16 \| 1` (store 0) and id 0 |
 | `FetchAttributeNames` {`oids`} | md03 array of the item's attribute names |
 | `FetchAttributes` {`fetchParams` (names, `{_showAllExtensions}`), `oids`} | one md03 plist `[null, [values of oid 1], ...]` |
 
@@ -110,7 +110,7 @@ matches nothing), `**`, modifiers `c d w`, `-name`, `&& || !`, parentheses, `$ti
 date comparisons, escaped `\*` `\"`; `kMDItemTextContent` is searched by words. 16 reference queries give the Mac's
 output (`test/queries.sh`). The attribute queries of `test/queries-attrs.sh` have no Mac answers yet.
 
-Not yet: sorting and grouping, live query updates, `closeQuery`, `kMDQueryScope*` names (Computer, AllIndexed, Home,
+Not yet: grouping, ranking by the server, `kMDQueryScope*` names (Computer, AllIndexed, Home,
 MyFiles, Network...), `kMDQueryFilters` rewriting, `InRange`, ranking and result groups, query completion.
 
 ## Attributes
@@ -128,7 +128,40 @@ Content types, conformance trees and kind strings come from tables made by `tool
 `SDK/src/UTI.m`). Names are reported decomposed (NFD); a non-ASCII name and an application have
 `kMDItemAlternateNames`. The order of the attribute name list is kept per kind of item (`darwin/mds/items.h`).
 
-Not yet: the other attributes (EXIF, video, mail, office documents), `kMDItemUsedDates` and last used.
+**Writing.** `MDItemSetAttribute` is done on both sides: the client writes the extended attribute
+`com.apple.metadata:<name>` (binary plist) itself and sends `StoreAttributes` {`attributes` (md03
+`[null, {name: value}]`), `oids` (command `0xfed`), `timeout`}; removing sends `RemoveAttributes` {`names` (md03),
+`oids`} and removes the extended attribute. `_MDItemMarkAsUsedWithURL` sends to the service
+`com.apple.metadata.mdwrite` {`data` (seconds and nanoseconds), `service_id` 0x4000, `path`}; `mds` writes
+`com.apple.lastuseddate#PS`. Symbolic links have no item.
+
+Not yet: the other attributes (EXIF, video, mail, office documents), `kMDItemUsedDates`.
+
+## Protocol details of live queries
+
+* `openQuery` answers `{queryID, status 0}`; all events come on the `streamConnection` endpoint.
+* `kMDQueryIsLive` is sent only for `kMDQueryWantsUpdates`. Result commands: `0xadd` added, `0xc8d` changed, `0xde1`
+  removed (values `[null]`), `0xe01` end of a store (store 0 ends the gathering). `status` 35 says more or later
+  results follow, 0 ends a query that is not live.
+* The first `queryResults` follows a `storeProperties` event (`oidVector` of store headers `store << 32 | 0x0ade0000`,
+  `valueArray` with `kMDSStoreDevice` and the rest).
+* md03: a marker whose id is not above the number of markers already read refers back to that earlier value and has no
+  record of its own (Apple's encoder stores a repeated string once).
+* The client, not the server, holds results back between `MDQueryDisableUpdates` and `MDQueryEnableUpdates`, sorts
+  them, and turns item ids into paths through `/.vol`.
+
+## Our framework
+
+`CoreServices/Metadata` implements `MDItem...` and `MDQuery...` over this protocol and owns the codec `mdplist.h`
+(`mds` is built with it). Measured with XPC interposed on macOS 26.7.2. `test/run.sh`: the same program with Apple's
+framework and ours against Apple's `mds`, 837 equal lines. `test/pearos.sh` (2026-12-30, private pearOS VM, current
+`darwinator.ko`): both against our `mds`, 837 equal lines, live updates included; against the Mac's output only the
+owner's id, the `/System/Volumes/Data` prefix (test tree on its own volume) and the pixel size of a PNG with wrong
+checksums (ours reports it) differ.
+
+Missing: `MDSchema...` (needs the `Schema` message), `MDConfig...`, `MDLabel...`, `MDImporter...`,
+`MDSimpleQuery...`, `MDPlistBytes...`. Not in the image. `mds` does not filter `FetchAttributes` by the caller's
+permissions, and a live query is evaluated again over the whole index after file events (at most once a second).
 
 ## Live index
 
@@ -220,8 +253,7 @@ test is a store of ours mounted on a Mac and queried there. The files must be in
 
 ## Entry points not yet mapped
 
-`MDItemCreate`/`CopyAttributes`, `MDItemSetAttribute` (the `mdwrite` services `MDPublicXattrServices`,
-`MDPrivateXattrServices`, `MDLabelServices`), `MDLabel`, `MDSchema*`, `mdsImportFile`, CoreSpotlight
+The `mdwrite` services `MDPublicXattrServices`, `MDPrivateXattrServices`, `MDLabelServices`; `MDLabel`, `MDSchema*`, `mdsImportFile`, CoreSpotlight
 (`com.apple.corespotlight.*`), the notifications `com.apple.metadata.queryrestart`, `exclusions_changed`,
 `indexing_notification`, `Spotlight.ConfigChangedNotification`, TCC (`kMDSStoreSupportsTCC`, access tokens), backup and
 software update calls, network volumes (MDSChannel SMB/WSP), health check.
