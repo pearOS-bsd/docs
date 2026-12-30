@@ -15,7 +15,7 @@ Numbers below are for macOS 26.7.2 (WebKit 624.5.1.11.3).
 | `http://` by IP address, `localhost` or a name | works |
 | `https://` | works for most sites tried; hangs on some (see Network loads) |
 | Pafari | draws a local page and follows a link; the address field does not take text |
-| Open and Save panels | the service runs, the panel is blank (see below) |
+| Open and Save panels | the Open panel draws; it takes no clicks or keys, the Save sheet is not shown (see below) |
 | `takeSnapshotWithConfiguration:`, `WKDownload`, cookies and cache across runs, scrolling, video, canvas, WebGL, WebGPU, WebRTC | not tested |
 
 These results come from lab VMs with files copied in. They are not verified on a current ISO. The page animates at about
@@ -110,12 +110,11 @@ Pafari uses public API only: `WKWebView`, `WKWebViewConfiguration`, `WKWebsiteDa
 
 ## Open and Save panels
 
-`+[NSOpenPanel openPanel]` returns nil. Not re-tested with our libxpc as the default.
+The Open panel draws; no file can be chosen or saved yet (state at the end of this section).
 
 The chain: the program connects to `com.apple.appkit.xpc.openAndSavePanelService` (Apple's bundle from the cache disk;
 job in `d` `darwin/appkit-xpc`, bundle copied to `/tmp/big/appkit-xpc` because `launchd` does not start it from the
-framework path) through ViewBridge. The service builds the panel and dies with SIGSEGV in `TNode::GetPermissions`
-(DesktopServicesPriv): the node of the boot volume has no volume information.
+framework path) through ViewBridge. The service builds the panel.
 
 | fact | value |
 |---|---|
@@ -133,9 +132,24 @@ image build cannot make it). The service still starts without it.
 device through its major/minor translation in `stat` only (`ff000000` against `7100ff00`), so `kCFURLVolumeURLKey` failed for `/dev` (CFError 4), DesktopServices made a
 node without volume information and the service died in `TNode::GetPermissions`. Fixed in darwinator (`darwin_from_dev`, test `tests/c/mounts.c`). Two other faults seen on
 the image of 19 December: `~/Library/Containers` missing (the service died in `TNode::GetPath`; `iso` `launchd/libexec/macdesktop` makes it now), and the login window
-taking no keys (WindowServer). Verified in a VM of that image with only the new module: the service stays up after File > Open in TextEdit, **but the panel is still
-blank**: the service logs `endpoint for listener 'com.apple.view-bridge': Connection invalid` (that name is served by the `SafariPlatformSupport.Helper` job of `d`, which
-the old image lacks). Not yet checked on a current image.
+taking no keys (WindowServer). **The blank panel, found and fixed (30 December 2026, WindowServer `78fea3b`).** The service's content is shown in the
+program's panel window through a `CALayerHost`. The painter follows the host and, at the first glass backdrop (the
+sidebar's), moves what is painted so far to the window's "under" surface. The glass walk did not follow hosts, so the
+window had no glass shape, and the compositor drew "under" only for windows that had one. The walk now follows hosts, and
+"under" is drawn with or without a shape (tests `test_glass_host`, `test_under`).
+
+The same image also needs `/System/Library/LaunchAgents/com.apple.imklaunchagent.plist` (current `iso`,
+`wsbsd_macdeps`, writes it) and the job of `d` `darwin/inputmethodkit`. HIToolbox's `isLaunchdOptionInv` is true only when
+that file and `imklaunchagent` exist. Without them the program does not use XPC for input methods,
+`-[NSViewServiceMarshal semaphoreForViewBridgePrivateMode]` returns nil, and the service aborts on the first event it gets
+(`unable to create semaphore (hostWindowModalSessionStatus:)`, signal 4).
+
+Verified on a VM of the 19 December image with these files and jobs added by hand: File > Open in TextEdit shows the
+panel (columns, path pop-up, search, Cancel, Open), with and without `hid-services`. **Still not working:**
+
+* clicks and keys do not reach the panel (TextEdit receives them; the service logs nothing), so no file can be chosen;
+* File > Save attaches the sheet (the parent window dims, the service starts) but the sheet is not on screen;
+* the sidebar has no items (`sharedfilelistd` of `d` was not installed in that VM; not checked with it).
 
 ## Test and debug
 
