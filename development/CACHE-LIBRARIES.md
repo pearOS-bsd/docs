@@ -19,7 +19,7 @@ pearOS runs Apple's cache from the user's Mac. A cache of our own needs every im
 | 10 | Security | partly open | our framework built aside; our trustd, secd, securityd used ([SECURITY-FRAMEWORK.md](SECURITY-FRAMEWORK.md)) |
 | 11 | SystemConfiguration, DiskArbitration, IOKit | partly open | Apple's `configd` ([CONFIGD.md](CONFIGD.md)) and our SystemConfiguration.framework ([SYSTEMCONFIGURATION.md](SYSTEMCONFIGURATION.md)) built; DiskArbitration and IOKit frameworks from the cache |
 | 12 | CFNetwork, Network | closed | from the cache |
-| 13 | HIToolbox, HIServices, private frameworks | closed | from the cache; our HIToolbox has started with the Text Input Sources (keyboard layouts), 55 of 501 imported symbols, not used by the image (`HIToolbox` repo, `docs/SYMBOLS.md`) |
+| 13 | HIToolbox, HIServices, private frameworks | closed | from the cache; our HIToolbox has the Text Input Sources (keyboard layouts), the core of Carbon events and menus as data, 125 of 501 imported symbols, not used by the image (`HIToolbox` repo, `docs/SYMBOLS.md`) |
 | 14 | Swift runtime | open (swift), some overlays unpublished | built, default in the image scripts (below) |
 | 15 | libicucore, libxml2, zlib, sqlite3, libcurl and others | open | built ([CACHE-LIBS-OPEN.md](CACHE-LIBS-OPEN.md), ICU below) |
 | 16 | WebKit, JavaScriptCore | open | not built ([WEBKIT.md](WEBKIT.md)) |
