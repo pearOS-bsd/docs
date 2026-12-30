@@ -238,8 +238,19 @@ What that work changed, checked with programs that run against Apple's AppKit an
 - On a VM: TextEdit's Settings window shows and writes its preferences, Stickies shows its sample notes and its own
   window buttons, Bold and Underline work from the keyboard.
 
-Not done: Auto Layout constraints (views keep their nib frames), rulers, the find bar, printing; open and save panels
-were not tested.
+Later the same day: Auto Layout, the find bar, rulers and printing. Real body for 1,936 of the 6,790 pairs (29 %):
+Stickies 48 %, TextEdit 45 %, Preview 33 %, Finder 28 %. Programs run against Apple's AppKit (macOS 26) and ours:
+
+- `test/constraint_probe.m` (anchors, visual format, fitting size, content sizes by control size): equal.
+- `test/find_probe.m`, `test/ruler_probe.m`: equal except the clip view frame (ours is made shorter, Apple insets it).
+- `test/print_probe.m` (printing to a PDF file, pagination): equal on macOS and run on pearOS with the same output.
+- On a VM: TextEdit's Settings window is laid out by its constraints, the find bar finds, the ruler shows and its
+  markers drag, a TextEdit page is printed to PDF (with the save panel bypassed, see below).
+
+Open: paragraph alignment and indents move the caret but the drawn text stays at the left (text drawing path); the print
+and save panels did not appear on the test image (the panel service did not start there); no printers, no vertical
+ruler, ruler accessory has the alignment buttons only. Emoji are boxes on images without the fonts repository's
+`Apple Color Emoji.ttc` (not an AppKit matter).
 
 ## Reproducing
 
