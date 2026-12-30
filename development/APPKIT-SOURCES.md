@@ -224,6 +224,23 @@ PureDarwin first where both have a class. With Reef it adds 1 point to the old u
 6. Foundation: the best source by names is Reef or darling-foundation (LGPL). CoreGraphics: keep ours. Cocotron
    non-GPL is a reference for the 36 names it has that ours lacks.
 
+## Ours on 2026-12-30
+
+Same method and demand, after the nib loading, bindings and Format menu work: ours has a real body for 1,875 of the
+6,790 pairs (28 %, was 25 %): Stickies 47 %, TextEdit 44 %, Preview 32 %, Finder 28 %.
+
+What that work changed, checked with programs that run against Apple's AppKit and against ours:
+
+- `test/nib_probe.m` on TextEdit's four compiled nibs: check boxes, radio buttons, text fields, pop-ups, tab views and
+  bindings are read as Apple reads them. Left different: the two encoding pop-ups (Apple has a separator item more) and
+  one empty pop-up (Apple selects index 0, ours -1).
+- `test/font_probe.m`: the Format menu actions (font traits, size, underline, alignment) give the same attributes.
+- On a VM: TextEdit's Settings window shows and writes its preferences, Stickies shows its sample notes and its own
+  window buttons, Bold and Underline work from the keyboard.
+
+Not done: Auto Layout constraints (views keep their nib frames), rulers, the find bar, printing; open and save panels
+were not tested.
+
 ## Reproducing
 
 `dump.m`, `apps.py` and `collect.sh` run on a Mac (copy them to `~/akm`). Then on Linux:
