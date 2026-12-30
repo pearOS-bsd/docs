@@ -46,15 +46,20 @@ Apple's answers all 4490).
 
 ## Swift overlay
 `upstream/swift-foundation-overlay` is the Objective-C overlay of Foundation from Swift 5.3 (Apache-2.0), built into
-the framework, so the `_$s10Foundation...` symbols of that generation are there. `tests/parity/swift_parity.swift`
-runs with both frameworks (strings, bridging, values, coding, system). The Swift-native API of newer releases
-(`SortDescriptor`, `LocalizedStringResource`, `FormatStyle`, `AttributedString`, `URL` additions) is **not** there, except what follows.
+the framework, so the `_$s10Foundation...` symbols of that generation are there. Newer Swift API comes from
+swift-foundation 6.3.3 and swift-collections 1.1.6 (both Apache-2.0, `upstream/`, see PROVENANCE.md) and from
+`ours/port/swift`:
 
-`upstream/swift-foundation` (declarations from swift-foundation 6.3.3, Apache-2.0) and `ours/port/swift` add the
-first newer API that system libraries call while an application starts: `FormatStyle`, `Date.ISO8601FormatStyle`
-(formatting), `Date.now`, `Locale.Language`/`LanguageCode`/`Script`/`Region`, `URL(filePath:)` and
-`path(percentEncoded:)`, `String.LocalizationValue` and `String(localized:)`. The `modern` section of the Swift parity
-test compares 20 lines of them with Apple's.
+* `AttributedString` and `AttributeScopes.FoundationAttributes`, over swift-collections' rope, with the conversions to
+  and from `NSAttributedString` and `Codable`. Not there: the PresentationIntent, MarkdownSourcePosition,
+  InflectionAlternative and AssumedFallbackInflection attributes, and Markdown parsing.
+* `Predicate` and its expressions; `Morphology` and `InflectionRule` (ours: values and coded form observed on macOS).
+* `LocalizedStringResource` (its coded form is our own, not compared), `FormatStyle`, `FormatStyleCapitalizationContext`,
+  `Date.ISO8601FormatStyle` (formatting), `Locale.Language` and its parts, `Locale.preferredLocales`, `URL(filePath:)`,
+  `URL` parts with `percentEncoded`, `String(localized:)`.
+
+`tests/parity/swift_parity.swift` runs with both frameworks. The Swift half is compiled for macOS 26 and needs the
+Swift 6.3 SDK (CI runs on `macos-26-intel`). Mac parity: 378 of 384 lines equal.
 
 ## NSXPCConnection with macOS's services
 `uttype` asks `lsd` and gets Apple's answer. What that took: `bplist17` from the first message, the method signature in
@@ -80,19 +85,23 @@ loading, CFNetwork's).
   CoreFoundation), `textutil` text and info (the HTML reader's XPC service), `sips -g all` (crash, not analysed),
   `osascript` twice (no scripting component), `system_profiler` (our
   CoreFoundation's version dictionary has no `ShortVersionString`).
-* Applications: **none runs yet.** TextEdit goes furthest: its process lives for 15 to 40 seconds (dyld is slow with
-  the override) without showing a window, then stops in `SwiftUICore`, which needs
-  `AttributeScopes.FoundationAttributes`, that is the whole `AttributedString` family. A test that only looks after
-  10 seconds reports such an application as running: check for a window.
-  The Mac script `whosym.py` in the agent's folder names the missing symbol a crash called (the image and offset from
-  the crash report, the slot read in a copy running with Apple's frameworks).
+* Applications: **none shows a window yet.** Two programs were followed on the Mac VM, one failure at a time:
+  * `tests/programs/attributed_window.swift` (a SwiftUI window with a styled `AttributedString`; Apple's frameworks
+    show it) now gets as far as looking a Foundation type up by name: the Swift runtime walks SwiftUI's protocol
+    conformances and crashes on one whose Foundation type ours does not have. SwiftUI names many of them (the format
+    styles among others), so this needs the whole set, not one more type.
+  * TextEdit passes its menu bar, the untitled document, the nib and TextKit layout and stops in AppKit's first display
+    cycle on another missing Swift type (not identified; the Mac VM rebooted while looking).
+
+  A test that only looks after 10 seconds reports such an application as running: check for a window.
+  Scripts in the agent's folder: `whosym.py` names the missing symbol behind a call to `0xbad4007`.
 
 `tools/measure/categories.m dump all` lists every method Apple's Foundation implements; `check` says which ones ours
 does not answer (4504 of 13836, most of them private and in classes nothing on the system asks for).
 
 ## Not done
-* The rest of the newer Swift-native Foundation API, first `AttributedString` (swift-foundation's, with the rope of
-  swift-collections): the blocker for applications.
+* The rest of the newer Swift-native Foundation API (format styles, `SortDescriptor`, `_NSFormatList`,
+  `_NSFormatNumberWithSkeleton`, ...): what stands between a SwiftUI program and its window.
 * 419 of 4490 imported methods (95.3 % found, weighted by programs) and some absent classes.
 * NSXPCConnection beyond what `lsd` exercised (the HTML reader's service of `textutil` still breaks off).
 * NSURL loading (CFNetwork's part).
