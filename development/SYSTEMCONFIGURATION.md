@@ -58,5 +58,16 @@ today's darwinator.ko, securityd, trustd, configd and mdnsd, every section equal
 
 `securityd` and the other daemons need the Mac's sandbox profiles (`/System/Library/Sandbox/Profiles`, `macdeps/system-resources.sh`).
 
-To check for step 3: swift-corelibs-foundation (Apache 2.0).
+**Steps 2 and 3, first part** (2026-12-30, CFNetwork `framework/src/URL`, our Objective-C): NSURLRequest and NSURLResponse, NSHTTPCookie and its storage,
+NSCachedURLResponse and NSURLCache, NSURLSession over HTTP/1.1.  `framework/test/run-url.sh` builds the classes under other names next to the system's and
+runs both against the same local server: the nine sections are equal, and cookies and cache written by one are read the same by the other.  The framework now
+defines 468 of the 953 names.  Recorded formats (macOS 26.7.2):
+
+| store | where | layout |
+|---|---|---|
+| cookies | `~/Library/HTTPStorages/<bundle id or program>.binarycookies` | `cook`, page table, one page a domain, checksum, then a property list with the accept policy |
+| cache | `~/Library/Caches/<program>/Cache.db` (SQLite, `user_version` 203), large bodies in `fsCachedData/` | `cfurl_cache_response`, `_blob_data` (request and response as binary property lists), `_receiver_data` |
+
+Not done: HTTP/2, connection reuse, authentication challenges and credential storage, background sessions, streamed bodies, WebSocket, NSURLConnection,
+NSURLProtocol.  Not tested: TLS through NSURLSession (the test server speaks plain HTTP), and the classes on pearOS (they build on FreeBSD, run only on the Mac).
 Estimate: months.
