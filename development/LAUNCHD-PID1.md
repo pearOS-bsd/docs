@@ -72,6 +72,11 @@ Timer keys, measured on macOS 27.0 with user agents, `launchd.plist(5)`, and the
 Both launchds do this (`d`, `darwin/launchd/README.md`). The Mach launchd also loads `/Library/LaunchAgents` and
 `~/Library/LaunchAgents` of the account on screen, as that account.
 
+Tested: `pid1/test/timers.sh` on FreeBSD (CI: calendar times, a live run, FreeBSD's cron started by a new crontab),
+`test/timers.sh` with the Mach launchd on a pearOS test image (private tree, an agent as `nobody`). Not tested: an
+image built from these sources, a real sleep, `~/Library/LaunchAgents` in a desktop session, a calendar time skipped by
+a daylight saving change (launchd-842's code runs it an hour later; a macOS 26.7.2 result was not reliable).
+
 ## Removing rc
 
 `iso/launchd/no-rc.sh ROOT` runs at the end of the image build. It removes `/etc/rc*`, `/etc/rc.d`,
