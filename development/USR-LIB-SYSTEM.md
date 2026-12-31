@@ -124,7 +124,31 @@ the daemons, 90.
 | `ls`, `du`, `stat`, `mtree`, `pax`, `tar`, `cpio`, `find`, `df`, `cp -c` | UFS: sizes, link and block counts, times, directory order, no clones, no APFS data volume |
 | `id`, `logname`, `hostname`, `ipcs` | other user, host and clock |
 | `shar`, `su`, `what`, `whereis` | the test root: FreeBSD's `/bin/sh`, no PAM stacks, FreeBSD files |
-| `uname -srm` | darwinator says Darwin 23.6.0 |
+
+## On a booted system (2026-12-31)
+
+FreeBSD 14.5 with our full root installed at `/usr/lib` (not a chroot), `kern.darwinator.dyld=1 use_cache=0` from
+`sysctl.conf` at boot. Every image of the test programs is the file in `/usr/lib` (LC_UUID); no file of Apple's is
+loaded except Apple's commands built by `cmds` and the test programs built on the Mac.
+
+* `test/expected-freebsd.sh /` with `launchd`, `notifyd`, `opendirectoryd`, `sysmond`, run as a user (uid 501): the
+  darwin, macho, blocks, asl, commoncrypto, malloc, dnssd_spi and most trace programs print the Mac's lines. As root,
+  `dnssd_spi_test` differs in the delegate connection, as `SO_DELEGATED_UUID` is allowed to root.
+* Command replay: 79 of 869 differ, no case that did not differ before; the `uname` cases pass.
+* Found and fixed: `libSystem` gave Libc no `_dirhelper`, so `confstr(_CS_DARWIN_USER_DIR` / `_CACHE_DIR)` returned 0.
+
+Still different: `libm` (above); `macho_for_each_runnable_arch_name` leaves out `x86_64h` (dyld decides by which
+shared cache file exists); and what comes from the machine (accounts, home folders, time zone and locale files, UFS,
+no mDNSResponder).
+
+### The desktop cannot run this way
+
+macOS keeps its frameworks only inside the dyld cache. The cache disk made by `macdeps` has two other Mach-O files under
+`/System` and `/usr` (`AudioComponentRegistrar`, `libobjc-trampolines.dylib`) and no framework binary. With
+`use_cache=0` there is no AppKit, CoreFoundation or SkyLight of Apple's to load, and a mapped cache brings Apple's
+`/usr/lib` with it (dyld lets a file replace only the few libraries named above). Images extracted from the cache have
+not been tried. So the desktop on our `/usr/lib` needs the frameworks it uses to be ours
+([CACHE-LIBRARIES.md](CACHE-LIBRARIES.md)).
 
 ## Paused work (branches, not merged)
 
@@ -132,5 +156,3 @@ the daemons, 90.
   `/usr/lib` and uses it without a cache disk; with a cache disk the added files are hidden again. To check before
   merging: whether Mach-O applications that run through `machrun` still work without the binmisc handlers, jobs that
   restart in a loop without Apple's frameworks, and `nullfs` of a file over a file.
-* **Darwin 25.6.0** (darwinator `darwin-25.6`): `kern.osrelease` `25.6.0` and build `25G332` in place of `23.6.0` and
-  `23G0`. darwinator's tests pass; the Mac applications, command replay and desktop were not run with it.

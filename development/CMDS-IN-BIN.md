@@ -20,7 +20,7 @@ while the desktop's frameworks come from the cache disk ([CACHE-FREE.md](CACHE-F
 
 | # | blocker | what to do |
 |---|---|---|
-| 1 | No image has run with our libraries as the real `/usr/lib` without the cache | build the system root into `/usr/lib` on a test VM, boot, run the replay there |
+| 1 | No image has our libraries as the real `/usr/lib`. A test VM booted that way ([USR-LIB-SYSTEM.md](USR-LIB-SYSTEM.md)) runs the commands (79 of 869 differ); the desktop cannot, its frameworks exist only in the Mac's dyld cache | frameworks of our own |
 | 2 | Same name, different behaviour: the scripts use FreeBSD options and output (`ifconfig`, `mount`, `route`, `ps`, `sysctl`, `stat`, `sed`, `date`) | in each script use the full path to the FreeBSD tool, or rewrite for Apple's; test it |
 | 3 | FreeBSD-only tools and the FreeBSD versions the kernel needs (`ifconfig`, `mount`, `kld*`, `geom`, `zfs`, `wpa_supplicant`) | move to one folder, e.g. `/usr/libexec/pearos/bsd`, and change scripts, launchd jobs, `devd` rules and C programs that run `/sbin/...` by path |
 | 4 | `/bin/sh` | the system root has no `/bin` yet |
@@ -32,7 +32,7 @@ while the desktop's frameworks come from the cache disk ([CACHE-FREE.md](CACHE-F
 
 ## Order of work
 
-1. Blocker 1 on a VM, with the commands still in their own folder.
+1. Blocker 1: the frameworks of our own that the desktop needs.
 2. Cases for the tools the boot uses (9), then 7 and 8.
 3. Move the FreeBSD tools and PAM files aside (3, 6), scripts to full paths (2); boot and test with `/bin` still
    FreeBSD's.
