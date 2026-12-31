@@ -162,9 +162,25 @@ TLS 1.3: SecureTransport ends at 1.2, so NSURLSession speaks TLS with LibreSSL (
 checks the certificate with SecTrust.  A server that asks for a client certificate is spoken to by the streams again (TLS 1.2 only).  The CFStream API stays
 at 1.2, as on the Mac.
 
-Private names: programs of macOS that pearOS takes (nsurlsessiond, sharingd and others) import names we do not define yet; measured on macOS 27, 46 are
-left after the four constants added here (the HTTP server `_CFHTTPServer*`, resume data of background downloads, `_CFURL*` request and response accessors,
-cookie storage and host functions).  The public `CFReadStreamCreateForHTTPRequest` is missing too.
+The third part (2026-12-31/2027-01-01; `cfnettest` section `cfhttp`, `urltest` sections `netservice`, `nshost`, `private`):
+`CFReadStreamCreateForHTTPRequest` and the stream behind it are Apple's `CFHTTPStream.c` and `CFHTTPFilter.c` (CFNetwork 129.20); `NSHost`,
+`NSNetService` and `NSNetServiceBrowser` are ours over CFHost and CFNetService; 529 of 953 names.
+
+| case | macOS 26.7.2 |
+|---|---|
+| NSNetService | the TXT record a monitor sees is reported once per change, and the resolve is reported again with it; `addresses` of an unresolved service is an empty array |
+| NSHost | loopback addresses come last; `localizedName` only for `currentHost` |
+| shared credential storage | synchronizable passwords held in memory are not listed either |
+| `_CFNetServiceCreateFromServiceName` / `URL` | port -1; an empty domain becomes `.` |
+| HTTP/1.1, pearOS test | a 204 that names a body length ends the connection, so the late bytes are not read as the next answer |
+
+Run on pearOS dv26 (private VM): `session`, `private`, `request`, `response`, `delegate`, `cache`, `cached`, `stored`, `stream` equal.  Differences left there:
+client certificates fail with -9808 (`cert`), one proxy password case (`auth`), `keychain`/`keyread` and `nshost` not analysed; the `cfnettest` sections
+were not run on pearOS.
+
+Private names: programs of macOS that pearOS takes (nsurlsessiond, sharingd and others) import names we do not define; 28 are left (the HTTP server
+`__CFHTTPServer*`, resume data of background downloads, the NSURLSession task-info and XPC classes, `_NSHSTSStorage`, the public-suffix host
+functions, OAuth2 credentials, the diagnostic ping).
 
 Not done: HTTP/3, Brotli (`br`), NTLM and Negotiate, SOCKS passwords, background sessions, resume data, WebSocket, the private names above.
 Estimate: months.
