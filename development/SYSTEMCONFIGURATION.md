@@ -115,5 +115,22 @@ Passwords and client certificates (2026-12-31, CFNetwork cfb10fc; `urltest` sect
 
 This found a bug of the earlier port: CFHTTPAuthentication lost the realm of every challenge (`_CFCapitalizeHeader` no longer capitalised parameter names).
 
-Not done: HTTP/2, connection reuse, NTLM and Negotiate, credentials in the keychain, SOCKS passwords, TLS 1.3 (SecureTransport ends at 1.2), background
-sessions, streamed bodies, WebSocket, NSURLConnection, NSURLProtocol; `auth` and `cert` not yet run on pearOS.  Estimate: months.
+HTTP/2 (2026-12-31; `urltest` section `h2`, 161 lines, no difference; server: the Python package `h2`):
+
+| case | macOS 26.7.2 |
+|---|---|
+| https | ALPN offers `h2`, `http/1.1` |
+| requests to one server | one connection per session, also when several start at once; through a proxy the same |
+| request headers | `priority: u=3, i`; `Host` becomes `:authority`; connection headers are dropped |
+| RST_STREAM from the server | -1005, stream domain POSIX 57; the connection stays |
+| GOAWAY that did not take the request | tried on new connections (9 in all), then -1005, stream 4/-4 |
+| connection closed by the server while unused | the next request opens a new one |
+
+nghttp2 does the framing (`/usr/lib/libapple_nghttp2.dylib`, built by `thirdparty/cache-libs`, as Apple's CFNetwork links it).
+
+On pearOS (image dv26, trustd and securityd running) our classes with our streams give the Mac's output in session, tls, proxy, auth, cert and h2 (only error
+texts that Foundation formats differ).  Before this day the streams in that test were in fact the image's own: CFStreamCreatePairWithSocketToHost is
+CoreFoundation's; NSURLSession now makes them through CFHost.
+
+Not done: connection reuse for HTTP/1.1, HTTP/3, Brotli (`br`), NTLM and Negotiate, credentials in the keychain, SOCKS passwords, TLS 1.3 (SecureTransport ends
+at 1.2), background sessions, streamed bodies, WebSocket, NSURLConnection, NSURLProtocol.  Estimate: months.
