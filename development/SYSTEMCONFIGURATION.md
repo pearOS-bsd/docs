@@ -98,5 +98,22 @@ trusts), HTTP proxy (absolute URI and CONNECT) and SOCKS 5 proxy; they are equal
 Mac's output in every section; the only differences are error texts that Foundation formats.  The image's own (Apple's) CFNetwork fails HTTPS through a proxy
 and SOCKS there.
 
-Not done: HTTP/2, connection reuse, HTTP and proxy authentication challenges and credential storage, client certificates, TLS 1.3 (SecureTransport ends at
-1.2), background sessions, streamed bodies, WebSocket, NSURLConnection, NSURLProtocol.  Estimate: months.
+Passwords and client certificates (2026-12-31, CFNetwork cfb10fc; `urltest` sections `auth` and `cert`, 353 and 120 lines, no difference):
+
+| case | macOS 26.7.2 |
+|---|---|
+| 401 | task delegate only (never the session's method); Digest preferred over Basic; refusing a method offers the next one |
+| no usable password, default handling, refused | the request is sent once more without a password and that answer is handed to the program |
+| wrong password | asked again with `previousFailureCount` and the last credential proposed |
+| password that worked | sent without being asked to the same folder and below |
+| `user:password@` in the URL | used without a question, becomes the default credential |
+| 407 on CONNECT | challenge with a proxy protection space (port and type of the proxy, no realm) |
+| 407 on plain HTTP | no challenge: the program gets the 407 |
+| ephemeral session | its own credential storage |
+| client certificate asked | session method (else task), `ClientCertificate`, no distinguished names |
+| no certificate and the server wants one | one more connection and question, then -1200 (stream 3/-9824) |
+
+This found a bug of the earlier port: CFHTTPAuthentication lost the realm of every challenge (`_CFCapitalizeHeader` no longer capitalised parameter names).
+
+Not done: HTTP/2, connection reuse, NTLM and Negotiate, credentials in the keychain, SOCKS passwords, TLS 1.3 (SecureTransport ends at 1.2), background
+sessions, streamed bodies, WebSocket, NSURLConnection, NSURLProtocol; `auth` and `cert` not yet run on pearOS.  Estimate: months.
