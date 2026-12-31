@@ -48,7 +48,17 @@ Read from SkyLight, QuartzCore and AppKit of macOS 26.7.2 (x86_64 shared cache) 
 | `ca_context_region::recalculate_unobscured_state` | unobscured = the region of interest (`-[CAContext setUnobscuredRegionOfInterest:]`) is contained in the unobscured region. Only on a change: the time is `mach_absolute_time` (0 when obscured), and 1319 (unobscured) or 1318 (obscured) goes to the owner with `{u32 context, u32 0, u64 time}` |
 | `remote_region::recalculate_unobscured_state` | 1343 (drawn trusted) or 1344 (not) with `{u32 context}`, on a change |
 | the CA render server | layers of the same tree above the host obscure too |
-| MIG 30479 `ValidateUnobscuredRemoteRegionSecurityToken` (request `{context @0x20, u64 token @0x24}`, reply Boolean @0x24) | true only if unobscured now and since no later than the token. AppKit calls it from `-[NSOcclusionDetectionView validateNoOcclusionSinceToken:]` (the button's action) |
+| MIG 30479 `ValidateUnobscuredRemoteRegionSecurityToken` (request `{context @0x20, u64 token @0x24}`, reply Boolean @0x24) | true only if unobscured now and since no later than the token. AppKit calls it from `-[NSOcclusionDetectionView validateNoOcclusionSinceToken:]`, and only when the view does not ignore window occlusion (see below) |
+
+### The Open and Save panels ignore window occlusion
+
+In the view service, `-[NSRemoteSavePanel(NSSavePanelLayout) _initContentView]` (AppKit `0x7ff8078accef`..`0x7ff8078acd47`) calls `setIgnoresWindowOcclusion:YES` on the panel's content view when `currentAppIsViewService`. So for these panels:
+
+- `-[NSOcclusionDetectionView occlusionReason]` never returns 2: a window over the panel (1318) does **not** disable Open or Save. The button still acts, on the Mac's code as here.
+- `validateNoOcclusionSinceToken:` answers YES without asking the window server (30479 is not called).
+- Reasons 1, 3 and 4 still disable the buttons: a panel drawn translucent, transformed or dimmed (1344) cannot be used.
+
+Seen live on pearOS (dv26 VM, probe in the panel service): the view holds `_roiIsUnoccluded = 0` (1318 arrived) and `_ignoresWindowOcclusion = 1`. Not yet observed with a click on a Mac (the reading above is from the code).
 
 ### What pearOS does
 
@@ -59,7 +69,9 @@ sends 818 once, then 1343/1344 and 1319/1318 on changes. A view is covered when:
 - a window above the picture's window has its frame (or event shape) over the host rectangle; a render window (pearOS
   only, no counterpart on the Mac) counts where it has pixels or a blur;
 - a layer of the hosting program's tree drew over the hosted picture, or clipped it (`ca_scene.c`, `host_compare`);
-- the host rectangle is partly off the screen, or the window is not on the screen.
+- the host rectangle is partly off the screen, or the view is in no window that is on the screen.
+
+A window of the host that is not on the screen does not count, neither for nor against: before this, a second, unordered window that held the same context kept the view obscured for ever.
 
 It is not drawn trusted when the window or the host is translucent, transformed, filtered or dimmed.
 
@@ -69,7 +81,7 @@ is accepted only from the Dock under `/System` (entitlements are not enforced ye
 
 Tests: `test/test_remote_cover.c` (windows), `test/test_remote_host.c` (layers).
 
-**Not done yet.** Live test (dv26 VM, 2026-12-31): the covered panel is reported obscured and 1318 is sent to the service, but its "Open" button still acts and `ValidateUnobscuredRemoteRegionSecurityToken` (30479) is never called. The protection is therefore not complete: it is on the branch `panels4-remote-cover`, not on `main`.
+Live tests (dv26 VM, 2026-12-31): TextEdit with its panel window at alpha 0.6 gets 1344, the panel's Open and New Document are disabled and a click on Open does nothing; back at alpha 1.0 they are enabled and Open opens the file. A window over the panel gets 1318 and, as the code above says, the buttons stay enabled. Save writes the file.
 
 The rest of the panel chain (job, bundle, directories, crashes fixed) is in [WEBKIT.md](WEBKIT.md), "Open and Save
 panels".
