@@ -74,13 +74,29 @@ today's darwinator.ko, securityd, trustd, configd and mdnsd, every section equal
 **Steps 2 and 3, first part** (2026-12-30, CFNetwork `framework/src/URL`, our Objective-C): NSURLRequest and NSURLResponse, NSHTTPCookie and its storage,
 NSCachedURLResponse and NSURLCache, NSURLSession over HTTP/1.1.  `framework/test/run-url.sh` builds the classes under other names next to the system's and
 runs both against the same local server: the nine sections are equal, and cookies and cache written by one are read the same by the other.  The framework now
-defines 468 of the 953 names.  Recorded formats (macOS 26.7.2):
+defines 474 of the 953 names.  Recorded formats (macOS 26.7.2):
 
 | store | where | layout |
 |---|---|---|
 | cookies | `~/Library/HTTPStorages/<bundle id or program>.binarycookies` | `cook`, page table, one page a domain, checksum, then a property list with the accept policy |
 | cache | `~/Library/Caches/<program>/Cache.db` (SQLite, `user_version` 203), large bodies in `fsCachedData/` | `cfurl_cache_response`, `_blob_data` (request and response as binary property lists), `_receiver_data` |
 
-Not done: HTTP/2, connection reuse, authentication challenges and credential storage, background sessions, streamed bodies, WebSocket, NSURLConnection,
-NSURLProtocol.  Not tested: TLS through NSURLSession (the test server speaks plain HTTP), and the classes on pearOS (they build on FreeBSD, run only on the Mac).
-Estimate: months.
+**Server certificates and proxies** (2026-12-31, CFNetwork main): the test has `tls` and `proxy` sections with its own HTTPS server (a certificate nobody
+trusts), HTTP proxy (absolute URI and CONNECT) and SOCKS 5 proxy; they are equal to macOS 26.7.2 in CI.  What the Mac does, now done:
+
+| case | behaviour |
+|---|---|
+| server certificate | the session delegate's `didReceiveChallenge` first, else the task's; asked also for tasks with a completion handler |
+| dispositions | use a trust credential: go on; default and reject: system trust; cancel: -999 |
+| untrusted certificate | `NSURLErrorDomain` -1202 with trust, chain, stream domain 3; stream code -9814 expired, -9843 host name, -9807 else (the Mac says -9813 for some certificates, with identical SecTrust answers; the rule is not known) |
+| HTTP proxy not reachable | `kCFErrorDomainCFNetwork` 306, stream 4/-2094, no URL and no text |
+| HTTPS proxy not reachable or CONNECT refused | the same with 310, -2096 |
+| CONNECT headers | Host without port, Connection and Proxy-Connection keep-alive, no User-Agent |
+| SOCKS | SOCKS 5 with the host name (not an address) |
+
+**On pearOS** (dv26 test image with securityd, trustd and today's darwinator.ko; `framework/test/run-url-remote.sh`): our classes with our streams give the
+Mac's output in every section; the only differences are error texts that Foundation formats.  The image's own (Apple's) CFNetwork fails HTTPS through a proxy
+and SOCKS there.
+
+Not done: HTTP/2, connection reuse, HTTP and proxy authentication challenges and credential storage, client certificates, TLS 1.3 (SecureTransport ends at
+1.2), background sessions, streamed bodies, WebSocket, NSURLConnection, NSURLProtocol.  Estimate: months.
