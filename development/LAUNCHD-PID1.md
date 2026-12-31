@@ -44,6 +44,34 @@ As on a Mac, a job's Mach service port outlives the job: launchd asks for the re
 `darwin/launchd/test/demand.sh`. Process 1's daemons have no Mach services; they come back through their `KeepAlive`
 (not killed one by one in a live system yet).
 
+## Periodic work
+
+macOS 26.7.2 has no `periodic(8)`: no `/etc/periodic`, no `/usr/sbin/periodic`, no `periodic-*` job (same on 27.0). Its
+periodic work is separate launchd jobs, and cron is kept for the crontabs of users. We do the same; FreeBSD's
+`/etc/crontab`, `/etc/periodic` and `periodic` are removed (`iso/launchd/no-rc.sh`).
+
+| job | keys on macOS | here |
+|---|---|---|
+| `com.vix.cron` | `KeepAlive` `PathState` `/etc/crontab`, `QueueDirectories` `/usr/lib/cron/tabs` | the same; `cron -n` because FreeBSD's detaches |
+| `com.apple.newsyslog` | minute 30, `Nice` 1 | the same |
+| `com.apple.tmp_cleaner` | `Hour` 0, `Nice` 1; `/tmp` files untouched for 3 days | the same, our own script |
+| `com.apple.atrun` | disabled, every 30 s | the same |
+| `com.apple.locate` | disabled, Saturday 03:15 | the same |
+
+The folders are the Mac's: `/usr/lib/cron` -> `../../var/at`, crontabs in `/var/at/tabs` (`/var/cron/tabs` links there).
+
+Timer keys, measured on macOS 27.0 with user agents, `launchd.plist(5)`, and the rules of launchd-842 for the calendar:
+
+* `StartInterval` N: first run N seconds after the load, then N seconds after the end of each run.
+* A time that comes while the job runs is missed, for both keys.
+* A job is not started again sooner than `ThrottleInterval` (10 s).
+* `StartCalendarInterval`: a missing key means every one (an empty dictionary: every minute). `Weekday` and `Day`
+  together: either one. With `Weekday` alone `Month` is not looked at.
+* After a sleep or a step of the clock a calendar job runs once.
+
+Both launchds do this (`d`, `darwin/launchd/README.md`). The Mach launchd also loads `/Library/LaunchAgents` and
+`~/Library/LaunchAgents` of the account on screen, as that account.
+
 ## Removing rc
 
 `iso/launchd/no-rc.sh ROOT` runs at the end of the image build. It removes `/etc/rc*`, `/etc/rc.d`,
@@ -91,7 +119,8 @@ write). Leaving the shell continues the normal boot.
 
 Keys process 1 reads: `Label`, `Program` / `ProgramArguments`, `RunAtLoad`, `KeepAlive` (boolean or
 `SuccessfulExit`), `ThrottleInterval`, `EnvironmentVariables`, `UserName`, `WorkingDirectory`, `StandardOutPath`,
-`StandardErrorPath`, `Disabled`, `StartInterval`, `StartCalendarInterval`, `ExitTimeOut`. Plain XML property lists.
+`StandardErrorPath`, `Disabled`, `StartInterval`, `StartCalendarInterval`, `QueueDirectories`, `KeepAlive` `PathState`,
+`ExitTimeOut`. Plain XML property lists. The timer keys are in [Periodic work](#periodic-work).
 
 * A property list with `MachServices` is not started by process 1; the Mach launchd loads it.
 * A daemon runs in the foreground (no forking, no pid file of its own).
@@ -120,7 +149,10 @@ Daemons in `/System/Library/LaunchDaemons`:
 | `org.pearos.mdnsd` | FreeBSD's mDNSResponder |
 | `com.openssh.sshd` | only with `ssh.enable` |
 | `com.apple.syslogd`, `com.apple.newsyslog` | logs |
-| `com.apple.periodic-daily`, `-weekly`, `-monthly` | FreeBSD's `periodic` |
+| `com.apple.tmp_cleaner` | old files of `/tmp` |
+| `com.vix.cron` | FreeBSD's cron, only when there are crontabs |
+| `com.apple.atrun`, `com.apple.locate` | disabled, as on a Mac |
+| `org.freebsd.save-entropy`, `org.freebsd.adjkerntz` | the two FreeBSD duties of its crontab |
 | `com.apple.usernoted`, `com.apple.usbmuxd` | |
 | `org.pearos.launchd-boot`, `org.pearos.machstack` | the Mach launchd and its jobs |
 | `com.apple.WindowServer` | window server and sessions (`macdesktop`) |
@@ -136,7 +168,7 @@ Per-user LaunchAgents are handled by the session launchd `/usr/libexec/launchd`,
 ## Tested
 
 In QEMU VMs: boot to the login window and desktop with `/sbin/launchd` as process 1 and no rc file in the root; DHCP,
-loopback, syslogd, sshd with `ssh.enable`, devd, `periodic daily`, `newsyslog`; `shutdown -r now` and
+loopback, syslogd, sshd with `ssh.enable`, devd, `periodic daily` (since replaced), `newsyslog`; `shutdown -r now` and
 `shutdown -p now`; a job with `UserName` got the `daemon` class limits and its own `SoftResourceLimits`; single user.
 On a UFS root the desktop needs a darwinator with the `fsgetpath` fix for UFS inode numbers.
 
@@ -148,5 +180,5 @@ On a UFS root the desktop needs a darwinator with the `fsgetpath` fix for UFS in
 * Wi-Fi, Bluetooth, iPhone, VMware and VirtualBox guest tools, FreeBSD's `mdnsd`, the devd actions on real hot-plug.
 * `static_arp`, `static_ndp`, `stf`, `bridge` and `netoptions` have no replacement: the image configured nothing with
   them.
-* `periodic` times are those of FreeBSD's crontab (03:01 daily, Saturday 04:15, day 1 05:30), not read from a Mac.
-  `save-entropy` and `adjkerntz -a` of that crontab have no job.
+* There is no `launchctl`: a new or changed property list is read at the next start of its launchd.
+* `dirhelper` on a Mac also cleans `/var/folders` (files older than 3 days); ours does not yet.
