@@ -212,3 +212,25 @@ Open: heights of Mac system fonts snap to whole pixels at many sizes up to 18 (M
 17: 12.39 to 13), always exact from 19; FreeType's TrueType interpreter does not give the same numbers (Menlo 17: 12,
 Helvetica 13: 10), so it was not brought in.  Stroke and fill together lack Apple's missing bottom row.  `StemV` is 0.
 Test `text`: 1,894 of 2,465 lines equal; the glyph shapes of the own font are equal or one level off.
+
+## Round 10 (2027-01-01): headroom, tiling, tagged PDF and the other calls programs import
+
+524 of 727 public functions.  Functions taken in the order of `tools/imports-rank.py` (programs first).
+
+Measured on macOS 26.7.2 (x86_64), some read from Apple's code with Zword:
+
+* **Content headroom.** A standard range space answers 1; the `*ContentHeadroom` creators refuse it (a colour takes 0
+  or 1).  Extended range answers 0 (unknown) until set; PQ and HLG answer 1000/203.  A value is 0 or at least 1.
+  Extended gray accepts a value and keeps answering 0 (its colours 1).  The EDR target of a context is set only on an
+  extended, PQ or HLG context; values between 0 and 1 become 1, negative ones 0.
+* **Tiled image.** The rectangle is one tile; on an upright context tiles start on a whole device pixel; a negative size
+  is standardised.
+* **Masking colours.** An image (not a mask); refused for images with alpha.
+* **Transform components.** `rotation = atan2(b, a)`, `sx` from the larger of sine and cosine, `sy = d cos - c sin`;
+  a negative `sy` turns both scales and takes pi from the rotation, but the shear is divided by the old `sy`.
+* **Outline points** are inside, for `CGPathContainsPoint` and `CGContextPathContainsPoint`, with either fill rule.
+* **PostScript converter.** macOS converts nothing: begin and end document callbacks, success, no output.
+* **Tagged PDF.** Every tag writes `/P << /MCID n >> BDC` (numbered from 1); the tree is StructTreeRoot, an implicit
+  `Document`, then the tags; leaves carry `/Pg`, `/K n`, `/Lang`, `/Alt`, `/ActualText`, `/T`.  `CGPDFTagTypeGetName`
+  answers the name with its slash.
+* Open: conic gradient values differ by 1 or 2 (Apple dithers and answers alpha 254).
