@@ -70,6 +70,12 @@ every Apple face name of the new files is found by `CTFontManagerCreateFontDescr
 
 Not verified: an ISO built with these fonts (the set was copied into a booted system), input methods (typing CJK), GNUstep/fontconfig programs (they do not use these paths).
 
+## Symbols that drew as boxes (2027-01-01)
+The Mac was asked again, for more blocks and with the file of each answer (CI job `probe` of the fonts repository, macOS 26): `apple-cover.tsv` holds name, file and
+code points.  Our set lacked 5,124 of those code points in the font the name stands for.  `scripts/fill.py` now copies them from the OFL fonts and makes a small font for
+each name that had no file (Songti, Hiragino Mincho, Geeza Pro, Apple Myungjo and others); 1,064 are left (see below).  `scripts/check-compat.py` fails if a code point a
+donor has is missing.  U+1D11E (G clef) is drawn now.
+
 ## Line metrics
 Set to the values the Mac reports (`METRICS.md` of the fonts repository).  Advance widths are the upstream design's: Bucharest UI text is about 4 % wider than SF Pro (556.97 against 535.50
 points for the sample line at 18 pt), so tight layouts may truncate earlier.
@@ -83,7 +89,10 @@ points for the sample line at 18 pt), so tight layouts may truncate earlier.
 * Not in a booted image (no ISO was built), so no desktop screenshot with these fonts; the `wsbsd_fonts` switch is tested as a shell function only.
 * AppKit's `NSFont` system, monospaced, rounded and serif designs were not called from an AppKit program; only CoreText.
 * No serif or rounded CJK (Songti, Mincho, STHeiti, Hiragino Maru Gothic), no Indic scripts beyond Devanagari, no Armenian or Georgian.
-* U+1D11E (G clef) and a few other symbols that none of the donor fonts has still show a box.
+* About 1,060 symbols asked of the Japanese, Chinese and Korean names (box drawing, circled and squared characters, arrows) still show a box: those names share one CJK
+  collection that already holds 65,535 glyphs, the limit of the format.  U+27CA and U+2B0E-U+2B11: no upstream font has them.
+* Only the scanned blocks are covered (punctuation, symbols, letter and phonetic blocks, music, mathematics, emoji; `tests/ctfallback.c`), not the script blocks.
+* The symbol fix of 2027-01-01 was checked by the fonts' tables against the Mac's answers and by CoreText on a Mac runner reading every file, not drawn on pearOS.
 * Width, optical size (beyond Inter's 14...32) and grade variants of SF do not exist in the upstreams.
 * The compatibility files carry Apple's and third parties' font names as PostScript names (`Helvetica`, `Menlo`, `TimesNewRomanPSMT` ...).  Whether to ship names that are trademarks is
   not decided.

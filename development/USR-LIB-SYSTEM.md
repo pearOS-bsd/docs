@@ -8,8 +8,8 @@ Compared with macOS 26.7.2 (25G332, x86_64).
 * `tools/full.sh DYLDREPO WORK OUT LIBDISPATCH LIBXPC LIBCXX LLVMDIR LIBOBJC` builds dyld, every library, libobjc,
   libc++ and a `libSystem.B` that re-exports all of `/usr/lib/system` (`PEAR_EXTERNAL=1`). 43 libraries, no unresolved
   strong import.
-* Exports by name (re-exports and `$ld$` names left out): every library is complete except `libcorecrypto`, 1084 of
-  1088. Names are not behaviour; the tests below compare behaviour. `libcorecrypto_trace` and `_noasm` are not
+* Exports by name (re-exports and `$ld$` names left out): every library is complete, `libcorecrypto` included (1088 of
+  1088, checked by CI). Names are not behaviour; the tests below compare behaviour. `libcorecrypto_trace` and `_noasm` are not
   re-exported by `libSystem.B` and nothing needs them.
 * `iso/build.sh` installs the full root's `usr/lib` into `/usr/share/pearos/system-root`, with the libraries outside
   libSystem from `thirdparty/cache-libs` and ICU (`SYSTEMLIBS=none` leaves it out). Nothing loads it by default. No
