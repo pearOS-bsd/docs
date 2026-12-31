@@ -60,22 +60,45 @@ periodic work is separate launchd jobs, and cron is kept for the crontabs of use
 
 The folders are the Mac's: `/usr/lib/cron` -> `../../var/at`, crontabs in `/var/at/tabs` (`/var/cron/tabs` links there).
 
-Timer keys, measured on macOS 27.0 with user agents, `launchd.plist(5)`, and the rules of launchd-842 for the calendar:
+Timer keys, measured with user agents on macOS 26.7.2 and 27.0:
 
 * `StartInterval` N: first run N seconds after the load, then N seconds after the end of each run.
 * A time that comes while the job runs is missed, for both keys.
 * A job is not started again sooner than `ThrottleInterval` (10 s).
-* `StartCalendarInterval`: a missing key means every one (an empty dictionary: every minute). `Weekday` and `Day`
-  together: either one. With `Weekday` alone `Month` is not looked at.
 * After a sleep or a step of the clock a calendar job runs once.
+
+`StartCalendarInterval` is **not** matched the way `launchd.plist(5)` (or the old launchd-842) says. launchd gives the
+dictionary to the `UserEventAgent` plug-in `com.apple.cts`, which makes `NSDateComponents` of it and asks
+`-[NSCalendar nextDateAfterDate:matchingComponents:options:]` (option `NSCalendarMatchNextTime`). Evidence: the
+plug-in of macOS 27.0 (`-[CTSCalendarInterval initWithToken:andEvent:]`, `parseComponent:inEvent:`,
+`setEveryMinuteIfNothingElseSet`, `resetFireDate`, read with Zword), the job runs seen on the Mac (`{Hour 3}` loaded
+before 03:00 runs at 03:00, not every minute of the hour), and Foundation itself (`d`, `test/calendar-oracle.m`).
+
+| dictionary | runs |
+|---|---|
+| empty | every minute |
+| `Minute` 30 | every hour at :30 |
+| `Hour` 3 | 03:00, once a day |
+| `Day` 15, `Minute` 30 | 00:30 on the 15th |
+| `Month` 3 | 1 March 00:00 |
+| `Weekday` 1 (0 and 7 are Sunday) | Monday 00:00 |
+| `Weekday` 1, `Minute` 30 | every hour of Monday at :30 |
+| `Weekday` with `Day` or `Month` | `Day` and `Month` are not looked at |
+| `Day` 31, no `Month`, in a month without it | 00:00 on the 1st of the next month |
+| `Day` and `Month` that no year has (30 February, also 29 February) | both are dropped |
+| `Hour` 2 `Minute` 30 on the day the clock skips it | 03:00 |
+| `Hour` 1 `Minute` 30 on the day it comes twice | once |
+| a value out of range or not an integer | that key is dropped, the others stay |
+
+`d` `darwin/launchd/caltime.h` has these rules; `test/calendar.py check` compares it with 1803 recorded answers of
+Foundation (three time zones, CI).
 
 Both launchds do this (`d`, `darwin/launchd/README.md`). The Mach launchd also loads `/Library/LaunchAgents` and
 `~/Library/LaunchAgents` of the account on screen, as that account.
 
 Tested: `pid1/test/timers.sh` on FreeBSD (CI: calendar times, a live run, FreeBSD's cron started by a new crontab),
 `test/timers.sh` with the Mach launchd on a pearOS test image (private tree, an agent as `nobody`). Not tested: an
-image built from these sources, a real sleep, `~/Library/LaunchAgents` in a desktop session, a calendar time skipped by
-a daylight saving change (launchd-842's code runs it an hour later; a macOS 26.7.2 result was not reliable).
+image built from these sources, a real sleep, `~/Library/LaunchAgents` in a desktop session.
 
 ## Removing rc
 
