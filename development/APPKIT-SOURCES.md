@@ -259,3 +259,35 @@ ruler, ruler accessory has the alignment buttons only. Emoji are boxes on images
 `gnustep-gui`. For PureDarwin set `PUREDARWIN` (checkout) and `PD_LICENCES` (output file), run
 `pdlic.py AppKit Foundation CoreFoundation CoreGraphics CoreText QuartzCore Onyx2D`, then `measure-puredarwin.py`
 with the arguments of `measure.py`. `fnd.py`, `cgcopy.py`, `lic.py` and `trial.py` use the same directory layout.
+
+## pears, tried 2026-12-31
+
+[pears](https://github.com/Deadly-Signal/pears) `931a831`, MIT, every file with an SPDX line. No Apple header,
+comment or resource was seen in the files read; class names, ivar lists and signatures come from the Objective-C
+metadata of macOS 26 AppKit. By names it has a real body for 51 % of the pairs of the four applications (ours 29 %,
+both 57 %). Names say little: three classes were compiled into our AppKit unchanged and run with
+`test/stack_probe.m`.
+
+| class | as it is | taken |
+|---|---|---|
+| `NSStackView` | wrong constants in its header (distribution gravity areas 0, Apple -1; spacing 0, Apple 8) and calls `NSView` methods we lack | membership code; the layout was rewritten. Equal to macOS 26.7.2 except one rounding by 1 pt (equal centering, vertical) and the x of a hidden view |
+| `NSMenuItemCell` | calls `-[NSCell initTextCell:]`, which we lack | shape only, numbers from Apple |
+| `NSSegmentedControl` | keeps its segments itself and never asks its cell (`NSSegmentedCell` is a second, separate store); does not compile with our headers | no |
+
+Also checked: the two probes give the same lines on pearOS (dv26 image, our AppKit on `/open`), and TextEdit and
+Stickies start and behave as with the previous build.
+
+Verdict: **not wholesale, per method at most**. Read a class as a list of what to implement and a first draft;
+measure every behaviour against Apple's before it goes in. Files taken are in `upstream/pears/` of AppKit.
+
+### patches/appkit of pearOS-XNU-Edition
+
+Most are written for its own theme, window server or an older state of our tree. Checked against Apple with
+`test/fixes_probe.m`, these name a real defect; they were fixed in our own code (no patch text copied): flipped clip
+view (0058), `addSubview:positioned:relativeTo:` (0086), menu autoenabling, delegate and `removeAllItems` (0007,
+0009), scroll view `drawsBackground` (0012), accessibility label (0013), dragged types (0014), window `screen:`
+initializer (0010), `sidebarWithViewController:` (0030, that method only), `readFromFileWrapper:` (0109), shift and
+composed-character selection (0112). Not needed: 0050 (plain `-init` of a control already has a cell). Plausible and
+not checked: 0037 (TextKit 1 glyph and character indexes), 0110 (text hit testing with nested and scrolled views),
+0038 (view based table rows), 0042 (corner resize). Not for us: the light theme, reference gradients and traffic
+light geometry patches.
