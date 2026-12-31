@@ -143,5 +143,28 @@ NSURLConnection (CFNetwork ee5f8f1; `urltest` section `connection`, 203 lines, n
 | synchronous / asynchronous class methods, password wanted | -1012 with no response, the body still returned |
 | errors | without the task keys of NSURLSession |
 
-Not done: connection reuse for HTTP/1.1, HTTP/3, Brotli (`br`), NTLM and Negotiate, credentials in the keychain, SOCKS passwords, TLS 1.3 (SecureTransport ends
-at 1.2), background sessions, streamed bodies, WebSocket, NSURLProtocol, file and data URLs, NSURLDownload.  Estimate: months.
+The second part of URL loading (2026-12-31, CFNetwork branch `feat/url-loading`; `urltest` sections `protocol`, `local`, `reuse`, `stream`, `download`,
+`keychain`, `keyread`, `tls13`; run on the Mac VM with our C layer under our classes):
+
+| case | macOS 26.7.2 |
+|---|---|
+| NSURLProtocol | classes of the configuration first, registered ones for the shared session and NSURLConnection; `data:`, `file:`, `about:` are classes of this kind |
+| `file:` errors | -1100 missing, -1101 a folder, -1102 not readable |
+| name suggested for a load without one | `Unknown`, no extension (macOS 27 adds one) |
+| HTTP/1.1 | connections kept and shared, six to a server; only GET and HEAD are sent again when a kept one had gone |
+| body to a delegate | as it arrives; a compressed body of known length comes whole |
+| NSURLDownload | begin, willSendRequest, response, decideDestination, didCreateDestination, data, finish; a taken name gets `-1`; 404 and 401 fail with -1100 |
+| permanent passwords | internet passwords in the keychain (server, port, protocol, realm as security domain, comment `default`); read by the Apple classes and back |
+| shared storage | the only user of a space is its default; `allCredentials` leaves synchronizable passwords out |
+| TLS | 1.2 and 1.3; `TLSMinimumSupportedProtocolVersion` and the maximum are honoured, a mismatch is -1200 |
+
+TLS 1.3: SecureTransport ends at 1.2, so NSURLSession speaks TLS with LibreSSL (`/usr/lib/libssl.48.dylib`, a library of macOS) over the CF streams and
+checks the certificate with SecTrust.  A server that asks for a client certificate is spoken to by the streams again (TLS 1.2 only).  The CFStream API stays
+at 1.2, as on the Mac.
+
+Private names: programs of macOS that pearOS takes (nsurlsessiond, sharingd and others) import names we do not define yet; measured on macOS 27, 46 are
+left after the four constants added here (the HTTP server `_CFHTTPServer*`, resume data of background downloads, `_CFURL*` request and response accessors,
+cookie storage and host functions).  The public `CFReadStreamCreateForHTTPRequest` is missing too.
+
+Not done: HTTP/3, Brotli (`br`), NTLM and Negotiate, SOCKS passwords, background sessions, resume data, WebSocket, the private names above.
+Estimate: months.
