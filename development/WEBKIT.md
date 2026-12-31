@@ -15,7 +15,7 @@ Numbers below are for macOS 26.7.2 (WebKit 624.5.1.11.3).
 | `http://` by IP address, `localhost` or a name | works |
 | `https://` | works for most sites tried; hangs on some (see Network loads) |
 | Pafari | draws a local page and follows a link; the address field does not take text |
-| Open and Save panels | the Open panel draws; it takes no clicks or keys, the Save sheet is not shown (see below) |
+| Open and Save panels | a file is opened and saved through them in TextEdit; SwiftUI `fileExporter` writes its file (31 December 2026, see below) |
 | `takeSnapshotWithConfiguration:`, `WKDownload`, cookies and cache across runs, scrolling, video, canvas, WebGL, WebGPU, WebRTC | not tested |
 
 These results come from lab VMs with files copied in. They are not verified on a current ISO. The page animates at about
@@ -110,7 +110,8 @@ Pafari uses public API only: `WKWebView`, `WKWebViewConfiguration`, `WKWebsiteDa
 
 ## Open and Save panels
 
-The Open panel draws; no file can be chosen or saved yet (state at the end of this section).
+Open and Save work: a file is chosen and opened, and a new document is saved (31 December 2026, private VM; state at the end
+of this section and [REMOTE-VIEWS.md](REMOTE-VIEWS.md)).
 
 The chain: the program connects to `com.apple.appkit.xpc.openAndSavePanelService` (Apple's bundle from the cache disk;
 job in `d` `darwin/appkit-xpc`, bundle copied to `/tmp/big/appkit-xpc` because `launchd` does not start it from the
@@ -145,11 +146,20 @@ that file and `imklaunchagent` exist. Without them the program does not use XPC 
 (`unable to create semaphore (hostWindowModalSessionStatus:)`, signal 4).
 
 Verified on a VM of the 19 December image with these files and jobs added by hand: File > Open in TextEdit shows the
-panel (columns, path pop-up, search, Cancel, Open), with and without `hid-services`. **Still not working:**
+panel (columns, path pop-up, search, Cancel, Open), with and without `hid-services`.
 
-* clicks and keys do not reach the panel (TextEdit receives them; the service logs nothing), so no file can be chosen;
-* File > Save attaches the sheet (the parent window dims, the service starts) but the sheet is not on screen;
-* the sidebar has no items (`sharedfilelistd` of `d` was not installed in that VM; not checked with it).
+**Clicks, the Save sheet, the disabled buttons and saving, fixed (31 December 2026).** Four faults, one after the other:
+events went to the program's window and not to the service's (WindowServer, SkyLight); the Save sheet was ordered under
+its parent's render window (WindowServer); OK, Save and New Document were disabled because the service was never told that
+its view can be trusted (WindowServer); and saving failed with `NSPOSIXErrorDomain` 2 because darwinator refused a
+sandbox extension for a file that does not exist yet (darwinator, test `tests/c/sbxext.c`; a Mac issues it with the
+directory's device and file id). Verified on the 19 December image with current WindowServer and darwinator and the jobs
+added by hand: TextEdit opens a file from the Desktop and saves a new one to Documents; a SwiftUI program with
+`fileExporter` shows the sheet and writes the file under a name typed into it. The report that
+`com.apple.appkit.xpc` crashes with `fileExporter` did not reproduce here.
+
+Still open: keys reach the panel only after a click in it (a Mac focuses the name field at once); the sidebar is empty;
+TextEdit's formats show as `NSRTFPboardType` and `NSStringPboardType`.
 
 **Events of a remote view, traced on macOS 26.7.2 (30 December 2026, dtrace on `openpanel` and on the service while an `NSOpenPanel` was up):**
 
@@ -162,7 +172,7 @@ panel (columns, path pop-up, search, Cancel, Open), with and without `hid-servic
 | who asks for the keys | the host, when the panel opens: `-[BKSHIDEventDeliveryManager deferEventsMatchingPredicate:restrictedToEventDescriptors:toTarget:withReason:]`; neither program called a `SLS*KeyFocus*` function |
 | remote view events | the host activates `SLSRemoteViewEventClient` (service `com.apple.windowserver.remote-view-events`) |
 
-pearOS's window server does not do this routing yet: it gives the events to the host's window.
+pearOS's window server routes pointer events this way; its rule for keys is simpler than the Mac's (REMOTE-VIEWS.md).
 
 ## Test and debug
 
