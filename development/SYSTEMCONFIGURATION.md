@@ -129,8 +129,19 @@ HTTP/2 (2026-12-31; `urltest` section `h2`, 161 lines, no difference; server: th
 nghttp2 does the framing (`/usr/lib/libapple_nghttp2.dylib`, built by `thirdparty/cache-libs`, as Apple's CFNetwork links it).
 
 On pearOS (image dv26, trustd and securityd running) our classes with our streams give the Mac's output in session, tls, proxy, auth, cert and h2 (only error
-texts that Foundation formats differ).  Before this day the streams in that test were in fact the image's own: CFStreamCreatePairWithSocketToHost is
+texts that Foundation formats differ; `connection` was run the same way, with the same result).  Before this day the streams in that test were in fact the image's own: CFStreamCreatePairWithSocketToHost is
 CoreFoundation's; NSURLSession now makes them through CFHost.
 
+NSURLConnection (CFNetwork ee5f8f1; `urltest` section `connection`, 203 lines, no difference) is on top of NSURLSession:
+
+| case | macOS 26.7.2 |
+|---|---|
+| delegate | on the run loop of the starting thread, or on the delegate queue |
+| `willSendRequest` | before the first request too (no redirect response); returning nil for a redirect makes the redirect the answer |
+| `willCacheResponse` | offered for every 200 answer to a GET |
+| authentication | modern or legacy methods; with neither the program gets the 401; cancel is -1012 |
+| synchronous / asynchronous class methods, password wanted | -1012 with no response, the body still returned |
+| errors | without the task keys of NSURLSession |
+
 Not done: connection reuse for HTTP/1.1, HTTP/3, Brotli (`br`), NTLM and Negotiate, credentials in the keychain, SOCKS passwords, TLS 1.3 (SecureTransport ends
-at 1.2), background sessions, streamed bodies, WebSocket, NSURLConnection, NSURLProtocol.  Estimate: months.
+at 1.2), background sessions, streamed bodies, WebSocket, NSURLProtocol, file and data URLs, NSURLDownload.  Estimate: months.
