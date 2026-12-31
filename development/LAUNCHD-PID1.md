@@ -72,7 +72,7 @@ dictionary to the `UserEventAgent` plug-in `com.apple.cts`, which makes `NSDateC
 `-[NSCalendar nextDateAfterDate:matchingComponents:options:]` (option `NSCalendarMatchNextTime`). Evidence: the
 plug-in of macOS 27.0 (`-[CTSCalendarInterval initWithToken:andEvent:]`, `parseComponent:inEvent:`,
 `setEveryMinuteIfNothingElseSet`, `resetFireDate`, read with Zword), the job runs seen on the Mac (`{Hour 3}` loaded
-before 03:00 runs at 03:00, not every minute of the hour), and Foundation itself (`d`, `test/calendar-oracle.m`).
+before 03:00 runs at 03:00, not every minute of the hour), and Foundation itself (`d`, `test/calendar-oracle.m`; all 1803 recorded answers are the same on 26.7.2 and 27.0). On 26.7.2 a user agent with `Hour` = the current hour, loaded at :26, did not run; one with `Minute` = two minutes ahead did.
 
 | dictionary | runs |
 |---|---|
