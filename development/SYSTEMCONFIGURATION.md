@@ -9,15 +9,28 @@ Built from Apple's open source (configd-1405.120.5, APSL 2.0, unmodified) by `fr
   entry points (they answer as Apple's do), and the default computer and local host names of macOS 26 (from the disassembly).
 * On the Mac, one program run with Apple's framework and with ours (errors, constants, keys, dynamic store, preferences, network configuration,
   reachability, connections, VPN) and 16 `scutil` / `networksetup` commands give the same output, as a user and as root.
-* On pearOS (a private VM of the `dv26.iso` desktop, our `configd` under a private launchd for the store tests) the same program gives the same output.
-  The sections for preferences, network configuration and connections stop with **both** frameworks (the program waits for a Mach reply until the timeout):
-  open, not specific to our framework.  System Settings starts with our framework on the logged-in desktop.
+* On pearOS (2026-12-31, private VM of the `dv26.iso` desktop with that day's darwinator.ko, our `configd`): `store`, `prefs`, `network`, `reachability` and
+  `connection` finish and give the same output with Apple's framework and with ours.  `SCHelper`: an ordinary user writes a root-owned preferences file and is
+  refused for a file outside the entitlement, with Apple's client and with ours, as on the Mac.
+* `SCHelper` (`Versions/A/Helpers`, job `com.apple.SCHelper.plist`), `get-network-info` (built on macOS by `framework/get-network-info.sh`: Swift) and
+  `get-mobility-info` are part of the framework bundle.
 * In the image: `/usr/local/lib/pear-systemconfiguration`, switch `wsbsd_systemconfiguration` in `pearos.conf` (`own` by default, `mac` for the cache's),
   with the `DYLD_FRAMEWORK_PATH` mechanism of [SECURITY-FRAMEWORK.md](SECURITY-FRAMEWORK.md).  No image has been built with it yet.
 
+## Why programs waited for ever (fixed 2026-12-31)
+
+| seen | cause |
+|---|---|
+| `SCNetworkConnection` never returns | the `configd` job declared `com.apple.SystemConfiguration.PPPController` (and three more names) with no plug-in behind them: launchd keeps the messages queued.  The names are no longer declared; the call answers as on the Mac (status -1) |
+| preferences and network calls never return | with the darwinator.ko of the dv26 image `configd` crashed in a loop (kernel event socket, fixed in darwinator 743b421) |
+
 ## Not built
 
-The `SCHelper` tool (privileged writes of preferences by non-root programs) and the `get-network-info` / `get-mobility-info` scripts.
+The plug-ins of other Apple projects whose names the job therefore leaves out: PPPController (project `ppp`), EAPOLController (`eap8021x`) and the captive
+network support.  VPN, PPP and 802.1X do not work.
+
+Test images older than the current `wsbsd_macdeps` keep FreeBSD ELF libraries at framework paths: there a program run with `DYLD_FRAMEWORK_PATH` does not load
+CoreFoundation until they are moved away (`hide_elf`).
 
 ## CFNetwork: measurement and plan
 
