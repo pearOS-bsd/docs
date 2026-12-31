@@ -58,7 +58,17 @@ In the view service, `-[NSRemoteSavePanel(NSSavePanelLayout) _initContentView]` 
 - `validateNoOcclusionSinceToken:` answers YES without asking the window server (30479 is not called).
 - Reasons 1, 3 and 4 still disable the buttons: a panel drawn translucent, transformed or dimmed (1344) cannot be used.
 
-Seen live on pearOS (dv26 VM, probe in the panel service): the view holds `_roiIsUnoccluded = 0` (1318 arrived) and `_ignoresWindowOcclusion = 1`. Not yet observed with a click on a Mac (the reading above is from the code).
+Seen live on pearOS (dv26 VM, probe in the panel service): the view holds `_roiIsUnoccluded = 0` (1318 arrived) and `_ignoresWindowOcclusion = 1`.
+
+Observed on macOS 26.7.2 (VM, 2026-12-31; a host program with `NSOpenPanel` / `NSSavePanel`, clicks by the hypervisor, the service read with lldb):
+
+| case | result |
+|---|---|
+| opaque or half-transparent window of another program over part of the panel | Open and Save act |
+| host's panel window at alpha 0.6 (Open clicked) or 0.1 (state read) | `_isDrawnTrusted` 1, reason 0; Open acts at 0.6 |
+| host's content view at alpha 0.6 (Save panel) | `_isDrawnTrusted` 1, reason 0; Save acts |
+
+In the service `_ignoresWindowOcclusion` was 1 for both panels.
 
 ### What pearOS does
 
@@ -73,7 +83,7 @@ sends 818 once, then 1343/1344 and 1319/1318 on changes. A view is covered when:
 
 A window of the host that is not on the screen does not count, neither for nor against: before this, a second, unordered window that held the same context kept the view obscured for ever.
 
-It is not drawn trusted when the window or the host is translucent, transformed, filtered or dimmed.
+It is not drawn trusted when the window is transformed, warped, filtered, clipped or dimmed (not observed on a Mac). The alpha of the window does not count (observed, below).
 
 Differences from the Mac: the region of interest is the whole host rectangle (stricter); the trusted-for-obscuring mark
 (MIG 30480, `SLSWindowSetTrustedForObscuring`, which `-[DockBar activate]` of the Dock calls for its full screen window)
@@ -81,7 +91,7 @@ is accepted only from the Dock under `/System` (entitlements are not enforced ye
 
 Tests: `test/test_remote_cover.c` (windows), `test/test_remote_host.c` (layers).
 
-Live tests (dv26 VM, 2026-12-31): TextEdit with its panel window at alpha 0.6 gets 1344, the panel's Open and New Document are disabled and a click on Open does nothing; back at alpha 1.0 they are enabled and Open opens the file. A window over the panel gets 1318 and, as the code above says, the buttons stay enabled. Save writes the file.
+Live tests on pearOS (dv26 VM, 2026-12-31): a window over the panel gets 1318 and the buttons stay enabled, as on the Mac; Open opens the file and Save writes it. With `_ignoresWindowOcclusion` forced to NO by a probe (a client that does not ignore occlusion), the covered view is disabled and `validateNoOcclusionSinceToken:` answers NO; uncovered, 30479 answers 1. 1344 also reaches AppKit and disables the buttons (seen when pearOS still sent it for window alpha).
 
 The rest of the panel chain (job, bundle, directories, crashes fixed) is in [WEBKIT.md](WEBKIT.md), "Open and Save
 panels".
