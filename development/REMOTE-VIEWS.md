@@ -69,5 +69,7 @@ is accepted only from the Dock under `/System` (entitlements are not enforced ye
 
 Tests: `test/test_remote_cover.c` (windows), `test/test_remote_host.c` (layers).
 
+**Not done yet.** Live test (dv26 VM, 2026-12-31): the covered panel is reported obscured and 1318 is sent to the service, but its "Open" button still acts and `ValidateUnobscuredRemoteRegionSecurityToken` (30479) is never called. The protection is therefore not complete: it is on the branch `panels4-remote-cover`, not on `main`.
+
 The rest of the panel chain (job, bundle, directories, crashes fixed) is in [WEBKIT.md](WEBKIT.md), "Open and Save
 panels".
