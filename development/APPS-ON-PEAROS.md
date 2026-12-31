@@ -127,3 +127,25 @@ A program with its own `NSVisualEffectView`, drawn panel or plain `NSSplitView` 
 sudo launchctl kickstart -k system/com.apple.tccd.system
 launchctl kickstart -k gui/501/com.apple.tccd
 ```
+
+## Contacts, Mail and Games (2026-12-31)
+
+None of the three stopped because of SwiftUI (tested with Apple's). Causes and fixes:
+
+| app | cause | fix |
+|---|---|---|
+| Contacts | `contactsd` and `AddressBookManager` absent: Core Data's XPC store fails, `+[ABPerson builtInLabels]` is nil | macdeps brings them, d `darwin/contacts` has their jobs |
+| Contacts | PersonaUI's `Assets.car` absent: "New Contact" raises on a nil image | macdeps |
+| Mail | bucket symbols missing from the own glyph catalogue: `MUIBucket` unwraps a nil image | glyphs |
+| Mail | no `AccountsUISupportService`, `accountsd`, `maild` | macdeps, d `darwin/mail` |
+| Mail | `accountsd` aborted: `proc_track_dirty` failed; libxpc's event publisher got an error from launchd | darwinator, d launchd |
+| Games | GameStoreKit's Resources absent: `VFXWorld` load is force-unwrapped (SIGILL) | macdeps |
+
+State on a private VM (test image dv26 with patched kernel module and launchd; files copied by hand):
+Contacts creates and keeps contacts (the card pane shows only "Notes", not looked into); Mail shows its window and the
+"Add Account" sheet (with "There was an issue communicating with the server", not looked into); Games shows its window with
+a generic load error (no `gamed`, no store content; not compared with a Mac). Not tried: an account in Mail, a newly built
+cache disk, a new image, our own SwiftUI (Games still lacks GameStoreKit's SwiftUI names there).
+
+The sandbox profiles (`/System/Library/Sandbox/Profiles`) and `/private/var/db/mds` are needed by Mail's daemons; current
+images and macdeps provide them.
