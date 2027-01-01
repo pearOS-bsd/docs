@@ -74,10 +74,29 @@ Build options of `tools/build.py`:
 | `--combine` | the Combine conformances of the overlay | pearOS's Combine loads a `libswiftFoundation` that needs more of Foundation |
 | `--no-swift` | leaves the overlay out | for a pearOS root, see below |
 
-**The overlay does not load on pearOS yet.** It needs `libswiftDispatch`, which links Combine, which links the root's
-`libswiftFoundation`; that needs `_NSFormatList`, `_NSFormatNumberWithSkeleton` (ours, not written) and
-`NSURLRequest`, `NSMutableURLRequest`, `NSURLSessionWebSocketMessage`, `NSURLSessionDownloadTaskResumeData` (URL
-loading, CFNetwork's).
+**The overlay does not load on pearOS yet** (checked 2027-01-01 on the reef lab root).  macOS 26.7.2's
+`/usr/lib/swift/libswiftFoundation.dylib` is a stub that re-exports Foundation and exports two version symbols;
+`tools/build.py` now builds the same (`OUT/usr/lib/swift/`), so the old overlay's `_NSFormatList` and
+`_NSFormatNumberWithSkeleton` are not needed.  With it, dyld then needs `NSURLSession` from CFNetwork: ours (CI artifact)
+needs the SecureTransport functions of our Security.framework, which needs `libcoretls`.  The lab root has neither.  An
+AppKit window in that root does not open either: reef's AppKit binds `NSString` to CoreFoundation, where our
+CoreFoundation does not have it (on macOS it is Foundation's).
+
+## What Finder's frameworks import (2027-01-01)
+The 23 Objective-C and 48 Swift symbols are there: `URL.appending(path:/component:/queryItems:)`, `temporaryDirectory`,
+`cachesDirectory`, `UUID: Comparable`, `ParseStrategy`, `ByteCountFormatStyle`, `Date.ComponentsFormatStyle`, coding
+with configuration (JSON), `NSCoder` typed arrays and dictionaries, the throwing `FileHandle` calls,
+`URLSession.data(for:)`, `FilePath(URL)`, `PredicateCodableConfiguration` (decoding an archived predicate throws), the
+KVC lookup functions and a few C functions (the errno to Cocoa error table is Apple's).  Classes that only have to exist
+are empty; `_NSKeyValueCreateImplicitObservationInfo` raises (not done).  Parity of the new lines with macOS: 80/80 Swift,
+26/26 Objective-C.
+
+Finder now gets to "Finished initializing Desktop" and then crashes while the Swift runtime searches conformances:
+SwiftUICore, SwiftData, AppIntents, ToolKit and VisualLookUp refer to type descriptors of the **whole FormatStyle
+family** (`Date.FormatStyle` and its relatives, `Duration` styles, number styles, `Calendar.RecurrenceRule`, Locale
+components, `DiscreteFormatStyle`, `ParseableFormatStyle`).  Branch `wip/format-styles` has a first trial of
+swift-foundation's sources (268 compile errors: Calendar and Locale internals, ICU helpers).  How to list what is
+missing: `tools/measure/slots.c` finds the shared cache slots that hold `0xbad4007`.
 
 ## Running programs (Mac VM, `DYLD_FRAMEWORK_PATH`, built with `--apple-reexports`)
 * All imported symbols are present for 122 of 246 measured programs that link Foundation (76 before the overlay).
@@ -115,7 +134,7 @@ loading, CFNetwork's).
 | TextEdit | window, typing, saves an RTF document (the title becomes the file name), quits, opens it again with its text |
 | Stickies | runs, both default notes, menus. One AppKit layout exception seen once, not on the next run |
 | Preview | runs and opens an image, window as with Apple's |
-| Finder | does not start: frameworks it loads from the shared cache use 48 Swift symbols we do not export (`Date.ComponentsFormatStyle`, `ByteCountFormatStyle`, `ParseStrategy`, `URL.appending(path:directoryHint:)`, ...) and about 20 Objective-C ones; the Swift runtime then crashes while it searches conformances |
+| Finder | initialises its desktop, then crashes in the Swift conformance search (FormatStyle family, see above) |
 | Calculator, Notes | not started: missing Swift symbols of the same families |
 
 * Saving took: the coordination methods of `NSFileCoordinator` NSDocument calls, the sudden termination methods,
