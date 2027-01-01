@@ -171,6 +171,28 @@ Method notes: ELF libraries at framework paths (the GNUstep ones) must be moved 
 bootstrap namespace and hangs in `bootstrap_look_up`. The login window takes the keyboard only now and then, with
 either CoreFoundation.
 
+### 2027-01-01 (merged to main)
+
+| Difference or symptom | Change |
+|---|---|
+| Time zone name `UTC` (Apple: `GMT`) | `UTC` is the zone `GMT`; `GMT`/`UTC` with an offset are fixed zones; `TZ` is read when the system zone is made (`tests/parity/tzname.c`) |
+| `iconservicesagent` aborts in `CGImageSourceCopyProperties` | ImageIO (`IIODictionaryIsMutable`) accepts the class names `__NSDictionaryI` and `__NSDictionaryM` and aborts on another. Dictionaries and arrays that retain CF objects now have the classes `__NSDictionaryI/M` and `__NSArrayI/M` (`tests/parity/cls.c`). Still different: Apple gives `__NSDictionary0`/`__NSArray0` for some empty ones, and a tagged date |
+| Finder dies at Go to Folder (`nil URL argument` in the spell checker) | not CoreFoundation: AppKit's `Resources/*.data` were not copied by macdeps |
+| Names Apple's libraries import | tokenizer locale and languages, all hyphenation places (answers "unknown"), `CFUniCharApplyUnicodeBidiAlgorithm` (own UAX 9, `tests/parity/uba.c`) |
+
+Still stubs among the imported names: tokenizer privates that forward to CoreNLP, the server side of Apple's
+notification registrar and preferences daemon, the paste verification token.
+
+Parity on the Mac: 3374 of 3509 lines (Foundation variant). The VM takes the Foundation variant
+(`CoreFoundation-x86_64-foundation`); the plain one defines `NSString` itself and Dock and `WindowManager` crash-loop on it.
+The dv26 image also lacks AppKit's `*.data`, so TextEdit needs them copied in.
+
+Booted VM (dv26, Mac cache disk, 4 GB): Finder, the Dock applications, TextEdit, Preview, Activity Monitor, Audio MIDI Setup, Console,
+Digital Color Meter, Grapher, Magnifier and Screenshot open (the Utilities were tried before the collection class change). `Disk Utility` did not open by double click (cause unknown);
+`ColorSync Utility` has no executable in the image. With many applications open the 4 GB VM runs out of memory and
+processes are killed; close applications between launches. Replace the framework in a running session only by rebooting:
+copying over the mapped file kills processes.
+
 ## Traps
 
 * In the 6.0 base nothing called `__CFInitialize` at load on the Mac paths, and `__CFTSDInitialize` made key 0; ours runs
