@@ -68,6 +68,7 @@ or `ERANGE` for a 64 bit number that does not fit an `int`.
   the processor (0 for one XNU does not know).
 * Not answered: listing a node (`sysctl -a`, `sysctl hw`: no `{0,2}` "next"), `vm.page_pageable_*`, `kern.aio*`,
   `kern.corefile`, `kern.coredump`, `kern.bootuuid`, `kern.num_*`, `security.mac.amfi.*`, `machdep.pmap|memmap|xcpm|misc`.
+* An x86 processor (or virtual machine) with no CPUID cache leaf reports the sizes of AMD's leaf `0x80000005`, else 32 KB for L1.
 * arm64: only the values that need no CPUID.
 
 ## Appendix: numbers that have no entry
