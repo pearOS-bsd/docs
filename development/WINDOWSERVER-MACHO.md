@@ -284,4 +284,15 @@ runs `test/run_display.sh` with the memory display.
 Trying it on a test VM: put the Mach-O server at a path whose command line still contains `WindowServer -b kms` (the session script looks for
 exactly that and otherwise removes the socket), start `WindowServerDisplay` first, and append `-b bridge -c <helper socket>`.
 
-Missing besides the stages above: VNC and screenshots were not compared; no frame times were measured; only virtio-gpu was used.
+**Frame times against the FreeBSD server** (2027-01-02, `bench_fps`, test VM without GPU: 1920x1080, software compositor in both,
+console framebuffer; 3 runs of 10 s, mean frame ms per run; host load about 13).  The FreeBSD server is the test image's build, older than
+the Mach-O one.
+
+| scene | FreeBSD server | Mach-O server (through `WindowServerDisplay.fb`) |
+|---|---|---|
+| 4 windows with glass and shadows, moving | 591, 389, 475 | 369, 395, 353 |
+| 8 plain 900x610 windows, moving | 91, 98, 79 | 72, 64, 83 |
+
+The Mach-O server is not slower in software; both are far from smooth with glass on the CPU.
+
+Missing besides the stages above: VNC and screenshots were not compared; only virtio-gpu was used.
