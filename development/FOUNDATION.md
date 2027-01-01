@@ -35,7 +35,7 @@ objects, a few methods programs' startup needs, and the headers darling-foundati
 
 | where | equal | the rest |
 |---|---|---|
-| macOS 26 (Mac VM) | 343 of 348 (Objective-C and Swift lines) | error texts (darling writes its own on purpose), length of a binary keyed archive, `-description` of NSURLQueryItem, one coding error |
+| macOS 26 (Mac VM) | 486 of 489 (Objective-C and Swift lines) | 3 lines of error texts: `NSCocoaErrorDescriptions.m` and one coding error deliberately use their own wording, not Apple's |
 | pearOS VM (our dyld and lower layers, `use_cache=0` chroot, `--no-swift`) | 255 of 272 | the same 4; 11 preferences lines (no `cfprefsd` in the chroot); 1 bundle name (program directory); no Finder.app in the chroot |
 
 A keyed archive has the same XML property list as Apple's and each side reads the other's; only the binary plist
@@ -85,14 +85,24 @@ loading, CFNetwork's).
   CoreFoundation), `textutil` text and info (the HTML reader's XPC service), `sips -g all` (crash, not analysed),
   `osascript` twice (no scripting component), `system_profiler` (our
   CoreFoundation's version dictionary has no `ShortVersionString`).
-* Applications: **TextEdit shows its window** with our Foundation (first program that does): 8 launches out of 8 drew
-  the untitled document and stayed alive. It is not yet usable: after it is made frontmost and typed into, it can still
-  end (a remote view's reply reaches `IMKClient` off the main thread; not analysed to the end).
-  * What it took, one failure at a time: the sort comparators and notification messages of swift-foundation (Swift
-    metadata AppKit names), `NSOrthography` C functions, `NSXPCEncoder` begin/finish (byte for byte), automatic
+* Applications: **TextEdit shows its window and takes typing** with our Foundation (first program that does). The
+  typed sentence is read back by accessibility, no exception with `-NSApplicationCrashOnExceptions YES`, and the window
+  looks the same as with Apple's Foundation.
+  * What the window took, one failure at a time: the sort comparators and notification messages of swift-foundation
+    (Swift metadata AppKit names), `NSOrthography` C functions, `NSXPCEncoder` begin/finish (byte for byte), automatic
     termination, the pre-10.6 property list methods, the volume URL and name of `NSURL`, a notification pool that does
     not keep notes alive (`-[NSSet anyObject]` of CoreFoundation does), `NSExtension` discovery (no `pkd` on pearOS: no
     extension is ever found) and the private `NSXPCConnection` methods ViewBridge sends.
+  * What typing took: the private delegate of `NSXPCConnection` (`connection:handleInvocation:isReply:`, with which
+    ViewBridge moves replies to the main thread; the delegate retains the arguments, Foundation does not),
+    `NSTextCheckingKeyEvent`, `NSSimpleOrthography` (an orthography that is only its 32 flags), the text checking result
+    family (`NSSubstitutionCheckingResult`, correction alternatives, completion results, coding), private attributed
+    string methods, timers made with a target or a block (every one raised: the abstract `NSTimer` initialisers were
+    inherited instead of replaced), and `edited:range:changeInLength:`: `NSConcreteMutableAttributedString` must report
+    every change through it (mask 1 attributes, 2 characters, 3 attributed replacement), because UIFoundation's
+    subclass hands it to the text storage. Without it the insertion point stays at 0 and text comes out reversed.
+  * Technique for such silent differences: `instrumentObjcMessageSends` around one action with both frameworks and a
+    diff of `/tmp/msgSends-<pid>`.
   * `tests/programs/attributed_window.swift` (a SwiftUI window with a styled `AttributedString`) was not retried: it
     stopped on a Foundation type looked up by name (the format styles among others).
 
