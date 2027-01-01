@@ -20,14 +20,14 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | # | Gap | Evidence (our code) | Who needs it | Size |
 |---|---|---|---|---|
 | 1 | **Suspending and reading other threads does nothing.** `thread_suspend` of another thread, `task_suspend`, `thread_set_state`, `thread_abort`, `thread_terminate` answer success and do nothing. `thread_get_state` of a running thread gives the registers of its last kernel entry. | `mach_ipc.c` cases 3605, 3603, 3604/3600, 3407/3408 | Stop-the-world garbage collectors (JavaScriptCore, .NET, Boehm, Java), samplers, crash reporters. The failure is silent memory corruption, not an error. | M |
-| 2 | **Most sysctls answer ENOENT.** About 70 names exist. Missing, all present on the Mac: `hw.cputype`, `hw.cpusubtype`, `hw.cpufamily`, `hw.cpufrequency`, `hw.busfrequency`, `hw.l3cachesize`, `hw.packages`, `hw.nperflevels`, `hw.targettype`, `machdep.cpu.*` (brand_string, features, core_count), `vm.loadavg` (so `getloadavg`), `vm.swapusage`, `vm.page_free_count`, `kern.uuid`, `kern.bootargs`, `kern.safeboot`, `kern.usrstack64`, `kern.maxprocperuid`, `kern.ngroups`, `kern.hv_support`, `kern.sleeptime`/`waketime`, `user.cs_path`. Numeric MIBs outside the table fail too. | `syscalls_more.c` `darwin_sysctls[]`, `darwin_sysctl`, `darwin_sysctlbyname` | Nearly every large application (CPU detection, updaters, telemetry), `uptime`, `top`, System Information. | S |
+| 2 | **Closed 2027-01-02: sysctls** (darwinator `a461a12`). What is left is under "Gaps 2 and 9" below. | `src/syscalls_sysctl.c`, `src/darwin_cpuid.c` | | done |
 | 3 | **No GPU user client (IOGPU).** The registry has an `IOAccelerator` node, but no `IOGPUDevice` client, no `IOConnectMapMemory`, no async methods. Apple's Metal cannot open a device. | `mach_ipc.c` `io_serve`: 2863 and 2866 are not served; only `iokit_user_client_trap` for IOSurfaceRoot; [REIMS-VGPU.md](REIMS-VGPU.md) | Every program that uses Apple's Metal (games, 3D, video editors, Core Image GPU paths). | XL |
 | 4 | **Any other IOKit user client opens and "works".** `IOServiceOpen` succeeds on every node and `IOConnectCallMethod` returns success with 16 zero bytes. `IOConnectCallAsyncMethod`, memory map/unmap and the notification semaphore are not served. | `mach_ipc.c` cases 2862, 2865; 2819, 2852, 2853, 2863, 2866 absent | Programs cannot tell that the device is missing, so they use empty data instead of their fallback path. This is not what a Mac does. | S to answer errors, L per real client |
 | 5 | **Memory and CPU figures are missing.** `task_info` knows flavors 5, 15, 17, 20, 28 only: no `TASK_VM_INFO` (phys_footprint), `TASK_EVENTS_INFO`, `TASK_THREAD_TIMES_INFO`, `TASK_POWER_INFO`. CPU times are zero. `thread_info` has no times. `host_processor_info` (204) and `processor_set_tasks` are absent. | `mach_ipc.c` cases 3405, 3612; appendix | Browsers and Electron applications (memory accounting), Activity Monitor, `top`, monitoring tools, profilers. | M |
 | 6 | **`libproc` is a subset.** `proc_info` serves list-all-pids, BSD info, short info, task info (size and threads only), path, unique id. Missing: open files and their details (`PROC_PIDLISTFDS`, `PIDFDINFO`), current directory (`VNODEPATHINFO`), threads, memory regions, `proc_pid_rusage`, list by user / group / parent, coalition info. | `syscalls_proc.c` `darwin_proc_info` (other flavors and callnums: ENOTSUP) | `lsof`, Activity Monitor, terminals (the new tab's directory), installers and updaters ("is this file in use"), `tccd`. | M |
 | 7 | **No HID device or USB user clients.** Only `IOHIDSystem`: no `IOHIDDevice`, `IOHIDEventService` or `IOUSBLib` plug-in interfaces. Input reaches programs through the window server only. | `mach_ipc.c` registry build (about line 3540-3711), `ioregd.c`; [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing" | Game controllers, security keys, drawing tablets, keyboard remappers, printers and scanners with vendor drivers, device flashers. | L |
 | 8 | **APFS file calls.** `clonefileat`, `fclonefileat`, `fs_snapshot`, `exchangedata`, `searchfs`, `copyfile` (syscall), `openbyid_np`, `freadlink` answer ENOTSUP. `renamex_np` / `renameatx_np` with any flag (`RENAME_SWAP`, `RENAME_EXCL`) answers ENOTSUP. | `syscalls_compat.c` `darwin_compat[]`, `darwin_renameatx` | Safe-save in applications and languages (RENAME_SWAP, RENAME_EXCL), updaters, installers, package managers, Time Machine. | S for RENAME_EXCL, M for swap and clone, L for snapshots |
-| 9 | **`fcntl` commands answer EINVAL**: `F_PREALLOCATE`, `F_BARRIERFSYNC`, `F_PUNCHHOLE`, `F_RDADVISE`, `F_SETSIZE`, `F_LOG2PHYS`, `F_GETPROTECTIONCLASS`/`SET`. | `syscalls_more.c` `darwin_fcntl` default | SQLite and Core Data (barrier sync), browsers, download and torrent clients, disk image tools. | S |
+| 9 | **Closed 2027-01-02: `fcntl` commands** (darwinator `a461a12`). What differs is under "Gaps 2 and 9" below. | `src/syscalls_fcntl.c` | | done |
 | 10 | **Code signatures are not verified** (no AMFI, no library validation, no hardened runtime). Entitlements are believed as read from the file, `csops(CS_OPS_CDHASH)` answers EBADEXEC, `pidversion` is always 1, `F_ADDFILESIGS`/`F_CHECK_LV` accept anything. | `syscalls_posix.c` `darwin_csops`, `darwin_has_entitlement`; `syscalls_more.c`; `mach_ipc.c` audit token | Security: any program can claim any entitlement. XPC peer requirements, `SecCodeCheckValidity` of a running process, TCC and keychain access groups need a cdhash. | L |
 | 11 | **Kernel control sockets: only the network agent.** No `utun`, no `com.apple.network.statistics`, no IPsec or content filter controls. Skywalk `__nexus_*` / `__channel_*` are absent. | `net_xnu_kev.c` (`SYSPROTO_CONTROL`), appendix | VPN applications (WireGuard, Tailscale, OpenVPN), `nettop`, network monitors, firewalls. | M (utun), M (nstat), XL (Skywalk) |
 | 12 | **Exceptions and debugging.** `EXCEPTION_DEFAULT` and `_STATE_IDENTITY` handlers kill the program instead; `task_get_exception_ports` / `task_swap_exception_ports` answer MIG_BAD_ID; no corpses; `ptrace` answers ENOTSUP except trace-me and deny-attach. | `mach_ipc.c` `darwin_exc_raise` comment, missing 3414/3415/3442/3443; `syscalls_compat.c` `darwin_ptrace` | Crashpad and Breakpad (Chrome, Electron), Sentry, `lldb`, ReportCrash. | M |
@@ -42,6 +42,33 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | 21 | **Mach port and VM routines by MIG**: 24 of `mach_port.defs` (among them `mach_port_construct`, `insert_right`, `get_set_status`, `space_info`), 19 of `mach_vm.defs`, 30 of `task.defs` (vouchers, dyld process notifications, exception behaviour). Several have a trap that is served; the MIG form is used for another task. | appendix | Debuggers, inspection tools, some daemons. | S each |
 
 Cheapest first, with the most effect: 2, 9, 4 (answer errors), 16, 15, then 1.
+
+## Gaps 2 and 9 (done 2027-01-02)
+
+**Evidence.** macOS 26.7.2 (`sysctl -a`, a probe of numbers, kinds, sizes and short buffers, a probe of every `fcntl` case)
+and XNU (`bsd/kern/kern_mib.c`, `kern_newsysctl.c`, `kern_descrip.c`, `bsd/dev/i386/sysctl.c`, `osfmk/i386/cpuid.c`).
+`darwinator/tests/c/sysctlfcntl.c` is one source for both systems: no failure on the Mac, none on darwinator (built
+without libSystem, and built on the Mac and run on pearOS with Apple's libSystem).  Apple's `/usr/sbin/sysctl` prints
+the values on pearOS.
+
+Found on the way: `user.*` has no name in XNU's kernel either (libc answers `CTL_USER`), so it was not a gap.  The number
+`{CTL_HW, HW_PAGESIZE}` answered 8 bytes, a Mac answers an `int`.  A short buffer now copies nothing (`ENOMEM`, length 0),
+or `ERANGE` for a 64 bit number that does not fit an `int`.
+
+**Not as on a Mac** (and what would close it):
+
+* `F_PREALLOCATE` answers as APFS but reserves nothing (it checks the free space): a later write can find the volume
+  full.  Needs blocks beyond the end of a file in the file system (UFS and ZFS have no such call).
+* `F_SETNOSIGPIPE` works on sockets only (`ENOTSUP` on a pipe).  Needs a per-file flag checked where `EPIPE` raises the signal.
+* `F_GETPROTECTIONCLASS` always answers class C (as the Mac VM does); there is no data protection.
+* `F_GLOBAL_NOCACHE` always answers 0 as the previous state.  `F_LOG2PHYS` only on UFS.  `F_GETPROTECTIONLEVEL`,
+  `F_TRANSFEREXTENTS`, `F_SPECULATIVE_READ`, `F_GETLKPID` are still unknown (`ENOTTY`).
+* `hw.cpufrequency` is the frequency of the time stamp counter, `hw.busfrequency` a fixed 100 MHz.  `hw.model` and
+  `hw.product` are `pearOS` (gap 20).  The comm page still has the fixed CPU family of a Skylake, `hw.cpufamily` reads
+  the processor (0 for one XNU does not know).
+* Not answered: listing a node (`sysctl -a`, `sysctl hw`: no `{0,2}` "next"), `vm.page_pageable_*`, `kern.aio*`,
+  `kern.corefile`, `kern.coredump`, `kern.bootuuid`, `kern.num_*`, `security.mac.amfi.*`, `machdep.pmap|memmap|xcpm|misc`.
+* arm64: only the values that need no CPUID.
 
 ## Appendix: numbers that have no entry
 
