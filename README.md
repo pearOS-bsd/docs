@@ -14,6 +14,7 @@ Start here:
 | [System Settings](development/SYSTEM-SETTINGS.md) | how it works and what ours does |
 | [System Integrity Protection](development/SIP.md) | what macOS protects, how pearOS does it, and its limits |
 | [ABI completeness](development/ABI-COMPLETENESS.md) | exported names each library defines |
+| [Kernel gaps](development/KERNEL-GAPS.md) | what the kernel still lacks against XNU, ordered by what blocks programs |
 | [Camera, privacy indicator](development/PRIVACY-INDICATOR.md) | camera access and the green dot |
 | [Development](development/) | all other documents |
 
