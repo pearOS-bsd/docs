@@ -193,6 +193,39 @@ Digital Color Meter, Grapher, Magnifier and Screenshot open (the Utilities were 
 processes are killed; close applications between launches. Replace the framework in a running session only by rebooting:
 copying over the mapped file kills processes.
 
+### 2027-01-01, second round (main 52afa9d)
+
+| Difference from macOS 26.7.2 | Change |
+|---|---|
+| Zone names in any spelling were accepted on a case-insensitive disk; `utc` made a zone | A name must be in the zone folder's spelling; `posixrules` and empty path parts are refused |
+| With abbreviations, `EST` gave the zone `EST` once that zone had been made | The abbreviation comes first (`America/New_York`) |
+| Cocoa domain errors: `(NSCocoaErrorDomain error 3840.)` | Apple registers a callback for the domain that calls the implementation of `-[NSError _retainedUserInfoCallBackForKey:]` (Foundation's texts); ours does the same |
+| `-[NSBlock performAfterDelay:]` missing | A global queue of the caller's quality of service, 2 ns at least |
+
+`tests/parity/spi13.c`; the parity job now gives the framework its `Resources`. Parity: 3407 of 3536 lines
+(`plist` 27/27, `tzname` 55/55, `spi13` 22/23: `PST` without abbreviations is a zone on macOS, NULL here).
+
+Still different and why: 85 encoding lines (CJK and a few other tables), collection and date descriptions of `types`,
+`__NSArray0`/`__NSDictionary0` and the tagged date (3 lines of `cls`, 1 of `collections`), some `spi2` preference value
+printing, `pasteboard` entitlement answers; `spi5`, `spi7` and `statdir` compare with a runner that lacks the names.
+
+Stubs: 128, of which binaries of macOS import 13: five `__CFStringTokenizer*` (Apple's are one-line calls of CoreNLP's
+`NLStringTokenizer*` on an object CoreFoundation keeps; ours keeps none), six of the notification registrar and
+`__CFXPreferencesDaemon_main` (server sides of daemons pearOS has its own of), the paste verification token.
+
+Booted dv26 VM, main 2e23161 plus a control run with the cache's CoreFoundation:
+
+* System Settings opens (General, Appearance). Desktop double click opens a text file in TextEdit; once the window
+  was `Untitled` instead of the file.
+* **Open gap, ours only:** a double click on an application in a Finder window (`/System/Applications/Utilities`:
+  Disk Utility, Console, Activity Monitor) selects it and starts nothing, with no exception, stub hit or crash. With
+  the cache's CoreFoundation, Activity Monitor starts from the same window. The cause is not known.
+* Seen with ours: `iconservicesagent` dies in `CSStore2::getStringCache` (a null store) and icons stop until Finder is
+  restarted; Finder died once in `+[_NSAutomaticFocusRing _invalidateAnimatedRingWithTimer:]`.
+* The image's `/System` and `/Users/Shared` are made again at each boot: AppKit's `*.data` and the linguistic data
+  have to be copied after **every** reboot, into `Resources` and `Versions/C/Resources`. Without them Finder and
+  TextEdit die with signal 10 in libunwind (the spell checker's nil URL exception is not delivered).
+
 ## Traps
 
 * In the 6.0 base nothing called `__CFInitialize` at load on the Mac paths, and `__CFTSDInitialize` made key 0; ours runs
