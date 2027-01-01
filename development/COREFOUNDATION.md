@@ -72,7 +72,8 @@ FreeBSD and runs both on a macOS runner.
    With Foundation loaded, about 110 are not answered by any superclass, nearly all private.
 4. Resolving a bookmark. Without the cache, resource values, the hidden flag and bookmarks of file URLs need
    CoreServicesInternal, which nothing provides.
-5. Encodings: Mac Japanese, Chinese, Korean, Tibetan, Keyboard Symbols, Shift JIS X0213, Big 5-E, Mac Mail Western.
+5. Encodings: 13 of 663 parity lines still differ (Mac Tibetan lossy text; the names of Shift JIS X0213 and GBK;
+   Korean 0x840, HZ and ISO 2022 details).
 6. Lossy conversion writes two `?` for an emoji in some eight-bit encodings where macOS writes one.
 7. `_CFStringValidateFormat` rejects two format pairs Apple accepts.
 8. Cloud and managed preference sources, sandbox containers, pasteboard approval dialogs and universal clipboard.
@@ -252,6 +253,31 @@ encodings; `__NSArray0`/`__NSDictionary0` for empty collections; dates are not t
 
 Test VM: the keyboard of the login window drops keys. `chmod 644` of the loginwindow executable and then ending it
 makes the session supervisor sign `alex` in with the GL server (`smbios.system.product=wsbsd-gl`).
+
+### 2027-01-01, fourth round
+
+| Difference | Change (evidence: macOS 26.7.2 Mac VM, CoreFoundation decompiled with Zword) |
+|---|---|
+| Empty and one-element collections | `__NSArray0`, `__NSDictionary0`, `__NSSingleObjectArrayI`, `__NSSingleEntryDictionaryI` where Apple gives them (`tests/parity/cls2.c`) |
+| Dates | `__NSTaggedDate` for the values Apple tags, else `__NSDate`; `distantPast`/`distantFuture` are `NSConstantDate`; `-hash` is the hash of the number |
+| CJK and other encodings | `src/CFPearTEC.c`: CarbonCore's Text Encoding Converter (loaded when needed, the `NoInit` entry points) is asked before ICU. For the encodings CF has tables for (`CFStringEncodingConverterFindBootstrap`) a lossy conversion writes one loss byte per UniChar, with no transliteration |
+| Seven exported variables missing | Added (`src/CFPearStubs.c`), with Apple's sizes and the two `cfprefsd` sandbox extension strings |
+
+Apple converts the encodings it has tables for with those tables; ours uses the Text Encoding Converter for them too.
+Parity on a GitHub Mac runner: 4649 of 4740 lines (Foundation variant), encodings 650/663.
+
+Crash hunting on a dv26 VM (darwinator 6e02e01):
+
+* Open panel: `DesktopServicesPriv` SIGSEGV reproduced with Cmd-O in TextEdit. `TNode::GetFullPOSIXPathDetails` runs
+  with a NULL node: `+[FIDSNode appContainersForContainerRoot:showAllFiles:showSystemFiles:]`, called from FinderKit's
+  `TContainerEnumerator::FinishLibraryPopulation`, gets a container root without a `TNode`. Why the root has none is
+  not known. The crash did not happen in the 2026-12-31 panel run.
+* `iconservicesagent` under `CSStore2::String::Find`: not seen in 16 logins.
+* Finder after Go, Utilities: not seen (one try). `/Applications/Utilities` does not exist on that image.
+* `lsd` died with SIGSEGV once in those logins; no stack.
+
+To find the image of a crash address: the shared cache is mapped with a slide (`procstat -v` of any process gives the
+start of its first `r-x` mapping of the cache, minus the cache base).
 
 ## Traps
 
