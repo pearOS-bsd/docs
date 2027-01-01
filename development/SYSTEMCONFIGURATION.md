@@ -212,22 +212,25 @@ State of 2027-01-01 (CFNetwork main 86aa403, macOS 26.7.2 as the reference):
 
 ### On a root without Apple's shared cache (2027-01-01)
 
-`NSURLSession` fetches HTTPS (TLS 1.2 and 1.3, server trust challenge) on the reef lab root with `kern.darwinator.use_cache=0`, with pearOS'
-CFNetwork, Security, SystemConfiguration, libcoretls and the Swift overlay build of Foundation.  The Swift overlay's string functions run too.
-It needed lab stand-ins that are not in any repository, so this is **not** a working product yet:
+`NSURLSession` fetches HTTPS (TLS 1.2 and 1.3, server trust challenge) on the reef lab root with `kern.darwinator.use_cache=0` and no stand-in
+library, and the Swift overlay's string functions run.  What the root needs, all pearOS':
 
-1. Security.framework links libraries that only Apple's cache has (libCoreEntitlements, libMobileGestalt, libmis, libboringssl, PCSC and others,
-   about 50 names) and `libcrypto.44`; SystemConfiguration and CFNetwork have IOKit, Network (`nw_*`) and `dns_async_*` names nothing provides.
-   The lab used a library that logs each call and returns 0, and a copy of `libcrypto.46` under the other name.
-2. Foundation does not re-export CFNetwork (`tools/build.py --apple-reexports` is off), so a program built against Apple's SDK does not find
-   `NSURLSession` in Foundation.  The test program was linked with a flat namespace.
-3. Reef's SystemConfiguration fails every connection (its reachability callback fires and CFNetwork ends the stream with `ENOTCONN`): pearOS'
-   framework has to be in the root.
-4. reef-frameworks' `libobjc.R` crashed at load with a CoreFoundation that defines `NSBlock` (fixed in `shim/libobjc.R.c`).
+| part | where |
+|---|---|
+| Security.framework, and the libraries it loads from Apple's cache on macOS (libCoreEntitlements, libMobileGestalt, AppleKeyStore, ...) | Security `framework/`, `libs/` |
+| IOKit.framework (Apple's IOKitUser) | IOKit `framework/` |
+| Network.framework (`nw_*`, `copyconninfo`) | CFNetwork `network/` |
+| SystemConfiguration.framework, CFNetwork.framework, libcoretls | their repositories |
+| Foundation that re-exports CFNetwork (`tools/build.py --reexport CFNetwork=...`) | Foundation, artifact `Foundation-reexport-x86_64` |
+| libresolv.9 | thirdparty cache-libs |
 
-The image builds the framework (iso `build.sh`) and uses it by default: `wsbsd_cfnetwork="own"` in `pearos.conf`, `"mac"` for the one of the cache.  Checked on
-the dv26 image with the framework of CI and the switch set by hand (that image is older than the switch): login window, desktop, TextEdit, Calculator,
-System Settings, Mail, Maps, Notes, Calendar, Reminders, Messages, Photos and Music start and have our framework mapped.  No image was built for this.
+`reef-frameworks/test/lab/build-root.sh` takes them as `OWN=folder`.
 
-urltest on pearOS: `protocol` and `download` equal macOS; `connection` differs only in how quote characters are printed.  The stall in
-`-[NSRunLoop runMode:beforeDate:]` seen before was the old darwinator module of the test VM, not a fault.
+Facts read from macOS 26.7.2 on the way (evidence: Network and Security in the dyld cache, the comparison tests in CI):
+
+- `nw_nat64_prefix_t` is `{ uint32_t length; uint8_t data[12]; }`, the length in bytes (4, 5, 6, 7, 8 or 12).
+- `nw_nat64_synthesize_v6` refuses 0/8, 127/8, 169.254/16, 192.0.0.0/29, 192.88.99/24, multicast and broadcast; the private ranges only behind the
+  well-known prefix 64:ff9b::/96.
+
+Open: Network.framework has only what SystemConfiguration binds (configd's `nw_resolver_config_*` and NAT64 prefix resolver are not in it);
+Foundation does not re-export `NSGZipDecoder` and `NSURLSessionStreamTask` (CFNetwork has no such classes yet).
