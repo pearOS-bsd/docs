@@ -85,15 +85,18 @@ loading, CFNetwork's).
   CoreFoundation), `textutil` text and info (the HTML reader's XPC service), `sips -g all` (crash, not analysed),
   `osascript` twice (no scripting component), `system_profiler` (our
   CoreFoundation's version dictionary has no `ShortVersionString`).
-* Applications: **none shows a window yet.** Two programs were followed on the Mac VM, one failure at a time:
-  * `tests/programs/attributed_window.swift` (a SwiftUI window with a styled `AttributedString`; Apple's frameworks
-    show it) now gets as far as looking a Foundation type up by name: the Swift runtime walks SwiftUI's protocol
-    conformances and crashes on one whose Foundation type ours does not have. SwiftUI names many of them (the format
-    styles among others), so this needs the whole set, not one more type.
-  * TextEdit passes its menu bar, the untitled document, the nib and TextKit layout and stops in AppKit's first display
-    cycle on another missing Swift type (not identified; the Mac VM rebooted while looking).
+* Applications: **TextEdit shows its window** with our Foundation (first program that does): 8 launches out of 8 drew
+  the untitled document and stayed alive. It is not yet usable: after it is made frontmost and typed into, it can still
+  end (a remote view's reply reaches `IMKClient` off the main thread; not analysed to the end).
+  * What it took, one failure at a time: the sort comparators and notification messages of swift-foundation (Swift
+    metadata AppKit names), `NSOrthography` C functions, `NSXPCEncoder` begin/finish (byte for byte), automatic
+    termination, the pre-10.6 property list methods, the volume URL and name of `NSURL`, a notification pool that does
+    not keep notes alive (`-[NSSet anyObject]` of CoreFoundation does), `NSExtension` discovery (no `pkd` on pearOS: no
+    extension is ever found) and the private `NSXPCConnection` methods ViewBridge sends.
+  * `tests/programs/attributed_window.swift` (a SwiftUI window with a styled `AttributedString`) was not retried: it
+    stopped on a Foundation type looked up by name (the format styles among others).
 
-  A test that only looks after 10 seconds reports such an application as running: check for a window.
+  A test that only looks after 10 seconds reports a crashed application as running: check for a window.
   Scripts in the agent's folder: `whosym.py` names the missing symbol behind a call to `0xbad4007`.
 
 `tools/measure/categories.m dump all` lists every method Apple's Foundation implements; `check` says which ones ours

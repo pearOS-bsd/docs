@@ -174,9 +174,31 @@ The third part (2026-12-31/2027-01-01; `cfnettest` section `cfhttp`, `urltest` s
 | `_CFNetServiceCreateFromServiceName` / `URL` | port -1; an empty domain becomes `.` |
 | HTTP/1.1, pearOS test | a 204 that names a body length ends the connection, so the late bytes are not read as the next answer |
 
-Run on pearOS dv26 (private VM): `session`, `private`, `request`, `response`, `delegate`, `cache`, `cached`, `stored`, `stream` equal.  Differences left there:
-client certificates fail with -9808 (`cert`), one proxy password case (`auth`), `keychain`/`keyread` and `nshost` not analysed; the `cfnettest` sections
-were not run on pearOS.
+### On pearOS (2027-01-01, image dv26, private VM; securityd, trustd, configd and mDNSResponder started, today's darwinator.ko of 2026-12-31)
+
+`framework/test/run-url-remote.sh` with all sections and `run.sh` (`cfnettest`) run there.  Against the Mac's lines, with `URLTEST_POKE` (see the run loop
+below): every `urltest` section equal except the ones in the table; `cfnettest` equal except `open` of a refused connect (`stream`) and the empty system
+proxy dictionary (`proxy`, the test system has no network preferences).
+
+| difference | cause | owner |
+|---|---|---|
+| client certificates -9808 (`cert`) | the test system's daemons were not running in that session: with securityd and trustd started by the stack, no difference | test setup |
+| one proxy password case timed out (`auth`) | a refused CONNECT leaves the CF socket stream halted but "readable" and "writable"; `CFNLink` read it before looking at the CONNECT answer and blocked | CFNetwork, fixed |
+| `connection` and `download` hung | `CFRunLoopRunInMode` with only its time-out to wait for sometimes never returns (reproducer `framework/test/runloop_stall.c`; macOS: 3000 of 3000 passes return). Dispatch timers, `mk_timer` and port sets work when tested alone | **open: darwinator or libdispatch; affects every program** |
+| `open 0 0` for a refused connect (`stream`) | FreeBSD refused a non-blocking loopback connect inside `connect()` (211 of 2000); XNU answers `EINPROGRESS` (2000 of 2000) | darwinator, fixed (branch `fix/connect-refused`) |
+| `keychain`, `keyread`: `SecItemAdd` -60008 | no authd and no secd on that test system | test setup |
+| `nshost` | names listed without any interface address; `localizedName` without a computer name is the host name | CFNetwork, fixed |
+
+Not run on pearOS: `netservice`.
+
+### What still blocks CFNetwork from being the default
+
+1. Names: of 522 names that other images of the shared cache import from CFNetwork, 203 are not defined (Network.framework binds 59 of them, WebCore 30,
+   VideoSubscriberAccount 24, Foundation 22).  A missing name stops every program that loads such an image.  529 of 953 exports are defined.
+2. Foundation, WebKit and Network use private classes and `_CFURL*` / `_CFHTTP*` objects of CFNetwork; our URL classes have none of that interface.
+3. Features a desktop uses: HSTS storage (trustd), resume data and background sessions (nsurlsessiond), WebSocket, Brotli, NTLM and Negotiate, HTTP/3.
+4. The run loop time-out above (not CFNetwork's, but our loading code and its callers depend on run loops).
+5. Not done at all: no image with our framework has been built or booted with it in place of Apple's.
 
 Private names: programs of macOS that pearOS takes (nsurlsessiond, sharingd and others) import names we do not define; 28 are left (the HTTP server
 `__CFHTTPServer*`, resume data of background downloads, the NSURLSession task-info and XPC classes, `_NSHSTSStorage`, the public-suffix host
