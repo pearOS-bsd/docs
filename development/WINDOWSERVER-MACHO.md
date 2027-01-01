@@ -102,7 +102,7 @@ WindowServer is 11,300 lines of C, the SkyLight server code it compiles 7,400.
 | transport | Unix sockets, translated from Mach messages by `d/darwin/wsbridge` | registers the Mac's services itself and answers MIG; `wsbridge` goes away.  This is the main gain.  Not probed |
 | GL compositor and GPU glass (`compositor_gl.c`, `glass_gpu.c`: EGL, GBM, GLSL) | Mesa ELF libraries in process | cannot load in a Mach-O process.  Either Metal (as Apple's WindowServer does) or drawing commands to the bridge |
 | display: KMS, console framebuffer, hotplug, hardware cursor, VT switching | in process | bridge: new requests (modes, cursor, hotplug event, VT release/acquire) |
-| input: evdev, touchpad, XKB | in process | bridge forwards events; later IOHIDSystem in darwinator, as the Mac's hidd |
+| input: evdev, touchpad, XKB | in process | HID event system hosted by the server, devices as virtual services ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md)); later IOHIDEventService nodes in darwinator |
 | VNC server, Capsicum sandbox | in process | VNC: portable; sandbox: on the bridge, the Mach-O side gets the Mac's sandbox work |
 | window surfaces | POSIX shm, IOSurface | IOSurface by Mach port (exists) |
 
@@ -200,13 +200,13 @@ The FreeBSD WindowServer stays the default.  The Mach-O one is built apart and p
 | 2 | display through a FreeBSD helper (`WindowServerDisplay`, `-b bridge`) | done for picture and pointer plane |
 | 3 | client connections as on the Mac | not started: programs of the Mac still come through `wsbridge`; the server does not register `com.apple.windowserver.active` itself |
 | 4 | compositor on Metal | not started: software compositor only |
-| 5 | input (keyboard, mouse, touchpad), console switching | not started: only events injected over the protocol work |
+| 5 | input (keyboard, mouse, touchpad), console switching | input done through the HID event system ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md)); console switching not started |
 | 6 | glass | not started: no GPU glass; Apple's shaders come with the Metal compositor |
 
 ![the desktop of pearOS on the Mach-O WindowServer](windowserver-macho-desktop.png)
 
 *pearOS test VM (virtio-gpu, KMS): login and desktop drawn by the Mach-O WindowServer into the scan-out buffers that `WindowServerDisplay`
-shares with it.  The sign-in was typed with `wsclick` / `wskey`: there is no hardware input yet.*
+shares with it.  The sign-in was typed with `wsclick` / `wskey`: the picture is older than the hardware input.*
 
 **Stage 1.**  The code needed few changes: who is at the other end of a socket and what program a process is moved to `src/peer.c` (FreeBSD
 sysctl, Darwin libproc), and darwinator answers `LOCAL_PEERPID` (FreeBSD has `LOCAL_CREDS` under that number, so the process was 0).
