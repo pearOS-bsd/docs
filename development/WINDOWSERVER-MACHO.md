@@ -192,7 +192,8 @@ Missing before it could be the image's default:
 
 ## The move, stage by stage (started 2027-01-01)
 
-The FreeBSD WindowServer stays the default.  The Mach-O one is built apart and put in place by hand.
+The FreeBSD WindowServer stays the default.  The image builds the Mach-O one too (`wsbsd_windowserver="macho"` in `/etc/pearos.conf`, for development).  It is not the
+default because it has no input at the login window ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md), "In the image").
 
 | stage | what | state |
 |---|---|---|
@@ -200,7 +201,7 @@ The FreeBSD WindowServer stays the default.  The Mach-O one is built apart and p
 | 2 | display through a FreeBSD helper (`WindowServerDisplay`, `-b bridge`) | done for picture and pointer plane |
 | 3 | client connections as on the Mac | not started: programs of the Mac still come through `wsbridge`; the server does not register `com.apple.windowserver.active` itself |
 | 4 | compositor on Metal | not started: software compositor only |
-| 5 | input (keyboard, mouse, touchpad), console switching | input done through the HID event system ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md)); console switching not started |
+| 5 | input (keyboard, mouse, touchpad), console switching | input done through the HID event system ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md)); console switching done in the display helper (not tried from the keyboard) |
 | 6 | glass | not started: no GPU glass; Apple's shaders come with the Metal compositor |
 
 ![the desktop of pearOS on the Mach-O WindowServer](windowserver-macho-desktop.png)

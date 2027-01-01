@@ -24,19 +24,50 @@ The Mach-O WindowServer ([WINDOWSERVER-MACHO.md](WINDOWSERVER-MACHO.md)) takes t
 * **`hid_input.c`** (WindowServer): opens the event system and turns its events back into the server's input (modifiers, caps lock, pointer acceleration).  It is signed with
   the entitlements in `src/WindowServer.entitlements`; without them Apple's clients refuse the server.
 * **The name.** `com.apple.iohideventsystem` belongs to the window server.  Where the Mach-O server is the window server, `hid-stub` (which holds the name for the FreeBSD
-  server) must not run, and `pear-hid-evdev` is started by `IOKit/hid-evdev/launchd/com.pearos.hid-evdev.plist`.  The image does neither yet.
+  server) must not run, and `pear-hid-evdev` is started by `IOKit/hid-evdev/launchd/com.pearos.hid-evdev.plist` (the image: see below).
+
+## Scroll phases, gestures and the HID event in CGEvents
+
+Translation observed on macOS 26.7.2 (a virtual service dispatching events, a listen-only `CGEventTap` reading them).
+
+| HID event | CGEvent |
+|---|---|
+| scroll, units in lines | type 22, delta = -HID (natural scrolling), 10 points a line, field 99 = the HID phase (1, 2, 4, 8, 128) |
+| scroll momentum 1, 2, 4 | field 123 = 2, 1, 3 (CG: 1 begin, 2 continue, 3 end) |
+| scale (type 7), rotation (type 5) | type 29, field 110 = 8 / 5, field 132 = phase, value in field 113 (magnification) / 114 (degrees) |
+| any of them | the event record carries the IOHIDEvent: tag `(length << 16) | 0x106d` after field 107, then the `IOHIDEventCreateData` bytes |
+
+The two-finger recogniser and the momentum are in `IOKit/hid-evdev/touchpad.c`.  `WindowServer/test/mac/hid_record_probe.m` (CI, macOS) checks that Apple's CoreGraphics reads
+the records and returns the attached event.  Delivery of these events to a running Mac application on pearOS is not checked yet.
+
+## Console switching
+
+Ctrl+Option+F1..F12 reach `hid_input.c`, which asks `WindowServerDisplay` (option `-v /dev/ttyv0`) to switch: the helper owns the display and the vt, pauses KMS on leave and
+resumes on return.  Checked in the test VM with `vidcontrol -s` (console on leave, the picture back on return); not from the keyboard.
+
+## In the image
+
+`iso/build.sh` builds the Mach-O server (`WindowServer/macho-bsd.sh`), the display helpers and `pear-hid-evdev` (`IOKit/hid-evdev/build-bsd.sh`) into
+`/usr/libexec/pearos/wsmacho`.  `wsbsd_windowserver` in `/etc/pearos.conf` selects the server: `native` (default) or `macho`.  With `macho` no `hid-stub` runs, and when the
+Mach-O server does not come up the FreeBSD one is started.
+
+**`macho` is not the default because it has no input.**  At the login window no launchd serves the Mach bootstrap (`launchd-mach` starts with the session), so the driver
+cannot find the HID event system.  `pear-hid-evdev` run by hand says `no HID event system`.  Needed before the switch:
+
+1. a Mach bootstrap before the window server starts, which stays when the session starts (or the server registers the HID event system again with each new launchd);
+2. `pear-hid-evdev` started with the window server, not with the session;
+3. GPU glass (the Metal compositor), and service registration without `wsbridge`.
 
 ## Tested
 
-* `IOKit/hid-evdev/build.sh` (macOS, also CI `hid-evdev`): evdev reports in, Apple's IOKit events out (keys, repeat, motion, buttons, wheel, tablet, touchpad tap).
-* pearOS test VM (2027-01-01), Mach-O WindowServer with the memory display: keys, modifiers, caps lock, mouse motion, button and wheel typed through the QEMU monitor
-  reach the server (`WSD_INPUT_LOG=1` prints them); an absolute pointer event sent through a virtual service arrives at its position; driver started before and after
-  the server.
+* `IOKit/hid-evdev/build.sh` (macOS, also CI `hid-evdev`): evdev reports in, Apple's IOKit events out (keys, repeat, motion, buttons, wheel, tablet, touchpad tap, two-finger
+  scroll, momentum, pinch).
+* pearOS test VM (2027-01-01), Mach-O WindowServer with the memory display and a Mach launchd running: keys, modifiers, caps lock, mouse motion, button and wheel typed
+  through the QEMU monitor reach the server (`WSD_INPUT_LOG=1` prints them); an absolute pointer event sent through a virtual service arrives at its position.
+* Normal boot of the test VM with `macho`: login window drawn through KMS, no input (above).  With `native`: login and desktop work.
 
 ## Missing
 
-* The events do not carry the HID event to applications: WindowServer makes its own CGEvents from them (the Mac's translator attaches the IOHIDEvent).
-* No hardware scroll phases or momentum, no gesture events: touchpad gestures are still sent as key chords and notched scrolling, as the FreeBSD server does.
-* Keyboard LEDs (caps lock), key repeat by the event system, keyboard layouts other than what the server already does.
+* Keyboard LEDs (caps lock), key repeat by the event system.
 * `IOHIDEventService` nodes in darwinator's IORegistry with a user client, as the kernel drivers of a Mac: programs that match devices with `IOHIDManager` see nothing.
-* A real touchpad, and a KMS display, were not tried.
+* The accelerated scroll values of fields 177 and 178.  A real touchpad was not tried.
