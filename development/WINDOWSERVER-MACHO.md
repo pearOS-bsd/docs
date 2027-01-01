@@ -190,6 +190,48 @@ Missing before it could be the image's default:
 - not tried: the window server using it, CAMetalLayer on screen, RenderBox / SwiftUI drawing, a real application; the image would need
   the program, libGL/libOpenGL and the translator's source compiler (60 MB).
 
+### The 11 ms floor, and the compositor on Metal (2027-01-02)
+
+The floor is QEMU's (8.2.2, virglrenderer 1.0.0) timer for virgl fences.  Median of 200 waits in the guest, ms: 64x64 `glFinish` 11.3, a
+polled fence 11.1, a polled fence while another thread queues small commands 4.4; 1920x1080 11.4 / 11.6 / 3.1.  The helper now queues such
+commands while it waits (`gl/README.md`).
+
+`glasspic`, same program and inputs, same host (load 14 to 21), median ms of 60 or 100 frames, range of the runs:
+
+| glass | Mac VM | pearOS, no kick | pearOS, kick |
+|---|---|---|---|
+| 400x300 | 5.9 to 7.5 | 12.4 to 16.2 | 4.5 to 10.0 |
+| 1920x1080 | 13.2 to 13.6 | 16.9 to 24.6 | 15.7 to 21.8 |
+
+At 400x300 pearOS is about level with the Mac VM; at 1080p it is still slower.  The runs vary a lot (the host was busy).
+
+The Mach-O WindowServer has a compositor on Metal (`src/compositor_metal.m`, shaders `src/compositor.metal`), chosen with
+`WSD_COMPOSITOR=metal`; the software compositor stays the default and draws what the Metal one does not (screen-wide effects, glass with no
+`glassBackground` parameters).  `test/metal_compare` draws the same scenes with both.  Metal against software on the Mac VM: blur max 3; plain
+differs on 0.07 % of the pixels (edges of the rotated window).  pearOS over OpenGL against the Mac VM's Metal pictures: max 1.  Glass differs
+from the software path on purpose: the Metal one runs QuartzCore's shaders.
+
+`metal_compare`, mean frame ms, 30 frames, two runs (pearOS: helper with the kick):
+
+| scene | Mac VM, Metal | pearOS, Metal | pearOS, software |
+|---|---|---|---|
+| 8 windows moving | 37 to 44 | 31 | 42 to 49 |
+| small damage | 21 to 29 | 8 | 4 |
+| glass, a window moving below | 28 to 35 | 33 | 163 to 200 |
+
+Small damage is slower on Metal than in software on both systems: one command buffer costs more than the copy.  The kick did not change these
+frame times beyond the noise of the runs.
+
+**The desktop** (test VM, login window, sign-in, Finder, Dock, widgets) draws with the Metal compositor.  It is not fast yet: over 119
+frames of clicking on the desktop the median frame took 180 ms, almost all of it before the commit (encode: 5 ms at the 10th percentile,
+282 ms at the 90th; wait 43 ms and copy 2 ms on average).  Where that time goes is not measured.  Software frames of the same desktop were
+not timed.
+
+The image's Mach-O server is built on FreeBSD (`macho-sources`) and has no Metal compositor: only the build on macOS (`make macho`) has it.
+
+Open: shared buffers and IOSurfaces are still copied around each command buffer (virgl has no persistent mapping; real zero copy needs
+virtio-gpu blob resources), commits are not pipelined, the glass luminance is not reported back from the Metal path.
+
 ## The move, stage by stage (started 2027-01-01)
 
 The FreeBSD WindowServer stays the default.  The image builds the Mach-O one too (`wsbsd_windowserver="macho"` in `/etc/pearos.conf`, for development).  It is not the
@@ -200,9 +242,9 @@ default because it has no input at the login window ([WINDOWSERVER-INPUT.md](WIN
 | 1 | portable core (server, SkyLight handlers, software compositor) as x86_64 Mach-O | done: `make macho`, `test/macho/` |
 | 2 | display through a FreeBSD helper (`WindowServerDisplay`, `-b bridge`) | done for picture and pointer plane |
 | 3 | client connections as on the Mac | not started: programs of the Mac still come through `wsbridge`; the server does not register `com.apple.windowserver.active` itself |
-| 4 | compositor on Metal | not started: software compositor only |
+| 4 | compositor on Metal | done behind `WSD_COMPOSITOR=metal`; software is the default and the fallback |
 | 5 | input (keyboard, mouse, touchpad), console switching | input done through the HID event system ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md)); console switching done in the display helper (not tried from the keyboard) |
-| 6 | glass | not started: no GPU glass; Apple's shaders come with the Metal compositor |
+| 6 | glass | QuartzCore's glass shaders in the Metal compositor |
 
 ![the desktop of pearOS on the Mach-O WindowServer](windowserver-macho-desktop.png)
 
