@@ -395,3 +395,6 @@ Our CoreText beside it does not load yet: UIFoundation's `NSATSGlyphStorage` is 
 that ours does not export, so libobjc stops.  CoreText needs the same import list and stubs.
 
 Not tried on pearOS: the apps do not start on macOS yet.
+
+CoreGraphics PR 9 merged, CI green on both architectures.  It also fixed the object base: the last classes read past
+the tables of CF callbacks (a crash on arm64).
