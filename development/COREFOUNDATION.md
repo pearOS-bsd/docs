@@ -226,6 +226,33 @@ Booted dv26 VM, main 2e23161 plus a control run with the cache's CoreFoundation:
   have to be copied after **every** reboot, into `Resources` and `Versions/C/Resources`. Without them Finder and
   TextEdit die with signal 10 in libunwind (the spell checker's nil URL exception is not delivered).
 
+### 2027-01-01, third round (main 0e28c52)
+
+| Difference or symptom | Change |
+|---|---|
+| Double click on an application in a Finder window started nothing | `_NSURLIsApplicationKey` had the text `NSURLIsApplicationKey`, so CoreServicesInternal answered nil. Canonical path, label colour, effective and custom icon keys had wrong texts too. `tests/parity/constants.c` compares the text of every exported string constant with macOS (`constants.txt` names the symbols) |
+| Five tokenizer stubs | One call each of CoreNLP's tokenizer, as Apple's: the CF object keeps one `NLStringTokenizer` made at the first private call (`tests/parity/spi15.c`) |
+| `CFCopyDescription` and `%@` of arrays, dictionaries and dates | Concrete arrays, dictionaries and dates answer their `-description` |
+| EUC-JP converted nothing but ASCII | The `windows-51932` alias opens no converter; the ICU name is used |
+| ISO 2022-KR and HZ started with ICU's designation | Removed, as macOS |
+
+Parity on a GitHub Mac runner: 4542 of 4702 lines (Foundation variant). Of the 41 constant lines that differ there,
+those seen are names the older runner does not have; on macOS 26.7.2 all string constants matched, and 7 symbols of
+Apple's are not exported by ours (`kCFPreferencesSandboxExtensionRead`/`Write`, `__CFPasteboardSetupLock`,
+`__CFPBSPSRL`, `__CFPrefsTestingFlags`, `__CFPrefsTestingCloudConfigurationOverrideURL`, `_kCFXNotificationEmptyHandler`).
+
+Booted dv26 VM with darwinator of 6e02e01: double click opens Audio MIDI Setup from a Finder window; a desktop double
+click opens `Notes.txt` in TextEdit (the file, not Untitled). Seen once each, not reproduced: Finder SIGSEGV in
+libobjc right after Go, Utilities; `iconservicesagent` SIGSEGV at login under `CSStore2::String::Find` (called from
+`_LSDatabaseGetStringForCFString`). The focus-ring timer crash was not seen. The open panel service dies in
+`DesktopServicesPriv`, as it does with Apple's library.
+
+Still different: Mac Japanese, Chinese, Korean, Tibetan, Keyboard Symbols, Big 5-E, Shift JIS X0213 and Mac Mail Western
+encodings; `__NSArray0`/`__NSDictionary0` for empty collections; dates are not tagged (class name and `-hash`).
+
+Test VM: the keyboard of the login window drops keys. `chmod 644` of the loginwindow executable and then ending it
+makes the session supervisor sign `alex` in with the GL server (`smbios.system.product=wsbsd-gl`).
+
 ## Traps
 
 * In the 6.0 base nothing called `__CFInitialize` at load on the Mac paths, and `__CFTSDInitialize` made key 0; ours runs
