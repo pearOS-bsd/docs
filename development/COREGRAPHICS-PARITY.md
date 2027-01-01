@@ -309,3 +309,27 @@ Still imported by programs and missing (public): `CGColorSpaceCreateWithPlatform
 `CGContextDrawImageApplyingToneMapping`, `CGPathCreateCopyByDashingPath`, `CGColorConversionInfoCreateForToneMapping`,
 `CGConvertColorDataWithFormat`, `CGFontCreateWithPlatformFont`, `CGGradientGetContentHeadroom`,
 `CGPDFContextSetIDTree`, `CGPDFContextSetParentTree`; about 60 without a header remain.  Not run on pearOS this round.
+
+## Round 14 (2027-01-01): compositing, partly covered pixels, shadows with blend modes
+
+Sections `blend` of the differential test (28 modes, RGBA, gray, gray with alpha; full, half, quarter and 0.75 x 0.75
+coverage; shadows sharp and blurred), macOS 26.7.2.  All of it is integer arithmetic in Apple's code; ours does the
+same (`src/CGBlend.c`, `blend_px`).
+
+| question | what Apple does (x86_64) |
+|---|---|
+| rounding, RGB | Normal and Copy with coverage: `(A + (A>>8) + B + (B>>8) + 2) >> 8`; opaque black rounds with 1 and takes the coverage as its alpha term |
+| rounding, other modes | the source is first scaled, `p - round(p * (255 - cov) / 255)`, then the integer mode function |
+| rounding, gray and gray with alpha | every division rounds down |
+| coverage | rectangles: 255ths; rectangle lists (`CGContextFillRects`) and `CGContextStrokeRect`: 256ths, as paths |
+| gray with alpha, quirks | burn, exclusion, plus darker and plus lighter take the low byte of source x coverage; destination over on full pixels weighs the source by its own alpha and wraps around; hue, saturation and colour keep the backdrop gray, with an alpha not divided by 255 |
+| shadows | the blurred alpha is the coverage of the shadow colour, composited with the object's blend mode; with a shadow set, shadow and object are drawn through the coverage routines even at full coverage |
+
+Evidence (addresses of the shared cache): `CGSColorMaskCopyARGB8888` 0x7ff8097a81fe, `argb32_mark_constcolormask`
+0x7ff80993b7b8, `argb32_mark_constmask` 0x7ff8097eb76b (jump table 0x7ff8097ec97c), `W8_mark_constmask`
+0x7ff8097d6df5, `GRAYa8_mark_constmask` 0x7ff80980b299 (jump table 0x7ff80980cbb8), gray non-separable functions
+0x7ff809989a1c to 0x7ff809989f78.
+
+Result: on x86_64 every line of `blend` and of the sharp shadows matches.  Left: blurred shadows differ by one step in
+places (Apple's blur arithmetic is not reproduced yet), one pixel of `clip.v2.m1`, and on arm64 Normal with partial
+coverage rounds differently from x86_64 (ours follows x86_64).
