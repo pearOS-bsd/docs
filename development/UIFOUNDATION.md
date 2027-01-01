@@ -1,7 +1,8 @@
 # UIFoundation: our own text system
 
 Repository `pearOS-bsd/UIFoundation`.  Goal (point 16 of [LIST-18.md](LIST-18.md)): the desktop without Apple's
-UIFoundation.  Not used by the image yet: `/open/AppKit` still takes UIFoundation from the cache.
+UIFoundation.  Not used by the image yet.  `open/build-appkit.sh` (the Mac-built `/open/AppKit`) builds and re-exports
+ours when the sources are in the tree; `build-appkit-bsd.sh` (the build on FreeBSD) still takes the cache's.
 
 ## Demand
 
@@ -41,7 +42,17 @@ selector name does not say which class it is sent to, so these overstate.
   positions, hit testing, pixels).  Contiguous layout only; no exclusion paths, temporary attributes, custom
   typesetter or delegate calls.
 * `NSShadow`, attachments in layout and drawing, RTF reading and writing: 107 lines of `test/rich_probe.m`; the RTF
-  written is byte for byte Apple's for the probe's cases.  No RTFD, tables, lists, HTML or office formats.
+  written is byte for byte Apple's for the probe's cases.  No HTML or office formats.
+* TextKit 2 (`NSTextContentStorage`, `NSTextLayoutManager`, layout and line fragments, segments, selections and caret
+  navigation, viewport controller): 239 lines of `test/textkit2_probe.m`, drawing hashes included.  No rendering
+  attributes, exclusion paths or incremental layout; navigation is for left-to-right text; interaction anchors and
+  modifiers are minimal.
+* RTF and RTFD with lists (one nested level probed) and tables, attachments in files and wrappers, table layout in
+  TextKit 1, the ranges of blocks and lists, the non-contiguous layout questions: 240 lines of `test/rtfd_probe.m`.
+  Layout itself is always whole: with non-contiguous layout allowed only the answers about what is laid out follow
+  Apple's.  Tables: one level, equal or percentage columns; no row spans, cell drawing or vertical alignment.  In a
+  percentage column that has a neighbour to its right the border width is taken from the content: this rule fits
+  the measured case and was not read from Apple's code.
 * Earlier: `NSTextStorage`, paragraph styles, tabs, lists, table classes ([APPKIT-SAME-AS-APPLE.md](APPKIT-SAME-AS-APPLE.md)).
 
 Known differences, not in the probes: how much a truncated line is tightened; underlines do not skip descenders; no
@@ -70,7 +81,19 @@ Found and fixed on the way:
 To test a replacement CoreFoundation on the image, mount an empty tmpfs over `/System/Library/Frameworks` and `PrivateFrameworks`: with
 `DYLD_FRAMEWORK_PATH` dyld looks at the disk, where the ELF frameworks of GNUstep sit at the Mac's paths, and stops.
 
+### With `/open/AppKit` linked against ours
+
+2027-01-01, round 4: `open/build-appkit.sh` builds `src/` as `/open/UIFoundation`, re-exports it from `/open/AppKit` and
+leaves out of AppKit the classes it has; `open-patch.py` points programs that link UIFoundation to it.  Built on the Mac,
+run on a booted pearOS (dv26), Apple's probe programs against ours on the same machine: font, string drawing, layout and
+TextKit 2 equal; rich text differs in 4 diff lines (the colour table: `NSColor redColor` of the open AppKit is not in the
+same colour space); the RTFD probe is equal for its first 210 lines, after which Apple's binary stops with SIGBUS on
+pearOS (cause not examined) and ours runs to the end.  `hello` and `win` from `tests/open-programs` show their windows
+and text on the running WindowServer with our library mapped.  `/open` is read-only on the image: the test mounted a
+tmpfs over it.
+
 ## Next, by demand
 
-TextKit 2 (`NSTextLayoutManager`, `NSTextContentStorage`), RTFD, tables and lists in layout and RTF, non-contiguous layout, the `UIFont` side of the
-fonts, then linking `/open/AppKit` against this library instead of the cache's.
+The `UIFont` side of the fonts, the remainder of the classes Apple's AppKit imports
+(`NSTypesetter`, `NSStringDrawingTextStorage`, `_NSAttributeRun`, `UINibDecoder`), the gaps listed above,
+`build-appkit-bsd.sh`, then putting the linked pair into the image.
