@@ -248,10 +248,28 @@ Measured on macOS 26.7.2, sections `pdfoutline` and `colorconversion` of the dif
 | `CGColorConversionInfoCreate` | `NULL` for no source, the same space twice, a pattern or a device space; a missing destination still gives an object |
 | `ConvertData` | RGB ends only (a gray or CMYK end returns false, a gray space in the middle of a list works); premultiplied colour is divided out and clamped to 0..1 first; skipped bytes are written as 0 |
 
-Path boolean operations (not done).  Apple's CoreGraphics uses ClipperLib (Boost licence) inside:
-`CGPathCreateCopyByUnioningPath` and its siblings reach `pathCreateCopyByClippingWithPath(ClipperLib::ClipType, ...)`,
-and `CGPathRandomAccess` splits curves for it and rebuilds them from the result.  The same output needs ClipperLib in
-`upstream/` and that curve bookkeeping (about 15 KB of machine code) rewritten.
-
 Not done: `CGColorConversionInfoCreateForToneMapping`, `CGPDFContextSetIDTree`, `SetParentTree`,
 `SetPageTagStructureTree`.
+
+## Round 12 (2027-01-01): CGPath boolean operations and normalizing
+
+Section `boolean` of the differential test, macOS 26.7.2.  Apple's CoreGraphics clips with ClipperLib 6.4.2 (Boost
+licence) on an integer grid and rebuilds the curves itself; ours does the same (`upstream/clipper` unmodified,
+`src/clipper` with the changes).
+
+| question | what Apple does |
+|---|---|
+| grid | integers, scale 1063256064 / max(width, height), centred on the union of the control point boxes |
+| curves | forward differences into segments; every point carries two (subpath, parameter) pairs |
+| result | the parameter ranges of the source are found again and each curve piece is cut by blossoming; collinear lines are joined |
+| ClipperLib | `PreserveCollinear`; the Z callback runs for every crossing; a dropped duplicate point hands its pairs on |
+| arithmetic | arm64 fuses multiply-add, x86_64 does not |
+
+Evidence (x86_64 addresses of the shared cache): `pathCreateCopyByClippingWithPath` 0x7ff8099aaeb8, `clip`
+0x7ff8099aa8da, `clipper_transform_for_bounds` 0x7ff8099aa435, `clipper_paths_for_subpath_range` 0x7ff809b83e90,
+`state_at_point` 0x7ff809b849b6, `recreate_path_from_clipper` 0x7ff809b84c42, `append_range_to_path` 0x7ff809b81eac,
+`CGPathOutputFiltering add_line_to_point` 0x7ff809b81982, `ClipperLib::AddOutPt` 0x7ff80995b488.
+
+Differences left: rounding noise near 1e-16 for paths built with `CGPathCreateWithRoundedRect` (listed in the known
+differences).  Not done: the line operations (`CGPathCreateCopyOfLineBy...`), `CGPathCreateSeparateComponents`,
+`CGPathCreateCopyByFlattening`.
