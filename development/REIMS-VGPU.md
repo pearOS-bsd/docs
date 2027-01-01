@@ -1,0 +1,74 @@
+# reims-vgpu as the GPU of the pearOS VM: probe
+
+Status 2027-01-01: **compute runs from the pearOS guest on the host's GPU.  Metal does not use the device yet.**
+
+Source looked at: [steelbrain/reims-vgpu](https://github.com/steelbrain/reims-vgpu) `8188685`, licence
+`GPL-2.0-or-later OR LGPL-3.0-or-later`.  No code of it is in any pearOS repository.  The probe program links its guest
+sources in place and stays private; it is a derivative work and may only be published under that licence.
+
+## What was run
+
+- pearOS test image, 4 vCPU, 4 GB, on the reims QEMU with `-device reims-graphics-pci` beside `virtio-vga`, guest memory
+  from `memory-backend-memfd` with `share=on`, `max-ram-below-4g=1G`.
+- The guest sees `vgapci0`, `1234:5247`: BAR 0 registers (4 KiB), BAR 2 region (1 GiB), BAR 4 doorbell pages (4 MiB).
+- A **FreeBSD userland process** (no kernel module) maps BAR 0 and BAR 2 with `PCIOCBARMMAP` on `/dev/pci`, builds the
+  messages with the bundle's own `RgfxSerializer` / `RgfxEncoder`, and polls the completion rings.  It loads a
+  `.metallib`, makes a compute pipeline, two shared buffers and a queue, and dispatches 1M threads.
+- Host: Intel Iris Xe (TGL GT2).  Result: all 1,048,576 words right.
+
+| submit to completion, 300 runs, two passes (ms) | median | p90 | min | GPU time |
+|---|---|---|---|---|
+| empty command buffer | 0.05, 0.09 | 0.16, 1.12 | 0.04 | 0 |
+| 64 threads | 1.2, 1.0 | 3.2, 3.8 | 0.28 | 0.045 |
+| 1M threads, 4 MiB | 2.9, 3.0 | 4.5, 5.0 | 0.93 | 1.85 |
+
+The laptop was loaded (load about 13, a Mac VM and two other VMs on the same GPU).  The probe busy-polls; a driver that
+sleeps until an interrupt will be slower.  Over virgl a command buffer costs at least about 11 ms
+([WINDOWSERVER-MACHO.md](WINDOWSERVER-MACHO.md)).
+
+**Not measured:** a render pass, a frame on screen, any comparison of the same workload with the Mac VM.  The Mac VM uses
+the same device and host library, so its GPU times are the level to expect, not a level pearOS has beaten.
+
+## What Apple's Metal needs to load the reims bundle
+
+The bundle (`/Library/GPUBundles/reims-graphics.bundle`, class `RgfxMetalDevice`) is a subclass of Apple's private
+`IOGPUMetalDevice`.  `PearMetalDriver` is a subclass of `MTLIOAccelDevice` instead and needs no kernel driver.
+
+| need (from the kext's source) | pearOS today |
+|---|---|
+| IORegistry: `IOAccelerator` node with `MetalPluginName` = `reims-graphics`, `MetalPluginClassName` = `RgfxMetalDevice` | the mechanism exists (`darwinator/src/mach_ipc.c`, node `pear-gpu`) |
+| user client type 5 (IOGPU base): selector 2 returns exactly 536 bytes, selector 0 exactly 64 | **missing**: every method of an unknown user client returns 16 zero bytes, so the base returns nil |
+| user client type `'RGFX'`: features (3), device info (0x10b), open context (0x100), alloc/free (0x101, 0x102), queues (0x103, 0x104), submit (0x105), resource ids (0x106), wait (0x107), doorbell (0), surface blocks (0x109, 8, 9, 0x10c) | **missing**: `io_service_open` ignores the type; only IOSurfaceRoot and AppleKeyStore have real methods |
+| the context's window: part of BAR 2 mapped into the process, plus its doorbell page | **missing** for a PCI BAR |
+| IOSurface: one shared block per plane, CPU lock seeds, optionally the surface's guest pages in place | darwinator's IOSurface has none of these hooks; the copy path should be enough to start |
+| user client type 4 (display pipe) | only for display; not needed for compute and off-screen render |
+
+Whether `IOGPUMetalDevice` makes further calls on pearOS is not known: it was not run.  The bundle builds only on a Mac
+(`make -C guest/bundle`); upstream carries it inside `RgfxGate.kext`.
+
+## Two ways to use it
+
+1. **A helper behind `PearMetalDriver`'s socket** (as `gl/` does for OpenGL): a FreeBSD program drives the device as the
+   probe does.  No kernel work, no IOGPU.  Only the Metal that `PearMetalDriver` forwards; surfaces are copied through
+   the region.  Needs the translation of the socket protocol to the serialiser and encoder, and a screen path.
+   Estimate: 2 to 4 agent sessions to a window server frame.
+2. **Their bundle under Apple's Metal**, as on their Mac guest: a FreeBSD driver for `1234:5247` (PCI, MSI-X, control
+   ring, blocks, contexts, queues, mapping into the process, sleep until completion) and the two user clients in
+   darwinator.  Their kext is large, but display, OpenGL, video and in-place surfaces can be left out by not offering
+   their feature bits.  Estimate: 3,000 to 5,000 lines of C, not verified; 1 to 2 weeks of agent work for compute, more for
+   surfaces and the window server.
+
+## Risks
+
+- **Licence.**  The wire header, serialiser and bundle are GPL/LGPL.  A kernel module or helper that includes them cannot
+  be BSD-2-Clause.  A repository for it is the owner's decision.
+- **Only our own VMs.**  It needs the patched reims QEMU on a Linux host with Vulkan.  Other hypervisors and real
+  hardware get nothing from it.
+- The protocol is beta and versioned as one set (device, driver, bundle): each upstream update moves all three.
+- `/dev/pci` mapping is for root; memory of the device is shared by everything that maps BAR 2.
+
+## Running the probe again
+
+Private files in `~/.pear/work/reims` on the development laptop: `vm.sh start`, then `push.sh tc` (needs FreeBSD's
+`base.txz` unpacked in `tc/`), `push.sh src`, and `reims-probe 4 tests/shaders/compute_add.metallib` in the guest.
+No CI: nothing of it is in a repository.
