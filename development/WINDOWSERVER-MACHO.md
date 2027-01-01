@@ -227,6 +227,11 @@ frames of clicking on the desktop the median frame took 180 ms, almost all of it
 282 ms at the 90th; wait 43 ms and copy 2 ms on average).  Where that time goes is not measured.  Software frames of the same desktop were
 not timed.
 
+A texture is a copy of a window's pixels.  The software compositor reads the pixels again at every redraw, so a program that changes them
+outside the damage it reported still shows; the Metal compositor now compares the rows under the damage with what it sent and sends what
+differs (`metal_compare`, "pixels without damage").  With `WSD_METAL_DEBUG` a screenshot also writes the software compositor's picture of the
+same state (`PATH.sw.ppm`).  On the test VM's desktop (no Finder window) the two differ only under the pointer and in the Dock's glass.
+
 The image's Mach-O server is built on FreeBSD (`macho-sources`) and has no Metal compositor: only the build on macOS (`make macho`) has it.
 
 Open: shared buffers and IOSurfaces are still copied around each command buffer (virgl has no persistent mapping; real zero copy needs
