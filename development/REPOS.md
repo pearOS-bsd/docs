@@ -21,6 +21,8 @@ All are under <https://github.com/pearOS-bsd>. One repository is one thing with 
 | `CoreFoundation`, `Foundation`, `CoreServices`, `Security`, `SystemConfiguration`, `CFNetwork` | the framework of the same name |
 | `CoreGraphics`, `CoreText`, `ImageIO`, `IconServices`, `LaunchServices`, `CoreUI` | graphics, icons, file types, asset files |
 | `IOKit`, `IOSurface`, `HIToolbox`, `PrivateFrameworks` | hardware access, events, private frameworks |
+| `CoreVideo`, `CoreData`, `PreferencePanes` | partial, not in the image: pixel buffers and the display link; an early import of Cocotron's Core Data; `NSPreferencePane` |
+| `OpenDirectory` (no repository) | in `Security/opendirectory`: the C interface, without the Objective-C classes; `DirectoryService.framework` is not done |
 | `SDK` | headers and compatibility frameworks |
 | `Metal`, `metal2vulkan` | Metal over Vulkan, shader translation |
 | `CoreAudio`, `CoreWLAN`, `IOBluetooth`, `IOPS`, `DisplayServices`, `DoNotDisturb` | the frameworks behind Control Center; mostly planned |
