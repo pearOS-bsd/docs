@@ -51,15 +51,17 @@ swift-foundation 6.3.3 and swift-collections 1.1.6 (both Apache-2.0, `upstream/`
 `ours/port/swift`:
 
 * `AttributedString` and `AttributeScopes.FoundationAttributes`, over swift-collections' rope, with the conversions to
-  and from `NSAttributedString` and `Codable`. Not there: the PresentationIntent, MarkdownSourcePosition,
-  InflectionAlternative and AssumedFallbackInflection attributes, and Markdown parsing.
+  and from `NSAttributedString` and `Codable`. Markdown parsing over libcmark-gfm (the library
+  Apple's Foundation links), with `PresentationIntent`, `MarkdownSourcePosition` and `InflectionAlternative`. Not
+  there: the AssumedFallbackInflection attribute.
 * `Predicate` and its expressions; `Morphology` and `InflectionRule` (ours: values and coded form observed on macOS).
 * `LocalizedStringResource` (its coded form is our own, not compared), `FormatStyle`, `FormatStyleCapitalizationContext`,
   `Date.ISO8601FormatStyle` (formatting), `Locale.Language` and its parts, `Locale.preferredLocales`, `URL(filePath:)`,
   `URL` parts with `percentEncoded`, `String(localized:)`.
 
 `tests/parity/swift_parity.swift` runs with both frameworks. The Swift half is compiled for macOS 26 and needs the
-Swift 6.3 SDK (CI runs on `macos-26-intel`). Mac parity: 378 of 384 lines equal.
+Swift 6.3 SDK (CI runs on `macos-26-intel`). Mac parity (both programs): 1051 of 1054 lines
+equal (the three: error texts of our own).
 
 ## NSXPCConnection with macOS's services
 `uttype` asks `lsd` and gets Apple's answer. What that took: `bplist17` from the first message, the method signature in
@@ -153,8 +155,8 @@ the first failure unknown.
 | Finder | as Apple's: desktop, icons, menus, no alert, full Trash |
 | Console | window as Apple's; after Cmd-Q ours exits, Apple's copy stays |
 | Terminal | window with a shell, menus, quits |
-| Disk Utility | window, disks and figures as Apple's, except the capacity box at the top right, which stays empty (open) |
-| System Settings | a re-signed copy behaves as Apple's (no pane window either way). The original binary stops: SwiftUICore imports `AttributedString.MarkdownParsingOptions`, and there is no markdown parser yet |
+| Disk Utility | window, disks and figures as Apple's, the capacity box too |
+| System Settings | the original binary opens General as with Apple's. Open: "Menu Bar" sorts at its old name and the "Siri" row is not in its place in the sidebar; two `setTitleWithMnemonic:` assertions in the log that Apple's does not print |
 | Calculator, Notes | not started: missing Swift symbols of the same families |
 
 * Finder took: `NSSearchPathForDirectoriesInDomains` with the directories of the home folder (103) and the Trash (102),
@@ -163,6 +165,13 @@ the first failure unknown.
   CFURL: with a swapped class CoreFoundation and Foundation call each other until the stack ends).
 * System Settings took: `String.LocalizationOptions` with `_localization`, `-[NSXPCListener _setQueue:]`.
 * Disk Utility took: `_mayDecorateAttributedStringForObjectValue:` and `_cacheGenerationCount` of formatters.
+* Disk Utility's capacity box: `NSByteCountFormatter` archives (its formatter comes from the nib).
+* System Settings' original binary took: Markdown parsing; immutable CF collections that are no kind of the mutable
+  classes (`CSSearchableItemAttributeSet` keeps a dictionary that passes the test as its mutable storage, then raises
+  inside a Swift job, which leaves the Swift runtime's current executor dangling: the crash shows up later, in an
+  unrelated `MainActor` check); plural variants of `.stringsdict` entries (CoreFoundation).
+* Since macOS 10.13 observers left on a deallocated object are dropped silently; only a class with its own
+  `observationInfo` accessors raises.
 * Saving took: the coordination methods of `NSFileCoordinator` NSDocument calls, the sudden termination methods,
   `NSData` growth as Apple's, back-references in XPC collections, file wrapper internals, and error domains that are
   constant strings (CoreFoundation).
@@ -175,9 +184,8 @@ the first failure unknown.
 does not answer (4504 of 13836, most of them private and in classes nothing on the system asks for).
 
 ## Not done
-* A warning Apple's does not print, at the end of life of a still observed object (`NSUserDefaults` in Finder,
-  `NSVisualEffectView` in System Settings and Disk Utility).
-* `URLForDirectory:` of directories 100 and 101 in the system domain returns the first path, not Apple's.
+* `.stringsdict` width variants (`NSStringVariableWidthRuleType`); JSONEncoder's `.sortedKeys` sorts digits
+  numerically, Apple's encoder by characters.
 * The rest of the newer Swift-native Foundation API (`_NSFormatList`,
   `_NSFormatNumberWithSkeleton`, ...): what stands between a SwiftUI program and its window.
 * 419 of 4490 imported methods (95.3 % found, weighted by programs) and some absent classes.
