@@ -189,3 +189,42 @@ Missing before it could be the image's default:
 - one context on one thread, commands run at commit: no overlap of command buffers, so the 11 ms also limits throughput;
 - not tried: the window server using it, CAMetalLayer on screen, RenderBox / SwiftUI drawing, a real application; the image would need
   the program, libGL/libOpenGL and the translator's source compiler (60 MB).
+
+## The move, stage by stage (started 2027-01-01)
+
+The FreeBSD WindowServer stays the default.  The Mach-O one is built apart and put in place by hand.
+
+| stage | what | state |
+|---|---|---|
+| 1 | portable core (server, SkyLight handlers, software compositor) as x86_64 Mach-O | done: `make macho`, `test/macho/` |
+| 2 | display through a FreeBSD helper (`WindowServerDisplay`, `-b bridge`) | done for picture and pointer plane |
+| 3 | client connections as on the Mac | not started: programs of the Mac still come through `wsbridge`; the server does not register `com.apple.windowserver.active` itself |
+| 4 | compositor on Metal | not started: software compositor only |
+| 5 | input (keyboard, mouse, touchpad), console switching | not started: only events injected over the protocol work |
+| 6 | glass | not started: no GPU glass; Apple's shaders come with the Metal compositor |
+
+![the desktop of pearOS on the Mach-O WindowServer](windowserver-macho-desktop.png)
+
+*pearOS test VM (virtio-gpu, KMS): login and desktop drawn by the Mach-O WindowServer into the scan-out buffers that `WindowServerDisplay`
+shares with it.  The sign-in was typed with `wsclick` / `wskey`: there is no hardware input yet.*
+
+**Stage 1.**  The code needed few changes: who is at the other end of a socket and what program a process is moved to `src/peer.c` (FreeBSD
+sysctl, Darwin libproc), and darwinator answers `LOCAL_PEERPID` (FreeBSD has `LOCAL_CREDS` under that number, so the process was 0).
+Protocol tests with both ends Mach-O on pearOS (`sh test/macho/check.sh`): 12 of 13 pass.  `test_props` fails 3 checks of the active event
+tap; the native FreeBSD server of the test image fails the same 3 with the Mach-O client, so the fault is not in the Mach-O server.  Cause
+not found.
+
+**pearOS' kernel has darwinator built in** (`kern.ident` PEAROS): a new `darwinator.ko` in `/boot/modules` does nothing there.  The
+`LOCAL_PEERPID` fix was checked with a GENERIC kernel and the new module, and reaches the image with the next kernel build.
+
+**Stage 2.**  `include/ws_display.h` is a private driver boundary (the Mac's window server uses I/O Kit here).  With DRM the helper hands out
+the two dumb buffers and a present is a page flip (no copy between the processes); with the vt framebuffer or the memory display the server
+draws into shared memory and the helper copies what changed.  `src/backend_bridge.c` has the same interface as the KMS backend, so `wsd.c`
+drives it unchanged.  Only root and the user given with `-u` may connect: the DRM descriptor gives full control of the display.  CI (FreeBSD)
+runs `test/run_display.sh` with the memory display.
+
+Trying it on a test VM: put the Mach-O server at a path whose command line still contains `WindowServer -b kms` (the session script looks for
+exactly that and otherwise removes the socket), start `WindowServerDisplay` first, and append `-b bridge -c <helper socket>`.
+
+Missing besides the stages above: the camera / microphone indicator is always refused (the entitlement is read from a FreeBSD extended
+attribute); VNC and screenshots were not compared; no frame times were measured; only virtio-gpu was used.
