@@ -1,8 +1,9 @@
 # UIFoundation: our own text system
 
 Repository `pearOS-bsd/UIFoundation`.  Goal (point 16 of [LIST-18.md](LIST-18.md)): the desktop without Apple's
-UIFoundation.  Not used by the image yet.  `open/build-appkit.sh` (the Mac-built `/open/AppKit`) builds and re-exports
-ours when the sources are in the tree; `build-appkit-bsd.sh` (the build on FreeBSD) still takes the cache's.
+UIFoundation.  `open/build-appkit.sh` (on a Mac) and `open/build-appkit-bsd.sh` (on FreeBSD, the one the image uses)
+build it as `/open/UIFoundation` and re-export it from `/open/AppKit`; `UIFOUNDATION=mac` takes the cache's instead
+(`iso/build.sh` passes the variable through; no image has been built with it yet).
 
 ## Demand
 
@@ -58,10 +59,11 @@ selector name does not say which class it is sent to, so these overstate.
 * RTF and RTFD with lists (one nested level probed) and tables, attachments in files and wrappers, the ranges of blocks
   and lists, the non-contiguous layout questions: 240 lines of `test/rtfd_probe.m`.  Layout itself is always whole:
   with non-contiguous layout allowed only the answers about what is laid out follow Apple's.
-* Not done: real non-contiguous layout (Apple estimates what is not laid out as one 14 point line for every 64 glyphs,
-  first section of `incremental_probe.m`); selection navigation differs from Apple's in column memory, confined moves,
-  line ends, granularities and point interaction (the navigation sections of `incremental_probe.m`, which is therefore
-  not in the default list of `tools/mac-diff.sh`).
+* Selection navigation (`destinationSelectionForTextSelection:...`, granularities, points with modifiers, the column
+  kept by up and down): the left-to-right section of `test/incremental_probe.m` is equal (2027-01-01).
+* Not done: navigation in right-to-left and mixed text (Apple moves visually, by bidi runs); real non-contiguous layout
+  (Apple estimates what is not laid out as one 14 point line for every 64 glyphs, last section of the probe).  The probe
+  is therefore not in the default list of `tools/mac-diff.sh`.
 * Earlier: `NSTextStorage`, paragraph styles, tabs, lists, table classes ([APPKIT-SAME-AS-APPLE.md](APPKIT-SAME-AS-APPLE.md)).
 
 Known differences, not in the probes: how much a truncated line is tightened; underlines do not skip descenders; no
@@ -95,15 +97,26 @@ To test a replacement CoreFoundation on the image, mount an empty tmpfs over `/S
 2027-01-01, round 4: `open/build-appkit.sh` builds `src/` as `/open/UIFoundation`, re-exports it from `/open/AppKit` and
 leaves out of AppKit the classes it has; `open-patch.py` points programs that link UIFoundation to it.  Built on the Mac,
 run on a booted pearOS (dv26), Apple's probe programs against ours on the same machine: font, string drawing, layout and
-TextKit 2 equal; rich text differs in 4 diff lines (the colour table: `NSColor redColor` of the open AppKit is not in the
-same colour space); the RTFD probe is equal for its first 210 lines, after which Apple's binary stops with SIGBUS on
-pearOS (cause not examined) and ours runs to the end.  `hello` and `win` from `tests/open-programs` show their windows
-and text on the running WindowServer with our library mapped.  `/open` is read-only on the image: the test mounted a
-tmpfs over it.
+TextKit 2 equal; `hello` and `win` from `tests/open-programs` show their windows and text on the running WindowServer
+with our library mapped.  `/open` is read-only on the image: the test mounted a tmpfs over it.
+
+Round 6 (2027-01-01), the same pair built on FreeBSD: font, string drawing, layout, rich text and TextKit 2 give 0
+differing lines against Apple's classes on the same machine.  The two window programs were not run again.
+
+* **Colour table in RTF** (`cssrgb` on macOS): `-[NSColor CGColor]` of the open AppKit returned device RGB for every
+  colour.  It now keeps the colour's own space.
+* **SIGBUS of Apple's RTFD probe**: not our library.  Apple's `-[NSTextAttachment _textAttachmentCell]` creates
+  `NSApplication`, which asserts because the test hides the system frameworks; the exception unwinds through
+  `_dispatch_client_callout`, whose personality slot in the x86_64 shared cache holds an unslid, non-canonical value.
+  macOS 26.7.2 crashes there too (SIGSEGV).  pearOS reports SIGBUS because FreeBSD turns the general protection fault
+  into SIGBUS and darwinator does not translate it: a small difference from XNU, not changed.
+
+Building on FreeBSD against the headers of ravynOS needs care (CI `appkit-bsd` in `open` checks it): a function that the
+headers declare and macOS does not export (`NSLocationInRange`) is a call to address 0 with `-undefined
+dynamic_lookup`; their inline geometry functions differ from Apple's and are turned into declarations, except
+`CGRectMake`, `CGPointMake` and `CGSizeMake`, which CoreGraphics does not export.
 
 ## Next, by demand
 
 The `UIFont` side of the fonts, the remainder of the classes Apple's AppKit imports
-(`NSTypesetter`, `NSStringDrawingTextStorage`, `_NSAttributeRun`, `UINibDecoder`), the gaps listed above,
-`build-appkit-bsd.sh` (the FreeBSD build of `/open/AppKit` still uses the cache's UIFoundation: it needs CoreText headers
-that our sources compile with), then putting the linked pair into the image.
+(`NSTypesetter`, `NSStringDrawingTextStorage`, `_NSAttributeRun`, `UINibDecoder`), the gaps listed above, then an image build with ours.
