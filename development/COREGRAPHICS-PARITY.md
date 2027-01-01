@@ -234,3 +234,24 @@ Measured on macOS 26.7.2 (x86_64), some read from Apple's code with Zword:
   `Document`, then the tags; leaves carry `/Pg`, `/K n`, `/Lang`, `/Alt`, `/ActualText`, `/T`.  `CGPDFTagTypeGetName`
   answers the name with its slash.
 * Open: conic gradient values differ by 1 or 2 (Apple dithers and answers alpha 254).
+
+## Round 11 (2027-01-01): PDF outline and metadata, colour conversion info
+
+Measured on macOS 26.7.2, sections `pdfoutline` and `colorconversion` of the differential test.
+
+| question | what Apple does |
+|---|---|
+| outline items | `/Title` plus `/Dest [page /XYZ null null null]`, `/Dest [page /FitR x0 y0 x1 y1]` with a rectangle, or a URI action; a page that does not exist becomes a `null` object; root `/Count` is minus the number of top items |
+| outline item without a title or a destination | `CGPDFContextSetOutline` crashes (ours leaves the item out) |
+| `CGPDFDocumentGetOutline` | `Children`, `Title`, `Destination` (a page number or a `CFURL`); an empty outline has an empty list; no `/Outlines` gives `NULL` |
+| document metadata | the bytes as given, in a Flate stream `/Type /Metadata /Subtype /XML` named by the catalog |
+| `CGColorConversionInfoCreate` | `NULL` for no source, the same space twice, a pattern or a device space; a missing destination still gives an object |
+| `ConvertData` | RGB ends only (a gray or CMYK end returns false, a gray space in the middle of a list works); premultiplied colour is divided out and clamped to 0..1 first; skipped bytes are written as 0 |
+
+Path boolean operations (not done).  Apple's CoreGraphics uses ClipperLib (Boost licence) inside:
+`CGPathCreateCopyByUnioningPath` and its siblings reach `pathCreateCopyByClippingWithPath(ClipperLib::ClipType, ...)`,
+and `CGPathRandomAccess` splits curves for it and rebuilds them from the result.  The same output needs ClipperLib in
+`upstream/` and that curve bookkeeping (about 15 KB of machine code) rewritten.
+
+Not done: `CGColorConversionInfoCreateForToneMapping`, `CGPDFContextSetIDTree`, `SetParentTree`,
+`SetPageTagStructureTree`.

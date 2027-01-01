@@ -22,10 +22,9 @@ interface.  Ours CoreGraphics draws no glyphs yet: it needs `CGContextShowGlyphs
 ## Comparison with Apple's
 
 `test/ct_test.c` is built against both libraries and reads the same font files; CI `coretext-diff` (arm64 and x86_64
-runners, the same counts on both): font 363/380 lines, line 1177/1425, rtl 326/456, frame 134/134, system 355/364, asking 132/132, objects 15/15, extra 123-124/144 (line heights, text
-styles, outsets, variation axes, carets, emoji metrics; the rest is the variable font's advance rounding).
-On the pearOS live system (dv26) the same binaries give the same counts, except extra (108/144): that image has no
-`AppleColorEmoji` font, so the two libraries substitute different ones.
+runners): font 364/380 lines, line 1411/1423, rtl 400/456, frame 134/134, system 361/364, extra 143/144, asking
+132/132, objects 15/15, justify 176/176, glyphinfo 68/68.  The pearOS live system was not run again for these counts
+(the last run there, dv26, gave the counts of the round before, except extra: that image has no `AppleColorEmoji`).
 
 Behaviour of Apple's measured and reproduced:
 
@@ -38,7 +37,11 @@ Behaviour of Apple's measured and reproduced:
 | frame line height | ascent, descent and leading each rounded to whole points |
 | line ending inside a word | keeps the paragraph's shaping (kerning with the letter after the break) |
 | framesetter and break modes | truncating modes cut each paragraph with an ellipsis; clipping keeps the whole paragraph in one line; character wrapping does not let white space hang |
-| justification | spaces take the extra width (in a row of spaces 2:1); without spaces the letters do |
+| justification | spaces first take half an em each (a space before another space: a whole em), beyond that letters open too, up to 37/128 em; shrinking uses 11/256 em per space and at most 11/128 em per letter; only the text after the last tab moves |
+| variable font advances | `HVAR` deltas are not rounded to font units |
+| end and middle truncation | the room includes the width of the trailing white space |
+| empty line | a position asks back `kCFNotFound`, image bounds are zero |
+| `NSGlyphInfo` in layout | used only when the whole attributed segment equals its base string |
 | text styles | 24 styles with their own size, weight and line height, the same for every content size category on macOS |
 | outsets of a line | the same figures for every font not listed by name, chosen by weight |
 | Apple Color Emoji | pictures 1.25 times the size below 17 points, half plus 12 up to 24, and lower than the baseline; advances in whole points below 26 |
@@ -53,8 +56,8 @@ Behaviour of Apple's measured and reproduced:
 
 ## Missing
 
-Kashida justification (Arabic) and the exact letter-spacing rule of very stretched justified lines; vertical text,
-ruby, `NSGlyphInfo` applied in layout, font download and `fontd`; 102 imported symbols (glyph storage and typesetter internals that AppKit
+Kashida justification (Arabic); glyph boxes of moved variable glyphs (half a font unit); vertical text,
+ruby, glyph info by name or character collection, font download and `fontd`; 102 imported symbols (glyph storage and typesetter internals that AppKit
 uses, line decorations, attribute overrides, localised sample strings and supported languages, QuickDraw and platform
 fonts, Urdu sequences); Apple's fallback preference lists (ours is a short list by script); line heights of Apple's
 own fonts listed by name.
