@@ -77,8 +77,9 @@ Build options of `tools/build.py`:
 **The overlay does not load on pearOS yet** (checked 2027-01-01 on the reef lab root).  macOS 26.7.2's
 `/usr/lib/swift/libswiftFoundation.dylib` is a stub that re-exports Foundation and exports two version symbols;
 `tools/build.py` now builds the same (`OUT/usr/lib/swift/`), so the old overlay's `_NSFormatList` and
-`_NSFormatNumberWithSkeleton` are not needed.  With it, dyld then needs `NSURLSession` from CFNetwork: ours (CI artifact)
-needs the SecureTransport functions of our Security.framework, which needs `libcoretls`.  The lab root has neither.  An
+`_NSFormatNumberWithSkeleton` are not needed.  With it, dyld then needs `NSURLSession` from CFNetwork.  `libcoretls` is built now
+(thirdparty/cache-libs) and the string functions of the overlay ran with CFNetwork, Security and lab stand-ins: see
+SYSTEMCONFIGURATION.md "On a root without Apple's shared cache" for what is still missing.  An
 AppKit window in that root does not open either: reef's AppKit binds `NSString` to CoreFoundation, where our
 CoreFoundation does not have it (on macOS it is Foundation's).
 

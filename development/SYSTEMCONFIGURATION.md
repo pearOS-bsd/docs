@@ -208,9 +208,22 @@ State of 2027-01-01 (CFNetwork main 86aa403, macOS 26.7.2 as the reference):
    AVAssetDownload*, the task-info and XPC classes, FTP streams, diagnostics.
 2. Background sessions (nsurlsessiond), NSURLSessionStreamTask, Brotli, NTLM, Negotiate and HTTP/3 are not there.
 3. `NSURLRequest` and `NSURLResponse` are not archived in Apple's coding (caches of other programs).
-4. A root without Apple's shared cache cannot load it yet: CFNetwork needs pearOS' Security.framework, which links `libcoretls.dylib`.  pearOS builds
-   `libcoretls_cfhelpers` (thirdparty/cache-libs) and `libcorecrypto` (libsystem), but not `libcoretls`: Apple's coreTLS (APSL, coreTLS-167) includes
-   `corecrypto/*.h` headers, which may not be taken from Apple and are still to be written for it.
+4. A root without Apple's shared cache: see below.
+
+### On a root without Apple's shared cache (2027-01-01)
+
+`NSURLSession` fetches HTTPS (TLS 1.2 and 1.3, server trust challenge) on the reef lab root with `kern.darwinator.use_cache=0`, with pearOS'
+CFNetwork, Security, SystemConfiguration, libcoretls and the Swift overlay build of Foundation.  The Swift overlay's string functions run too.
+It needed lab stand-ins that are not in any repository, so this is **not** a working product yet:
+
+1. Security.framework links libraries that only Apple's cache has (libCoreEntitlements, libMobileGestalt, libmis, libboringssl, PCSC and others,
+   about 50 names) and `libcrypto.44`; SystemConfiguration and CFNetwork have IOKit, Network (`nw_*`) and `dns_async_*` names nothing provides.
+   The lab used a library that logs each call and returns 0, and a copy of `libcrypto.46` under the other name.
+2. Foundation does not re-export CFNetwork (`tools/build.py --apple-reexports` is off), so a program built against Apple's SDK does not find
+   `NSURLSession` in Foundation.  The test program was linked with a flat namespace.
+3. Reef's SystemConfiguration fails every connection (its reachability callback fires and CFNetwork ends the stream with `ENOTCONN`): pearOS'
+   framework has to be in the root.
+4. reef-frameworks' `libobjc.R` crashed at load with a CoreFoundation that defines `NSBlock` (fixed in `shim/libobjc.R.c`).
 
 The image builds the framework (iso `build.sh`) and uses it by default: `wsbsd_cfnetwork="own"` in `pearos.conf`, `"mac"` for the one of the cache.  Checked on
 the dv26 image with the framework of CI and the switch set by hand (that image is older than the switch): login window, desktop, TextEdit, Calculator,

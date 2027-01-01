@@ -55,6 +55,7 @@ only `tccd` (libsqlite3) and `lsregister` (libbsm) link one of them directly.
 | libipsec.A | 45 / 45 | Apple ipsec (`libipsec`) | same (policy parse and dump) | loaded by `traceroute6` |
 | libiconv.2, libresolv.9 | as in `libsystem` | `libsystem`'s build scripts | same | loaded by Apple's commands |
 | libapple_nghttp2 | 182 / 182 | nghttp2 1.68.1 + `patch.py` | same | loaded by the desktop |
+| libcoretls | 143 / 143 | Apple coreTLS 167, our own `corecrypto/*.h` (`compat/coretls`) | same (client and server in memory, 376 lines: TLS 1.0 to 1.2, ECDHE, RSA, DHE, CBC, GCM, 3DES, resumption, tampered records) | CI; used by Security on a pearOS lab root (SYSTEMCONFIGURATION.md) |
 | libcoretls_cfhelpers | 21 / 21 | Apple coreTLS 167 | same (version conversions, buffers) | loaded by the desktop |
 | libmecab | 80 / 82 | MeCab 0.996 (upstream) | version and errors only (no dictionary) | same |
 
@@ -107,7 +108,6 @@ libcopyfile (`libsystem`).
 
 | what | why |
 |---|---|
-| libcoretls | Apple's source needs corecrypto's headers (78 functions and their structures); corecrypto's licence does not allow use in a product.  Needs our own declarations of that ABI (not started) |
 | libCRFSuite | Apple's library has its own `crf_*`, `maxent_*` and `svm_*` interface; only part of it is upstream; no published source (not started) |
 | libcompression, libDiagnosticMessagesClient, libfakelink and the rest of `/usr/lib` | no published source |
 | CommonCrypto, libnotify | part of the libSystem family (`libsystem`) |
@@ -143,3 +143,13 @@ three restarts in one boot happen with both.
   against Apple's library.
 * Packet capture on a live interface (libpcap), libxml2's network code and thread safety were not tested.
 * x86_64 only, built with the public SDK, signed ad hoc.
+
+## libcoretls (2027-01-01)
+* corecrypto's headers are private and its licence does not allow use in a product.  `compat/coretls/corecrypto`
+  declares only what coreTLS calls, written from the callers and from pearOS's own libcorecrypto.
+* Build-time changes to Apple's source (`patch.py`): DH parameters and the DH shared secret go through exported
+  names (`ccdh_init_gp_from_bytes`, `ccdh_compute_shared_secret`), SSL error codes that the public SDK already has are
+  left out, and the handshake object gets the session warning integer of the newer coreTLS.
+* coreTLS 167 has no ECDSA server (`SSL_ECDSA_SERVER 0`); Apple's library fails those handshakes the same way, so the
+  client's ECDSA verification is not covered by the in-memory test.
+
