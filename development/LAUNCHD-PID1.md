@@ -20,10 +20,10 @@ sources; the setup was tested on test images booted in VMs.
 
 We do the same: ordered boot tasks, everything else a property list in `/System/Library/LaunchDaemons`.
 
-## Two launchd programs
+## Two launchd programs, and the way to one
 
-A Mach-O process 1 is not possible: darwinator builds its system call table from the table of `init`, and the dyld and
-libSystem of the running system come from the cache disk, which is not mounted when the kernel starts process 1.
+A Mac has one `/sbin/launchd`, a Mach-O program that is process 1 and serves the Mach bootstrap. The image still has
+two programs (decided 2027-01-01: they become one, as on a Mac):
 
 * `/sbin/launchd` is a static native FreeBSD program (`d/darwin/launchd/pid1/`). It needs only the root file system. It
   runs the boot tasks, loads the property lists, supervises the daemons, owns the ttys, reaps orphans and shuts down.
@@ -32,9 +32,32 @@ libSystem of the running system come from the cache disk, which is not mounted w
   `pkill -x launchd` in a script does not reach process 1. libxpc only asks that the bootstrap port answers as process
   1, which darwinator does.
 
-A single launchd, as on a Mac, is not done.
+`iso/overlay/boot/loader.conf` sets `init_path="/sbin/launchd"`. There is no fallback in the image.
 
-`iso/overlay/boot/loader.conf` sets `init_path="/sbin/launchd"`. There is no fallback.
+### A Mach-O process 1 works (branch `feat/macho-init` of darwinator, 2027-01-01, not merged)
+
+* The kernel side: process 1 has no system call vector of its own to copy, so darwinator takes the kernel's native one
+  by name (amd64 only; arm64 keeps that symbol static and still refuses). Process 1 starts through its dyld also with
+  `kern.darwinator.dyld=0`.
+* The user side: pearOS' `dyld` and `libSystem` (`libsystem` `tools/full.sh`: 43 libraries, no unresolved import)
+  installed in `/usr/lib` of the root disk. No dyld cache is needed or present when process 1 starts.
+* Tested in a FreeBSD 14.5 VM overlay with darwinator preloaded and `init_path="/root/pid1probe:/sbin/init"`
+  (`tests/lab/pid1probe.c`): process 1 is a dynamic Mach-O program, `getpwnam` answers without opendirectoryd, it sets
+  the bootstrap port, `posix_spawn` of an ELF shell works, and it can `execv` `/sbin/init`. `tests/c/machinit.c` is the
+  same without dyld.
+* Recovery while developing: `init_path` is a colon separated list, so a program that cannot be executed falls back to
+  the next one. A program that starts and then dies panics the kernel: set `init_path` at the loader prompt.
+* Not tested: a pearOS image (the PEAROS kernel with darwinator built in), `/usr/lib/dyld` of the image (an ELF
+  launcher today, which has to move), the Mac's cache mounted over `/usr/lib` while process 1 runs.
+
+Still to do for one launchd:
+
+1. Merge the two programs (the job handling of `launchd.c`, the process 1 duties of `pid1.c`: boot tasks, ttys,
+   shutdown, single user, `PathState`, `QueueDirectories`, limits), after `launchd -l` of the WindowServer work is in.
+2. `iso`: install `dyld`, `libSystem` and `/usr/lib/system` in the root; move the ELF launcher; adapt
+   `wsbsd_macdeps` (it overlays `/usr/lib`) and the stack scripts.
+3. Replace the login classes of FreeBSD (`/etc/login.conf`, class `daemon`) that process 1 applies to jobs, as a Mac
+   has none.
 
 ## A killed daemon comes back (Mach launchd, 2026-12-29)
 
