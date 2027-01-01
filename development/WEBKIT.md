@@ -132,8 +132,10 @@ image build cannot make it). The service still starts without it.
 **The crashes, found and fixed (29 December 2026).** On a Mac `stat("/dev").st_dev` equals `statfs("/dev").f_fsid.val[0]`; darwinator ran the devfs
 device through its major/minor translation in `stat` only (`ff000000` against `7100ff00`), so `kCFURLVolumeURLKey` failed for `/dev` (CFError 4), DesktopServices made a
 node without volume information and the service died in `TNode::GetPermissions`. Fixed in darwinator (`darwin_from_dev`, test `tests/c/mounts.c`). Two other faults seen on
-the image of 19 December: `~/Library/Containers` missing (the service died in `TNode::GetPath`; `iso` `launchd/libexec/macdesktop` makes it now), and the login window
-taking no keys (WindowServer). **The blank panel, found and fixed (30 December 2026, WindowServer `78fea3b`).** The service's content is shown in the
+the image of 19 December: `~/Library/Containers` missing (the service died in `TNode::GetPath`; `iso` makes it at every session start, `launchd/libexec/common.sh` `home_library`, also in a home kept from an older image), and the login window
+taking no keys (WindowServer). Seen again on 1 January 2027 on the same image: without the folder the service dies in
+`TNode::GetFullPOSIXPathDetails`; with the folder but the image's old module it dies in `TNode::RemoveExtendedProperties`
+(no volume info). A module put in the ESP is not loaded there: check `kldstat -v` first. **The blank panel, found and fixed (30 December 2026, WindowServer `78fea3b`).** The service's content is shown in the
 program's panel window through a `CALayerHost`. The painter follows the host and, at the first glass backdrop (the
 sidebar's), moves what is painted so far to the window's "under" surface. The glass walk did not follow hosts, so the
 window had no glass shape, and the compositor drew "under" only for windows that had one. The walk now follows hosts, and

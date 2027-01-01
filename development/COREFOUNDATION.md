@@ -268,12 +268,14 @@ Parity on a GitHub Mac runner: 4649 of 4740 lines (Foundation variant), encoding
 
 Crash hunting on a dv26 VM (darwinator 6e02e01):
 
-* Open panel: `DesktopServicesPriv` SIGSEGV reproduced with Cmd-O in TextEdit. `TNode::GetFullPOSIXPathDetails` runs
-  with a NULL node: `+[FIDSNode appContainersForContainerRoot:showAllFiles:showSystemFiles:]`, called from FinderKit's
-  `TContainerEnumerator::FinishLibraryPopulation`, gets a container root without a `TNode`. Why the root has none is
-  not known. The crash did not happen in the 2026-12-31 panel run.
+* Open panel: `DesktopServicesPriv` SIGSEGV with Cmd-O in TextEdit. Explained: the test image (dv26, 19 December) makes
+  homes without `~/Library/Containers`, so the container root `FINode` has no `TNode` (the 2026-12-31 panel runs made
+  the folder by hand). With the folder there a second crash was left (`TNode::RemoveExtendedProperties`, no volume info,
+  fault address 0x260): that VM loaded the new `darwinator.ko` from the ESP, which dv26 ignores, so it ran the image's old
+  module. With the current module in `/boot/modules` the Open panel works. See [WEBKIT.md](WEBKIT.md), "Open and Save
+  panels"; `iso` now makes the folder at every session start.
 * `iconservicesagent` under `CSStore2::String::Find`: not seen in 16 logins.
-* Finder after Go, Utilities: not seen (one try). `/Applications/Utilities` does not exist on that image.
+* Finder after Go, Utilities: not seen (one try). `/Applications/Utilities` was not in the image layout (added: `iso` `manifest/layout.txt`).
 * `lsd` died with SIGSEGV once in those logins; no stack.
 
 To find the image of a crash address: the shared cache is mapped with a slide (`procstat -v` of any process gives the
