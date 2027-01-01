@@ -50,19 +50,27 @@ drawn only if it answers `CGImageForProposedRect:context:hints:`.
 
 ## On pearOS
 
-2027-01-01: the probe programs built on the Mac (they link our `libUIFoundation.dylib`), run on a FreeBSD VM with
-`darwinator.ko` over the macOS 26.7.2 cache.
+2027-01-01, round 3: the probe programs built on the Mac, run on a booted pearOS (test image dv26, current `darwinator.ko`, macOS 26.7.2 cache).
+Ours and Apple's classes give the same output (0 differing lines of font, string drawing, layout and RTF), with the cache's CoreFoundation and with
+ours (`DYLD_FRAMEWORK_PATH`).  What differs from the Mac on that machine differs for Apple's classes too (installed fonts; the frameworks' resource
+files are not on the disk).
 
-* With the cache's CoreFoundation: constants and RTF/shadow/attachment output as on the Mac; fonts, string drawing and
-  layout differ from the Mac only as Apple's own classes do on that VM (the fonts installed there), except 8 lines of
-  `maximumAdvancement` and 6 of the RTF header and font family.
-* With our CoreFoundation (`DYLD_FRAMEWORK_PATH`, parity CI artifact built for Apple's Foundation): constants equal;
-  string drawing differs in 11 lines, layout in none; the font probe printed the same 335 lines when it finished, but
-  it and the RTF probe often stop waiting in `mach_msg` (no daemons run on that VM; the cause is not established).
-* The `darwinator.ko` of `/boot/modules` on the lab disk loops in `getfsstat64`; the newer one in `/root/darwinator`
-  works.
+Found and fixed on the way:
+
+* **Hang in `mach_msg` with our CoreFoundation and no `cfprefsd`** (CoreFoundation 2c8554e): the XPC error handler of the preferences connection took
+  the lock that `load()` holds over a synchronous send, so the send was never failed.  The pasteboard had the same pattern.  The same program: 2 of 16
+  probe runs hung before, none of 80 after.
+* **Hebrew and Arabic with our CoreFoundation** (the 11 string drawing lines; 23 on the Mac): CoreText calls
+  `CFAttributedStringGetStatisticalWritingDirections`, which was a stub.  Now: first strong character of each line (an embedding or override counts,
+  isolates are skipped), as measured; parity test in `spi3.c`.  Apple's language-aware rules are behind feature flags that are off and are not
+  implemented; only the measured cases are compared.
+* **RTF**: the font class is looked up by family name (`NSRTFFontFamilyMappings.plist` of the system and five names of its own), and the `cocoartf`
+  number is `+[NSRTFWriter cocoaVersion]`'s (both decompiled).
+
+To test a replacement CoreFoundation on the image, mount an empty tmpfs over `/System/Library/Frameworks` and `PrivateFrameworks`: with
+`DYLD_FRAMEWORK_PATH` dyld looks at the disk, where the ELF frameworks of GNUstep sit at the Mac's paths, and stops.
 
 ## Next, by demand
 
-TextKit 2 (`NSTextLayoutManager`, `NSTextContentStorage`), RTFD, the `UIFont` side of the fonts, the hang with our
-CoreFoundation, then linking `/open/AppKit` against this library instead of the cache's.
+TextKit 2 (`NSTextLayoutManager`, `NSTextContentStorage`), RTFD, tables and lists in layout and RTF, non-contiguous layout, the `UIFont` side of the
+fonts, then linking `/open/AppKit` against this library instead of the cache's.
