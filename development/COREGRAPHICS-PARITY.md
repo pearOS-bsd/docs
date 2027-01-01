@@ -340,3 +340,30 @@ of 727.  Dashing, section `dashpaths`: lines match exactly (single precision, no
 the pattern again, negative lengths by size, a dash of length zero is 2^-16 long and takes no room); cuts on curves
 differ in the last digits because Apple's length approximation (`CG::dasher`) is not reproduced.  Still missing:
 tone mapping (2), `CGConvertColorDataWithFormat`, `CGFontCreateWithPlatformFont`, the three PDF tag tree calls.
+
+## Round 15 (2027-01-01): conic gradients, four more imports
+
+Conic gradients (`CGContextDrawConicGradient`), macOS 26.7.2 x86_64.  Apple draws them as a conic shading
+(`ripc_DrawShading`, `RGBA32_shade_conic_RGB`):
+
+| step | what Apple does |
+|---|---|
+| table | the function is sampled into n steps of 16-bit premultiplied values (255 is 0xff00); n + 2 = the circle through the farthest corner of the painted pixels rounded up to 32, at least 288, at most 4096 (measured); the table stays with the gradient and a smaller drawing reuses it |
+| angle | `atan2 / 2pi`; the lookup is one step ahead, linear with an 8-bit weight |
+| seam | the last two steps blend from the last colour to the first |
+| output | `((t0 * (255 - w) + t1 * w) >> 8) + d >> 8`, d from the 16 x 16 matrix of linear gradients, its origin at the corner of the painted region; so opaque colours come out with alpha 254 |
+
+Result: the 9 x 9 pictures are equal; larger ones differ by one step in about 1 of 75 bytes (the table sizing and the
+angle's last bits; the sizing code was not followed to its end).  CMYK and gray-with-alpha conic shaders were not read.
+
+Imports (550 of 727): `CGConvertColorDataWithFormat` (all measured cases equal), `CGContextDrawImageApplyingToneMapping`
+(standard range pictures: only the default method draws; HDR also the reference white method; Apple's own tone curves,
+methods 3 and 5, are not implemented and answer false), `CGColorConversionInfoCreateForToneMapping` (an object only for
+method 2, HDR to standard range, headroom above 1 to 1), `CGFontCreateWithPlatformFont` (NULL: there is no ATS).
+
+Left as before: pattern and image tiling differ by the image resampler's rounding (one step), CMYK fills by one step of
+the profile conversion, blurred shadows by one step, dash cuts on curves (`CG::dasher`), the PDF tag tree calls (they
+need a real tagged document to observe; with a made-up dictionary Apple writes nothing).
+
+pearOS (dv26): the differential test program of this round runs to its end and prints what it prints on the Mac except
+the CMYK line; the text and colour space lines the Mac run also has were not produced there.
