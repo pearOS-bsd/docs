@@ -135,13 +135,20 @@ Behaviour found while bringing Finder up, as macOS does:
   A test that only looks after 10 seconds reports a crashed application as running: check for a window.
   Scripts in the agent's folder: `whosym.py` names the missing symbol behind a call to `0xbad4007`.
 
+## A window on pearOS (dv26, 2027-01-01)
+The `win` program of `open` shows its window with our Foundation and CoreFoundation over `/open/AppKit` and our
+UIFoundation (`DYLD_FRAMEWORK_PATH`, frameworks of the image hidden under a tmpfs), the same pixels as with the
+Foundation of the shared cache.  Done at the login window: `loginwindow` closed after stopping the boot script that
+restarts it.  After a login the same programs (also with the cache's Foundation) stop on the size of
+`NSConcreteTextStorage`; not analysed.
+
 ## More applications (Mac VM, our Foundation and CoreFoundation)
 | application | state |
 |---|---|
 | TextEdit | window, typing, saves an RTF document (the title becomes the file name), quits, opens it again with its text |
 | Stickies | runs, both default notes, menus. One AppKit layout exception seen once, not on the next run |
 | Preview | runs and opens an image, window as with Apple's |
-| Finder | starts and stays up: desktop, icons and menus as Apple's. It also shows the alert "The home folder ... isn't located in the usual place or can't be accessed" (cause not found yet) and an empty Trash icon |
+| Finder | starts and stays up: desktop, icons and menus as Apple's. It also shows the alert "The home folder ... isn't located in the usual place or can't be accessed" (cause not found yet; FSRef conversion of our CoreFoundation was one broken part and is fixed, the alert stays) and an empty Trash icon |
 | Calculator, Notes | not started: missing Swift symbols of the same families |
 
 * Saving took: the coordination methods of `NSFileCoordinator` NSDocument calls, the sudden termination methods,
