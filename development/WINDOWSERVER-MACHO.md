@@ -135,7 +135,7 @@ at as a reference for a Metal-to-Vulkan bridge on a Linux host.  **No code was t
 
 ## The GPU in a VM: Metal over OpenGL instead of Venus (probe, 2027-01-01)
 
-virtio-gpu gives no Vulkan here, so Metal runs on lavapipe.  The probe `pear-metal-gl` (Metal repository, `gl/`, branch `gl-bridge`) is a
+virtio-gpu gives no Vulkan here, so Metal runs on lavapipe.  The probe `pear-metal-gl` (Metal repository, `gl/`) is a
 FreeBSD process that answers PearMetalDriver's socket with OpenGL: Apple's Metal.framework and the driver are unchanged, and
 `PEAR_METAL_SOCKET` picks it.  Functions are translated from AIR to GLSL by reef-src's translator (BSD-3, unchanged in `upstream/`, builds
 on FreeBSD with llvm19; one file needed a fix: a computed level of detail was taken as a bias).
