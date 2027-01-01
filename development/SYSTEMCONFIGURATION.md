@@ -191,18 +191,26 @@ proxy dictionary (`proxy`, the test system has no network preferences).
 
 Not run on pearOS: `netservice`.
 
+### Resume data of download tasks
+
+`cancelByProducingResumeData:`, the error's `NSURLSessionDownloadTaskResumeData` after a lost connection, and `downloadTaskWithResumeData:` (urltest
+section `resume`, six server behaviours, equal to macOS).  The data is macOS's: a keyed archive (`NSKeyedArchiveRootObjectKey`, the literal text) of a
+dictionary with `NSURLSessionDownloadURL`, `...ResumeBytesReceived`, `...ResumeCurrentRequest`, `...OriginalRequest`, `...ResumeResponse`,
+`...EntityTag`, `...ServerDownloadDate`, `...InfoTempFileName` (a name in the temporary directory), `...InfoVersion` 6.  Not the same: the request and
+response objects inside use our own coding, so data made by Apple's CFNetwork is not read by ours, nor ours by Apple's.  Not run on pearOS yet.
+
 ### What still blocks CFNetwork from being the default
 
-1. Names: of 522 names that other images of the shared cache import from CFNetwork, 203 are not defined (Network.framework binds 59 of them, WebCore 30,
-   VideoSubscriberAccount 24, Foundation 22).  A missing name stops every program that loads such an image.  529 of 953 exports are defined.
+1. Names: of 522 names that other images of the shared cache import from CFNetwork, 203 are not defined, counted before resume data (Network.framework binds 59 of them, WebCore 30,
+   VideoSubscriberAccount 24, Foundation 22).  A missing name stops every program that loads such an image.  531 of 953 exports are defined.
 2. Foundation, WebKit and Network use private classes and `_CFURL*` / `_CFHTTP*` objects of CFNetwork; our URL classes have none of that interface.
-3. Features a desktop uses: HSTS storage (trustd), resume data and background sessions (nsurlsessiond), WebSocket, Brotli, NTLM and Negotiate, HTTP/3.
+3. `NSURLRequest` and `NSURLResponse` are not archived in Apple's coding (stored resume data, caches of other programs).  Features a desktop uses: HSTS storage (trustd), background sessions (nsurlsessiond), WebSocket, Brotli, NTLM and Negotiate, HTTP/3.
 4. The run loop time-out above (not CFNetwork's, but our loading code and its callers depend on run loops).
 5. Not done at all: no image with our framework has been built or booted with it in place of Apple's.
 
-Private names: programs of macOS that pearOS takes (nsurlsessiond, sharingd and others) import names we do not define; 28 are left (the HTTP server
-`__CFHTTPServer*`, resume data of background downloads, the NSURLSession task-info and XPC classes, `_NSHSTSStorage`, the public-suffix host
+Private names: programs of macOS that pearOS takes (nsurlsessiond, sharingd and others) import names we do not define; 26 are left (the HTTP server
+`__CFHTTPServer*`, the NSURLSession task-info and XPC classes, `_NSHSTSStorage`, the public-suffix host
 functions, OAuth2 credentials, the diagnostic ping).
 
-Not done: HTTP/3, Brotli (`br`), NTLM and Negotiate, SOCKS passwords, background sessions, resume data, WebSocket, the private names above.
+Not done: HTTP/3, Brotli (`br`), NTLM and Negotiate, SOCKS passwords, background sessions, WebSocket, the private names above.
 Estimate: months.
