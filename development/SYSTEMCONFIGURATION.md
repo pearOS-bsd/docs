@@ -201,16 +201,21 @@ response objects inside use our own coding, so data made by Apple's CFNetwork is
 
 ### What still blocks CFNetwork from being the default
 
-1. Names: of 522 names that other images of the shared cache import from CFNetwork, 203 are not defined, counted before resume data (Network.framework binds 59 of them, WebCore 30,
-   VideoSubscriberAccount 24, Foundation 22).  A missing name stops every program that loads such an image.  531 of 953 exports are defined.
-2. Foundation, WebKit and Network use private classes and `_CFURL*` / `_CFHTTP*` objects of CFNetwork; our URL classes have none of that interface.
-3. `NSURLRequest` and `NSURLResponse` are not archived in Apple's coding (stored resume data, caches of other programs).  Features a desktop uses: HSTS storage (trustd), background sessions (nsurlsessiond), WebSocket, Brotli, NTLM and Negotiate, HTTP/3.
-4. The run loop time-out above (not CFNetwork's, but our loading code and its callers depend on run loops).
-5. Not done at all: no image with our framework has been built or booted with it in place of Apple's.
+State of 2027-01-01 (CFNetwork main, macOS 26.7.2 as the reference):
 
-Private names: programs of macOS that pearOS takes (nsurlsessiond, sharingd and others) import names we do not define; 26 are left (the HTTP server
-`__CFHTTPServer*`, the NSURLSession task-info and XPC classes, `_NSHSTSStorage`, the public-suffix host
-functions, OAuth2 credentials, the diagnostic ping).
+1. Names: 611 of 953 exports are defined; of the 572 names other images of the shared cache import, 131 are not: the HTTP server (`__CFHTTPServer*`),
+   `__CFHTTPAuthentication*` (Network), the CFURLConnection / CFURLProtocol / CFURLCredential C interfaces, HTTP alternative services, NSURLSessionStreamTask,
+   NSGZipDecoder, AVAssetDownload*, the task-info and XPC classes, FTP streams, diagnostics.  The list with the importing images is made by comparing the
+   cache's imports with `exports.txt` of a build.
+2. Background sessions (nsurlsessiond), NSURLSessionStreamTask, Brotli, NTLM, Negotiate and HTTP/3 are not there.
+3. `NSURLRequest` and `NSURLResponse` are not archived in Apple's coding (caches of other programs).
+4. No image has been built with ours as the default.
 
-Not done: HTTP/3, Brotli (`br`), NTLM and Negotiate, SOCKS passwords, background sessions, WebSocket, the private names above.
-Estimate: months.
+Tested in place of Apple's with `DYLD_FRAMEWORK_PATH`: on a Mac every urltest section is equal.  On pearOS (dv26 image, darwinator main 6e02e01, Apple's cache
+26.7.2, test servers on the host through ssh forwards) the sections that finish equal macOS, apart from differences of the test setup (the TLS 1.3 server, a
+port of the client-certificate section not forwarded) and `+[NSHost currentHost]`'s localized name.  There the Mac's ELF stand-ins at framework paths have to
+be moved away first (`hide_elf` of `wsbsd_macdeps`).
+
+Open on pearOS: in the sections `connection`, `protocol` and `download` a program stops inside `-[NSRunLoop runMode:beforeDate:]` with a 0.05 s limit that
+never expires (`connection` stops with Apple's CFNetwork too, later).  All other threads are idle in the work queue or in their own run loop.  This looks like
+the run-loop time-out of darwinator again; `URLTEST_TRACE=1` prints every thread of such a program when `timeout` ends it.
