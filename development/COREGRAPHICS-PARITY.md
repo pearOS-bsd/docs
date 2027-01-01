@@ -333,3 +333,10 @@ Evidence (addresses of the shared cache): `CGSColorMaskCopyARGB8888` 0x7ff8097a8
 Result: on x86_64 every line of `blend` and of the sharp shadows matches.  Left: blurred shadows differ by one step in
 places (Apple's blur arithmetic is not reproduced yet), one pixel of `clip.v2.m1`, and on arm64 Normal with partial
 coverage rounds differently from x86_64 (ours follows x86_64).
+
+Imports (same day): `CGPathCreateCopyByDashingPath`, `CGGradientGetContentHeadroom` (1 for a standard range space, 0
+for an extended one) and `CGColorSpaceCreateWithPlatformColorSpace` (the ColorSync profile call with no options); 546
+of 727.  Dashing, section `dashpaths`: lines match exactly (single precision, no close elements, every subpath starts
+the pattern again, negative lengths by size, a dash of length zero is 2^-16 long and takes no room); cuts on curves
+differ in the last digits because Apple's length approximation (`CG::dasher`) is not reproduced.  Still missing:
+tone mapping (2), `CGConvertColorDataWithFormat`, `CGFontCreateWithPlatformFont`, the three PDF tag tree calls.
