@@ -80,12 +80,18 @@ clients.  The helper and OpenGL stay as fallbacks until then.  First stage, test
 
 - `pear-metal-reims/kernel` (`reimsgfx.ko`, GPL): attach, BAR mapping, MSI-X, a ring 0 round trip (386 us to 8 ms).  It
   needs `BUS_PROBE_VENDOR` and `devctl set driver -f`, because `vgapci` takes every display device.
-- With the IOKit calls interposed (`tools/iotrace.c`), Apple's Metal loads the reims bundle from
-  `/System/Library/Extensions`, opens the IOGPU device client (type 5) and asks method 2 (device information, 536
-  bytes; reims answers zeros too).  `-[IOGPUMetalDevice initWithAcceleratorPort:options:]` then crashes (signal 11 at
-  `0x7ff7c0000000`).  Cause not known yet.
-- To do: the crash; user client hooks in `darwinator` (open type `RGFX`, external methods, trap, map memory) with
-  `reimsgfx` as provider; shared memory, queues, completions, surfaces.
+- The first crash, in `IOGPUDeviceCreateWithOptions`, was ours: `darwinator` answers every unknown user client method
+  with 16 zero bytes, so IOGPU read stack garbage as the number of heaps in the 536-byte device information (method 2).
+- `darwinator` branch `feat/iokit-provider`: a driver module registers as the provider of a node class
+  (`src/darwinator_uc.h`: open, methods, close); `reimsgfx` does that for `IOAccelerator`, and the node then names the
+  `reims-graphics` bundle and `RgfxMetalDevice`.  The test tracer is gone.
+- Tested on the GENERIC 14.5 kernel with `darwinator.ko` and `reimsgfx.ko` loaded by the loader (the driver wins the
+  device over `vgapci`, no `devctl`): Apple's Metal loads the bundle, `IOGPUMetalDevice` initialises (IOGPU methods 0,
+  2, 5), the bundle gets features and device information, then asks method 256 (open context).
+- To do, in the driver: context with its window of the region mapped into the process, resource ids, blocks, queues,
+  submit, completions, surfaces (`RgfxAcceleratorUserClient*.cpp` in reims is the model).  The methods run under
+  `darwinator`'s global lock: a waiting method must drop it first.
+- The reims bundle has to be copied to `/System/Library/Extensions` after each boot of the test image.
 
 ## Risks
 
