@@ -18,6 +18,19 @@ gets a thread.
 
 `kern.darwinator.wq_judge_delay_us` (default 0, tests only) widens the window.
 
+## Threads that have no request
+
+A pool thread reaches the entry of the pool (libpthread's `start_wqthread`) only with something behind it: a thread
+request, a workloop, events, or the event manager's role. A thread made without one (the spare that looks at the
+kqueues) starts parked, in the kernel, as XNU's idle threads do (`workq_add_new_idle_thread`). Its first entry is
+without `WQ_FLAG_THREAD_REUSE`.
+
+libdispatch counts the requests of a root queue that have no thread yet (`dgq_pending`), and every plain entry takes
+one off with no check (`_dispatch_worker_thread2` of macOS 26.7.2, decompiled with Zword). Until 2027-01 the spare
+threads went to the entry at birth, as workers of the default queue. Its count went below zero, later requests were
+never made, and a timer source on it waited until something else woke the queue: `CFRunLoopRunInMode` did not come back
+at its time-out, in any program, about once in 50 passes after the desktop had been restarted.
+
 ## Sync wait and wake
 
 `NOTE_WL_SYNC_WAIT` / `NOTE_WL_SYNC_WAKE` waiters are keyed by (pid, workloop, ident). The ident is a thread port name,
@@ -38,6 +51,8 @@ errors of `EVFILT_WORKLOOP` are given back; errors of other filters are dropped,
 `darwinator/tests/c/`:
 
 * `wqreq.c`: updated requests are not lost (run by `tests/run.sh` with `wq_judge_delay_us=300`).
+* `wqphantom.c`: a stress of 600 rounds of requests with busy threads: as many entries as requests, for each QoS and
+  kind, and the right `WQ_FLAG_THREAD_REUSE`.
 * `wqsyncwake.c`: a wake does not cross processes or workloops.
 * `wqestale.c`: the ESTALE answer.
 

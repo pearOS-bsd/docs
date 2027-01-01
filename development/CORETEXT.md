@@ -75,7 +75,9 @@ own fonts listed by name.
 | right-to-left kern at a cut | stays with the kept glyph: it moves and its run narrows, its advance does not change |
 | status of the truncation token | right-to-left as the run it stands by; never for a middle cut |
 
-Differential counts: font 380/380, line 1414/1423, rtl 419/456.  Run on pearOS (dv26): every section prints the Mac's
-lines, except the emoji lines of `extra` (the image has no emoji font in `/System/Library/Fonts`).  Open: kashida,
-carets in Devanagari clusters and at some direction boundaries, the string range of two cut lines, `fontd`.
+Differential counts: font 380/380, line 1415/1423, rtl 425/456.  Carets work on clusters: an index at a combining mark
+reads as the next character (0 when none follows, measured), right-to-left runs mirror the edges, and a position picks
+the cluster under it.  Open: Arabic kashida justification (Apple inserts tatweel glyphs), the string range of some cut
+lines, Hebrew bounds by 0.08 point, `fontd`.  The last change was not run on pearOS.
+
 

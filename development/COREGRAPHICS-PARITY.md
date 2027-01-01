@@ -278,3 +278,34 @@ Run on pearOS (dv26 image, 2027-01-01): the Mac's `test_ours` binary, all sectio
 where the test needs files the image lacks: `/System/Library/ColorSync/Profiles` (`cs.icc*`, CMYK), the Mac's fonts
 (`tx.*`), and a writable `/tmp` for the provider lines (full in that run).
 
+
+## Round 13 (2027-01-01): path line operations, blend modes, calls without a header
+
+Status: 543 of 727 public functions.  Measured on macOS 26.7.2 (x86_64), differential test.
+
+| piece | state |
+|---|---|
+| `CGPathCreateCopyOfLineByIntersectingPath`, `...SubtractingPath`, `CopyByFlattening`, `CreateSeparateComponents` | section `pathlines` 9178 of 9182 lines equal; left: a curve that only touches the mask's edge (Apple emits one more tiny curve) |
+| blend modes | before this round only Normal and Copy were drawn.  Now all 28 in bitmap contexts (fills, paths, pictures, transparency layers).  Section `blend`: 1076 of 1176 fully covered pixels equal |
+| context calls without a public header | `Get/SetCompositeOperation`, `GetType`, `GetAlpha`, smoothing and antialiasing getters, line dash getters, `CGFloatIsValid`, `CGBitmapGetAlignedBytesPerRow`, `CGColorSpaceEqualToColorSpace` |
+
+Measured blend rules (premultiplied bytes, `d255(v) = (v + 127) / 255`):
+
+* Porter and Duff and plus lighter: one `d255(s*fa + d*fb)` per channel, not two rounded products.
+* Separable modes: `floor((s*(255-da) + d*(255-sa) + X + 127) / 255)`, `X = sa*da*B`, limited to the result's alpha.
+* Colour dodge and burn do not limit `B` to 0..1 before mixing; only the result's alpha limits the pixel.
+* Soft light is `cb^2 + 2*cs*cb*(1-cb)` for every source, not the PDF formula.
+* Composite operations number as `NSCompositingOperation`; `SetBlendMode` maps onto them.
+
+Open in drawing: colour dodge and burn at their edges; hue, saturation, colour and luminosity by 1 or 2 steps; partly
+covered pixels by 1 step in every mode (Normal too); shadows ignore the blend mode; gray contexts with an alpha byte
+cannot be created.
+
+Looked at and not changed: pattern tiling (69 of 80 equal) differs by the image resampler's rounding, not the tile
+placement; CMYK differs by 1 step in the output stage of the profile conversion; conic gradients differ everywhere
+(Apple paints alpha 254 with its own dither and smooths the seam) and need its rasteriser read first.
+
+Still imported by programs and missing (public): `CGColorSpaceCreateWithPlatformColorSpace`,
+`CGContextDrawImageApplyingToneMapping`, `CGPathCreateCopyByDashingPath`, `CGColorConversionInfoCreateForToneMapping`,
+`CGConvertColorDataWithFormat`, `CGFontCreateWithPlatformFont`, `CGGradientGetContentHeadroom`,
+`CGPDFContextSetIDTree`, `CGPDFContextSetParentTree`; about 60 without a header remain.  Not run on pearOS this round.
