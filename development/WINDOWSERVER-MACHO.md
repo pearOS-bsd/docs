@@ -1,0 +1,134 @@
+# WindowServer as a Mac (Mach-O) program: feasibility probe
+
+Status 2027-01-01: **the bridge works.**  A small Mach-O program on pearOS draws on the screen through a FreeBSD process that owns the
+display and the GPU.  Window surfaces and scan-out buffers are shared without a copy between the two processes, and page flips are
+synchronized.  WindowServer itself has **not** been moved.  Input was not part of the probe.
+
+Code: `WindowServer/probe/macho-bridge` (`pws-bridge` FreeBSD, `pws-probe` Mach-O, `metalcompose`).
+
+![the probe's windows on the VM's screen](windowserver-macho-probe.png)
+
+*The screen of the pearOS test VM, read over QEMU's VNC server while the Mach-O program presented through the bridge.*
+
+## How it works
+
+| what | how | copy between the processes |
+|---|---|---|
+| scan-out buffers | the bridge sends its DRM descriptor with `SCM_RIGHTS`; the Mac program `mmap`s the dumb buffers with it (darwinator passes both through) | none |
+| window surfaces | IOSurfaces of the Mac program, opened by the bridge through darwinator's `/dev/iosurface` | none |
+| page flip | `drmModePageFlip`; the bridge answers after the flip event, with the next free buffer | none |
+| GPU composition | GLES on GBM (virgl), the GBM buffer itself is scanned out (no read-back) | surfaces are uploaded to textures |
+
+Nothing else had to be added to darwinator.  The Mac program issues no DRM `ioctl`.
+
+"No copy" is about the guest's processes only.  virtio-gpu without blob resources (`-resource_blob -host_visible`) still transfers the
+pixels from guest memory to the host at every flip, and a virgl texture upload is a guest-to-host transfer.
+
+## Setup of the measures
+
+- pearOS test image VM (`testvm.sh`, `GPU=gl`): 4 vCPU, 6 GB, 1920x1080, `virtio-vga-gl` + the pearOS virtio driver, virgl on the host's
+  Intel Iris Xe, `kern.hz=100`.  The system's WindowServer stopped, login window only.
+- Scene: 8 opaque windows of 900x610 moving on ellipses (`bench_fps` with `BENCH_PLAIN=1`).
+- The laptop ran other VMs (load 8 to 11).  Numbers are medians, one or two runs of 300 to 600 frames.  Differences under about 20 % are noise.
+
+## Through the bridge (milliseconds per frame, median)
+
+"Frame" is from the start of drawing to the flip event.
+
+| path | frame | of which | frames/s |
+|---|---|---|---|
+| round trip, no drawing | 0.006 | | |
+| Mac program fills the scan-out buffer | 9 to 10 | drawing 1.6, flip 7 | 94 to 100 |
+| Mac program composes 8 IOSurfaces into the scan-out buffer | 10.3 | drawing 5.4 | 92 |
+| bridge composes the IOSurfaces on the CPU | 10 to 11 | copy 5.5 | 90 |
+| bridge composes on the GPU, no `glFinish` | **6.6** | | 140 to 150 |
+| same, with `glFinish` before the flip | 16 to 17 | upload none, draw and wait 16 | 55 |
+| windows redrawn every frame, GPU, no `glFinish` | 14.5 | | 60 |
+| windows redrawn every frame, CPU in bridge | 11.5 to 12 | | 80 to 88 |
+| whole frame sent through the socket (baseline) | 18 to 47 | unstable | 20 to 38 |
+
+Copy costs, idle VM: filling a 1080p frame 0.9 ms, `memcpy` of it 0.9 ms, composing the 8 windows 3.1 ms into normal memory and
+5.3 to 5.8 ms into the scan-out mapping.
+
+## Against today's WindowServer (same VM, same scene)
+
+WindowServer's number is its own frame time (composition and the copy to the display); it does not include the wait for the flip.
+
+| | plain windows | with glass and shadows |
+|---|---|---|
+| WindowServer, GL on virgl (what the image runs) | 33 to 41 ms | 33 to 41 ms |
+| WindowServer, software compositor | 7.3 ms | 30 to 40 ms |
+| probe, GPU in the bridge | 6.6 ms (with flip) | not implemented |
+| probe, CPU | 10 to 11 ms (with flip) | not implemented |
+
+The probe does no damage tracking, blending, rounded corners, shadows or glass, so this is not a claim that a Mach-O WindowServer is
+faster.  What it does show: the Mach-O boundary adds no measurable cost, and today's GL compositor loses most of its time elsewhere.  It
+renders, reads the frame back and converts it into a dumb buffer (`virtio/PORTING.md`, "Corrections").  Scanning out the GL buffer
+directly, as the bridge does, is worth trying in today's WindowServer whatever is decided about Mach-O.  Not tried.
+
+## Against the Mac VM (a like measure only, **different graphics paths**)
+
+The same binaries, off screen.  The Mac VM is macOS 26 under reims (guest Metal forwarded to the host's Iris Xe).  pearOS runs Apple's
+Metal.framework over `PearMetalDriver`, `pear-metal-helper` and **lavapipe, that is on the CPU**: virtio-gpu offers no Vulkan here (no
+Venus).  Screen latency on the Mac was not measured.
+
+| median, ms | pearOS VM | Mac VM |
+|---|---|---|
+| fill a 1080p IOSurface | 0.9 | 1.0 |
+| copy it | 0.9 | 0.9 |
+| compose 8 windows on the CPU | 3.1 | 3.5 |
+| Metal, 8 windows, encode to completed | 12.0 | 7.4 |
+| Metal, GPU time reported | 11.0 | 5.1 |
+| Metal, windows redrawn every frame | 16.7 | 27.2 |
+
+The pearOS CPU and Metal rows were taken on an idle VM with `kern.hz=1000`; the Mac guest was still busy (load 14).
+
+## Findings
+
+1. **Frame pacing is not vsync.**  virtio-gpu has no vertical blank.  The flip event arrives when the commit is done: back-to-back flips
+   sit at a median of 10 ms (9 ms with `kern.hz=1000`), with steps to 20 ms.  The cause of the 10 ms is not established.  A display
+   link for the Mac side cannot be derived from flips on this VM; on real hardware (i915, amdgpu) the event is the vblank (not tested).
+2. **`glFinish` before the flip costs about 10 ms** on virgl.  The flip already waits for the drawing.
+3. **IPC is cheap** (6 to 10 microseconds round trip).  Pixels through a socket are not an option.
+4. The pearOS CPU paths are as fast as the Mac VM's.  The gap is the GPU: only GL is accelerated in this VM, and Apple programs speak Metal.
+
+## What moving the whole WindowServer needs
+
+WindowServer is 11,300 lines of C, the SkyLight server code it compiles 7,400.
+
+| part | today | in a Mach-O WindowServer |
+|---|---|---|
+| window, space, event and CA scene logic, SkyLight server, software compositor, blur, shadows | portable C | builds as Mach-O; replace `kqueue`/`sysctl`/`/proc`-style uses with Darwin's (same calls exist, check each) |
+| transport | Unix sockets, translated from Mach messages by `d/darwin/wsbridge` | registers the Mac's services itself and answers MIG; `wsbridge` goes away.  This is the main gain.  Not probed |
+| GL compositor and GPU glass (`compositor_gl.c`, `glass_gpu.c`: EGL, GBM, GLSL) | Mesa ELF libraries in process | cannot load in a Mach-O process.  Either Metal (as Apple's WindowServer does) or drawing commands to the bridge |
+| display: KMS, console framebuffer, hotplug, hardware cursor, VT switching | in process | bridge: new requests (modes, cursor, hotplug event, VT release/acquire) |
+| input: evdev, touchpad, XKB | in process | bridge forwards events; later IOHIDSystem in darwinator, as the Mac's hidd |
+| VNC server, Capsicum sandbox | in process | VNC: portable; sandbox: on the bridge, the Mach-O side gets the Mac's sandbox work |
+| window surfaces | POSIX shm, IOSurface | IOSurface by Mach port (exists) |
+
+Decisions still open:
+
+- **Which GPU API the Mach-O side uses.**  Metal is Apple's way and needs `pear-metal-helper` to present on screen (KMS in the helper,
+  which is GPL-2.0-or-later; or the BSD bridge importing the helper's images as dma-bufs).  In VMs Metal is then software until the virtio
+  driver has Venus (blob resources, host-visible memory, `context_init`) or the helper gets a GL back end.
+- **GPU zero copy for window surfaces.**  IOSurface memory is POSIX shared memory.  virgl cannot import it, so it is uploaded.  Vulkan
+  with external host memory can (the helper already does); for GL, IOSurfaces would have to be backed by GEM objects.
+- **Security.**  The probe hands the DRM descriptor to its client, which gives full control of the display.  The real bridge must check
+  the peer (audit token or user) and serve WindowServer only.
+- **Boot and recovery.**  launchd must start the bridge before WindowServer; the console framebuffer path (no DRM: NVIDIA today, CI,
+  `nogpu`) needs a bridge back end too.
+
+### NVIDIA
+
+FreeBSD's NVIDIA driver is a kernel module (`nvidia-drm` for KMS) with a **closed userland of FreeBSD ELF libraries** (EGL, GL, Vulkan
+ICD).  A Mach-O process cannot load them and they cannot be rebuilt.  The bridge is therefore the only way to NVIDIA for a Mach-O
+WindowServer, and nothing on the Mach-O side of this design depends on Mesa.  Porting Mesa to Mach-O would not help NVIDIA.
+
+Not verified, no NVIDIA hardware was used: dumb buffers and their `mmap` through `nvidia-drm`; GBM on FreeBSD's NVIDIA driver (EGLStream or
+`VK_KHR_display` may be needed instead); `VK_EXT_external_memory_host` there; whether one descriptor can be shared as here.  The image
+ships no NVIDIA driver today (EFI framebuffer, software compositor).
+
+## Reference
+
+[tuxintosh](https://github.com/snooped-xl/tuxintosh) (GPL-3.0-or-later; parts GPL-2.0-or-later OR LGPL-3.0-or-later and MIT) was looked
+at as a reference for a Metal-to-Vulkan bridge on a Linux host.  **No code was taken.**
