@@ -39,20 +39,29 @@ selector name does not say which class it is sent to, so these overstate.
   `_NSMeasureDefaultLineHeight`: ascender and descender rounded apart; a font without leading whose accented capitals
   leave its box gets 20 % more above; the system font up to 21 pt rounds the descender up without font leading.
 * TextKit 1 (`NSLayoutManager` with `NSTextContainer`): 197 lines of `test/layout_probe.m` (line fragments, glyph
-  positions, hit testing, pixels).  Contiguous layout only; no exclusion paths, temporary attributes, custom
-  typesetter or delegate calls.
+  positions, hit testing, pixels).  Contiguous layout only; no temporary attributes, custom typesetter or delegate
+  calls.
 * `NSShadow`, attachments in layout and drawing, RTF reading and writing: 107 lines of `test/rich_probe.m`; the RTF
   written is byte for byte Apple's for the probe's cases.  No HTML or office formats.
 * TextKit 2 (`NSTextContentStorage`, `NSTextLayoutManager`, layout and line fragments, segments, selections and caret
-  navigation, viewport controller): 239 lines of `test/textkit2_probe.m`, drawing hashes included.  No rendering
-  attributes, exclusion paths or incremental layout; navigation is for left-to-right text; interaction anchors and
-  modifiers are minimal.
-* RTF and RTFD with lists (one nested level probed) and tables, attachments in files and wrappers, table layout in
-  TextKit 1, the ranges of blocks and lists, the non-contiguous layout questions: 240 lines of `test/rtfd_probe.m`.
-  Layout itself is always whole: with non-contiguous layout allowed only the answers about what is laid out follow
-  Apple's.  Tables: one level, equal or percentage columns; no row spans, cell drawing or vertical alignment.  In a
-  percentage column that has a neighbour to its right the border width is taken from the content: this rule fits
-  the measured case and was not read from Apple's code.
+  navigation, viewport controller): 239 lines of `test/textkit2_probe.m`, drawing hashes included.  Rendering
+  attributes (drawing only; a rendering underline is not drawn, the background is the box of the font) with the
+  validator, and layout on demand: fragments are kept while their paragraph is unchanged, an enumeration lays out only
+  with `EnsuresLayout` and then keeps the places of the others, `ensureLayout...` moves them.  Equal in those sections
+  of `test/incremental_probe.m`.
+* Exclusion paths (TextKit 1 and 2): `-[NSTextContainer lineFragmentRectForProposedRect:...]` cuts the band of a line
+  with CoreText's private `CTFramesetterCreateCGRectArray` / `CTFramesetterFindRectPosition`, as Apple's (decompiled);
+  parts of 14 points or less are not used (measured).  530 lines of `test/exclusion_probe.m`.
+* Tables (TextKit 1): column widths by the rule of `-[NSTextTableBlock...]` layout helper (decompiled), row spans,
+  vertical alignment, block rectangles, backgrounds and borders: 391 lines of `test/table_probe.m`.  Nested tables are
+  not laid out; a point in the padding above a cell answers differently from Apple's.
+* RTF and RTFD with lists (one nested level probed) and tables, attachments in files and wrappers, the ranges of blocks
+  and lists, the non-contiguous layout questions: 240 lines of `test/rtfd_probe.m`.  Layout itself is always whole:
+  with non-contiguous layout allowed only the answers about what is laid out follow Apple's.
+* Not done: real non-contiguous layout (Apple estimates what is not laid out as one 14 point line for every 64 glyphs,
+  first section of `incremental_probe.m`); selection navigation differs from Apple's in column memory, confined moves,
+  line ends, granularities and point interaction (the navigation sections of `incremental_probe.m`, which is therefore
+  not in the default list of `tools/mac-diff.sh`).
 * Earlier: `NSTextStorage`, paragraph styles, tabs, lists, table classes ([APPKIT-SAME-AS-APPLE.md](APPKIT-SAME-AS-APPLE.md)).
 
 Known differences, not in the probes: how much a truncated line is tightened; underlines do not skip descenders; no
@@ -96,4 +105,5 @@ tmpfs over it.
 
 The `UIFont` side of the fonts, the remainder of the classes Apple's AppKit imports
 (`NSTypesetter`, `NSStringDrawingTextStorage`, `_NSAttributeRun`, `UINibDecoder`), the gaps listed above,
-`build-appkit-bsd.sh`, then putting the linked pair into the image.
+`build-appkit-bsd.sh` (the FreeBSD build of `/open/AppKit` still uses the cache's UIFoundation: it needs CoreText headers
+that our sources compile with), then putting the linked pair into the image.
