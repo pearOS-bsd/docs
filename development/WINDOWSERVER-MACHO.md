@@ -239,14 +239,14 @@ virtio-gpu blob resources), commits are not pipelined, the glass luminance is no
 
 ## The move, stage by stage (started 2027-01-01)
 
-The FreeBSD WindowServer stays the default.  The image builds the Mach-O one too (`wsbsd_windowserver="macho"` in `/etc/pearos.conf`, for development).  It is not the
-default because it has no input at the login window ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md), "In the image").
+The image builds both, and since 2027-01-02 the Mach-O one is the default (`wsbsd_windowserver="macho"` in `/etc/pearos.conf`; `native`
+selects the FreeBSD one, which is also started when the Mach-O one does not come up).
 
 | stage | what | state |
 |---|---|---|
 | 1 | portable core (server, SkyLight handlers, software compositor) as x86_64 Mach-O | done: `make macho`, `test/macho/` |
 | 2 | display through a FreeBSD helper (`WindowServerDisplay`, `-b bridge`) | done for picture and pointer plane |
-| 3 | client connections as on the Mac | not started: programs of the Mac still come through `wsbridge`; the server does not register `com.apple.windowserver.active` itself |
+| 3 | client connections as on the Mac | the server registers `com.apple.windowserver.active` itself (`-m`, `src/mach_front.c`), no `wsbridge`; the messages are still the ones `wsbridge` translated, not all of Apple's MIG |
 | 4 | compositor on Metal | done behind `WSD_COMPOSITOR=metal`; software is the default and the fallback |
 | 5 | input (keyboard, mouse, touchpad), console switching | input done through the HID event system ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md)); console switching done in the display helper (not tried from the keyboard) |
 | 6 | glass | QuartzCore's glass shaders in the Metal compositor |
@@ -265,6 +265,16 @@ not found.
 **pearOS' kernel has darwinator built in** (`kern.ident` PEAROS): a new `darwinator.ko` in `/boot/modules` does nothing there.  The
 `LOCAL_PEERPID` fix was checked with a GENERIC kernel and the new module, and reaches the image with the next kernel build.
 
+**Stage 3.**  `src/mach_front.c` is `wsbridge`'s translation inside the server (two threads: one serves the Mach port, one turns event
+channel readability into a Mach message).  The server checks `com.apple.windowserver.active` in with the launchd of the system, so that
+launchd must exist before the server and stay: `wsbsd_launchd` starts it at boot, the session adds its services to it with
+`launchd-mach -l` (`d/darwin/launchd/README.md`) instead of starting a new one.  The HID event system, which the server hosts, needs the
+same: this is what gives the login window input.  `pear-hid-evdev` is loaded by `macdesktop` right after the server.
+
+The 3 failing `test_props` checks of the active event tap were the Mach-O client's: its event channel waited about 5 ms whatever timeout
+was asked.  The camera / microphone indicator now reads the entitlement on the Mach-O side too (`proc_pidpath` + `getxattr`); not tried
+with an entitled program.
+
 **Stage 2.**  `include/ws_display.h` is a private driver boundary (the Mac's window server uses I/O Kit here).  With DRM the helper hands out
 the two dumb buffers and a present is a page flip (no copy between the processes); with the vt framebuffer or the memory display the server
 draws into shared memory and the helper copies what changed.  `src/backend_bridge.c` has the same interface as the KMS backend, so `wsd.c`
@@ -274,5 +284,4 @@ runs `test/run_display.sh` with the memory display.
 Trying it on a test VM: put the Mach-O server at a path whose command line still contains `WindowServer -b kms` (the session script looks for
 exactly that and otherwise removes the socket), start `WindowServerDisplay` first, and append `-b bridge -c <helper socket>`.
 
-Missing besides the stages above: the camera / microphone indicator is always refused (the entitlement is read from a FreeBSD extended
-attribute); VNC and screenshots were not compared; no frame times were measured; only virtio-gpu was used.
+Missing besides the stages above: VNC and screenshots were not compared; no frame times were measured; only virtio-gpu was used.

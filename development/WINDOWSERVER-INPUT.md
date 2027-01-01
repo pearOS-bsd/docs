@@ -48,15 +48,15 @@ resumes on return.  Checked in the test VM with `vidcontrol -s` (console on leav
 ## In the image
 
 `iso/build.sh` builds the Mach-O server (`WindowServer/macho-bsd.sh`), the display helpers and `pear-hid-evdev` (`IOKit/hid-evdev/build-bsd.sh`) into
-`/usr/libexec/pearos/wsmacho`.  `wsbsd_windowserver` in `/etc/pearos.conf` selects the server: `native` (default) or `macho`.  With `macho` no `hid-stub` runs, and when the
-Mach-O server does not come up the FreeBSD one is started.
+`/usr/libexec/pearos/wsmacho`.  `wsbsd_windowserver` in `/etc/pearos.conf` selects the server: `macho` (default since 2027-01-02) or `native`.
+With `macho` no `hid-stub` and no `wsbridge` run, and when the Mach-O server does not come up (or no launchd serves the Mach bootstrap) the
+FreeBSD one is started.
 
-**`macho` is not the default because it has no input.**  At the login window no launchd serves the Mach bootstrap (`launchd-mach` starts with the session), so the driver
-cannot find the HID event system.  `pear-hid-evdev` run by hand says `no HID event system`.  Needed before the switch:
-
-1. a Mach bootstrap before the window server starts, which stays when the session starts (or the server registers the HID event system again with each new launchd);
-2. `pear-hid-evdev` started with the window server, not with the session;
-3. GPU glass (the Metal compositor), and service registration without `wsbridge`.
+The login window has input because the launchd started at boot (`wsbsd_launchd`) serves the Mach bootstrap before the window server starts
+and stays for the whole run; `macdesktop` loads `com.pearos.hid-evdev` right after the server, the session's services are added to the same
+launchd with `launchd-mach -l`.  Tried on the test VM (virtio-gpu, KMS): password typed at the login window, session, Finder, Spotlight,
+pointer and clicks.  Not done: GPU glass (the image's Mach-O server has no Metal compositor), and a server that restarts does not get the HID
+event system's name back (`ResetAtClose`).
 
 ## Tested
 
