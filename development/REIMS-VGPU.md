@@ -58,10 +58,25 @@ Whether `IOGPUMetalDevice` makes further calls on pearOS is not known: it was no
    their feature bits.  Estimate: 3,000 to 5,000 lines of C, not verified; 1 to 2 weeks of agent work for compute, more for
    surfaces and the window server.
 
+## Helper (2027-01-02)
+
+Option 1 is built: <https://github.com/pearOS-bsd/pear-metal-reims> (GPL-2.0-or-later, reims-vgpu's guest serialiser in
+`upstream/`, FreeBSD CI).  `pear-metal-reims [socket]` takes the place of `pear-metal-gl` behind `PearMetalDriver`; the GL
+helper stays the fallback.  Tested in the pearOS VM under the reims QEMU (host Iris Xe):
+
+- Metal tests compute, render, raster, parallel, nocopy, msl and surface pass.  Argument encoders and dynamic libraries
+  are not implemented.
+- The Mach-O `WindowServer` composes the desktop with Metal and shows it through `WindowServerDisplay` (framebuffer).
+- `metal_compare`, 1920x1080, host load 16-22, desktop running: 8 windows moving 18-22 ms (OpenGL helper 39 ms), glass
+  22-37 ms.  The Mac VM takes 7.4 ms for 8 windows.  The goal of beating it is not met: the GPU is busy under 1 ms of
+  these times, the rest is the round trip and the copies between program memory and the device region.
+- Open: with Metal frames some Finder icons are missing and widgets look faded (correct in software composition); the
+  cause (helper or compositor) is not known.  Some QuartzCore pipelines (`custom_fn`, `quad_vertex`) are still refused.
+
 ## Risks
 
 - **Licence.**  The wire header, serialiser and bundle are GPL/LGPL.  A kernel module or helper that includes them cannot
-  be BSD-2-Clause.  A repository for it is the owner's decision.
+  be BSD-2-Clause.  The helper has its own GPL repository (owner, 2027-01-01).
 - **Only our own VMs.**  It needs the patched reims QEMU on a Linux host with Vulkan.  Other hypervisors and real
   hardware get nothing from it.
 - The protocol is beta and versioned as one set (device, driver, bundle): each upstream update moves all three.
@@ -71,4 +86,4 @@ Whether `IOGPUMetalDevice` makes further calls on pearOS is not known: it was no
 
 Private files in `~/.pear/work/reims` on the development laptop: `vm.sh start`, then `push.sh tc` (needs FreeBSD's
 `base.txz` unpacked in `tc/`), `push.sh src`, and `reims-probe 4 tests/shaders/compute_add.metallib` in the guest.
-No CI: nothing of it is in a repository.
+No CI: the probe is in no repository (the helper is, with CI).
