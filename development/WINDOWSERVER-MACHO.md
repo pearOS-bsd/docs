@@ -132,3 +132,60 @@ ships no NVIDIA driver today (EFI framebuffer, software compositor).
 
 [tuxintosh](https://github.com/snooped-xl/tuxintosh) (GPL-3.0-or-later; parts GPL-2.0-or-later OR LGPL-3.0-or-later and MIT) was looked
 at as a reference for a Metal-to-Vulkan bridge on a Linux host.  **No code was taken.**
+
+## The GPU in a VM: Metal over OpenGL instead of Venus (probe, 2027-01-01)
+
+virtio-gpu gives no Vulkan here, so Metal runs on lavapipe.  The probe `pear-metal-gl` (Metal repository, `gl/`, branch `gl-bridge`) is a
+FreeBSD process that answers PearMetalDriver's socket with OpenGL: Apple's Metal.framework and the driver are unchanged, and
+`PEAR_METAL_SOCKET` picks it.  Functions are translated from AIR to GLSL by reef-src's translator (BSD-3, unchanged in `upstream/`, builds
+on FreeBSD with llvm19; one file needed a fix: a computed level of detail was taken as a bias).
+
+![glass: Mac, pearOS over OpenGL, pearOS on lavapipe](windowserver-metal-gl-glass.png)
+
+*QuartzCore's `sdf_filter_vert_lpf` + `glass_background_sdf_lpf` with the same program and inputs (`tests/glasspic.m`): Mac VM, virgl, lavapipe.*
+
+**What virgl gives** (pearOS test VM, host Intel Iris Xe, Mesa 26.2.2): OpenGL 4.3 core, GLSL 4.30, OpenGL ES 3.2, compute shaders (1024
+invocations, 16 storage blocks a stage), clip control, draw parameters, stencil export.  **Not there:** 64-bit integers in shaders,
+formatted image loads, subgroups (ballot), 16-bit floats, buffer storage (no persistent mapping), framebuffer fetch, bindless textures.
+
+**QuartzCore's `default.metallib`** (a fat file; the AIR64 slice): of 180 functions 146 translate and compile, 7 need function constants
+(not tried), 27 fail: 16 imageblock / tile functions, 8 with an argument kind the translator does not know, 2 texture offsets known only at
+run time, 1 SIMD sum.
+
+**Pictures against the Mac VM** (difference per channel of 255):
+
+| | over OpenGL | lavapipe |
+|---|---|---|
+| glass 400x300 | max 2, mean 0.012 | max 2, mean 0.096 |
+| glass 1920x1080 | max 1, mean 0.003 | max 6, mean 0.086 |
+| `tests/art` | mean 0.005, 0.017 % of pixels over 2 | mean 0.67, 2.0 % |
+| `tests/surface` (IOSurface) | max 1 | mean 0.69, 2.0 % |
+
+**Frame times** (ms, median of 100 frames, three alternating runs, encode to completed; the laptop was loaded, load about 9):
+
+| glass | over OpenGL | of it GPU time | lavapipe | Mac VM |
+|---|---|---|---|---|
+| 400x300 | 11.0 | 0.6 | 4 to 7 | 2.7 |
+| 1920x1080 | 13.4 to 13.9 | 5 to 7 | 58 to 62 | 7.1 |
+
+A command buffer takes at least about 11 ms over virgl however little it draws: the wait for the GPU (`glFinish`, and a polled fence
+alike).  The cause is not measured; QEMU's 10 ms poll of virgl fences is the likely one.  The first use of a pipeline costs 0.7 to 1.3 s.
+
+**Metal's tests** (outputs compared with the Mac): compute, render, msl, raster, nocopy, parallel pass.  state: one line
+(`currentAllocatedSize`).  objects: buffer textures, full texture views and multisample textures are not written.  features: 64-bit
+integers, SIMD group functions and read-write textures cannot be done on virgl.  lavapipe passes all of these.
+
+**Can it replace Venus?**  For what the desktop draws, largely yes: the window compositor and QuartzCore's render shaders (glass) come out
+as on the Mac and 4 times faster than lavapipe at screen size.  As a full Metal device, no: compute-heavy programs need int64, subgroups,
+imageblocks and argument buffers, which virgl or this translator do not give.  A possible middle way: OpenGL for render pipelines,
+lavapipe for what OpenGL refuses (not designed: the two do not share objects).
+
+Missing before it could be the image's default:
+- protocol: argument encoders and argument buffers, device pointers, function constants, visible function tables, dynamic libraries,
+  visibility results, indirect draws, 3D / cube / array / multisample textures, linear textures over shared memory;
+- translator: imageblocks (tile shaders), the argument kinds above;
+- copies: GL cannot adopt the program's memory, so shared buffers and IOSurfaces are copied in and out around every command buffer
+  (3.5 ms to read back a 512x512 surface with its wait);
+- one context on one thread, commands run at commit: no overlap of command buffers, so the 11 ms also limits throughput;
+- not tried: the window server using it, CAMetalLayer on screen, RenderBox / SwiftUI drawing, a real application; the image would need
+  the program, libGL/libOpenGL and the translator's source compiler (60 MB).
