@@ -29,6 +29,8 @@ A running application (launchservicesd 331, 360) gets `odoc`, `GURL` or `rapp`. 
 
 On a Mac, Apple's framework hands the open of a command line caller to CoreServicesUIAgent (`com.apple.coreservices.quarantine-resolver`, cmd 3); ours launches itself.
 
+On pearOS with Apple's framework the same happens for `open` and for the Dock: our CoreServicesUIAgent (repository apps) passes the request to `+[_LSRemoteOpenCall invokeWithXPCConnection:object:]`, which needs the entitlement `com.apple.private.iscsuia`. Without cmd 3 every such open fails with -10822 (2027-01-01).
+
 ## Not done
 
 - Bring to front, hide, `-j`, wait, slice preference, translocation and quarantine checks.
