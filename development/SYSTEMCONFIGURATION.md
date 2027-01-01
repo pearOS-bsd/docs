@@ -201,21 +201,20 @@ response objects inside use our own coding, so data made by Apple's CFNetwork is
 
 ### What still blocks CFNetwork from being the default
 
-State of 2027-01-01 (CFNetwork main, macOS 26.7.2 as the reference):
+State of 2027-01-01 (CFNetwork main 86aa403, macOS 26.7.2 as the reference):
 
-1. Names: 611 of 953 exports are defined; of the 572 names other images of the shared cache import, 131 are not: the HTTP server (`__CFHTTPServer*`),
-   `__CFHTTPAuthentication*` (Network), the CFURLConnection / CFURLProtocol / CFURLCredential C interfaces, HTTP alternative services, NSURLSessionStreamTask,
-   NSGZipDecoder, AVAssetDownload*, the task-info and XPC classes, FTP streams, diagnostics.  The list with the importing images is made by comparing the
-   cache's imports with `exports.txt` of a build.
+1. Names: 649 of 953 exports are defined; of the 572 names other images of the shared cache import, 97 are not: the HTTP server (`__CFHTTPServer*`),
+   `__CFHTTPAuthentication*` (Network), the CFURLProtocol C interface, some CFURLCredential / CFURLResponse calls, NSURLSessionStreamTask, NSGZipDecoder,
+   AVAssetDownload*, the task-info and XPC classes, FTP streams, diagnostics.
 2. Background sessions (nsurlsessiond), NSURLSessionStreamTask, Brotli, NTLM, Negotiate and HTTP/3 are not there.
 3. `NSURLRequest` and `NSURLResponse` are not archived in Apple's coding (caches of other programs).
-4. No image has been built with ours as the default.
+4. A root without Apple's shared cache cannot load it yet: CFNetwork needs pearOS' Security.framework, which links `libcoretls.dylib`.  pearOS builds
+   `libcoretls_cfhelpers` (thirdparty/cache-libs) and `libcorecrypto` (libsystem), but not `libcoretls`: Apple's coreTLS (APSL, coreTLS-167) includes
+   `corecrypto/*.h` headers, which may not be taken from Apple and are still to be written for it.
 
-Tested in place of Apple's with `DYLD_FRAMEWORK_PATH`: on a Mac every urltest section is equal.  On pearOS (dv26 image, darwinator main 6e02e01, Apple's cache
-26.7.2, test servers on the host through ssh forwards) the sections that finish equal macOS, apart from differences of the test setup (the TLS 1.3 server, a
-port of the client-certificate section not forwarded) and `+[NSHost currentHost]`'s localized name.  There the Mac's ELF stand-ins at framework paths have to
-be moved away first (`hide_elf` of `wsbsd_macdeps`).
+The image builds the framework (iso `build.sh`) and uses it by default: `wsbsd_cfnetwork="own"` in `pearos.conf`, `"mac"` for the one of the cache.  Checked on
+the dv26 image with the framework of CI and the switch set by hand (that image is older than the switch): login window, desktop, TextEdit, Calculator,
+System Settings, Mail, Maps, Notes, Calendar, Reminders, Messages, Photos and Music start and have our framework mapped.  No image was built for this.
 
-Open on pearOS: in the sections `connection`, `protocol` and `download` a program stops inside `-[NSRunLoop runMode:beforeDate:]` with a 0.05 s limit that
-never expires (`connection` stops with Apple's CFNetwork too, later).  All other threads are idle in the work queue or in their own run loop.  This looks like
-the run-loop time-out of darwinator again; `URLTEST_TRACE=1` prints every thread of such a program when `timeout` ends it.
+urltest on pearOS: `protocol` and `download` equal macOS; `connection` differs only in how quote characters are printed.  The stall in
+`-[NSRunLoop runMode:beforeDate:]` seen before was the old darwinator module of the test VM, not a fault.
