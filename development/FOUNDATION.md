@@ -140,8 +140,9 @@ Behaviour found while bringing Finder up, as macOS does:
 The `win` program of `open` shows its window with our Foundation and CoreFoundation over `/open/AppKit` and our
 UIFoundation (`DYLD_FRAMEWORK_PATH`, frameworks of the image hidden under a tmpfs), the same pixels as with the
 Foundation of the shared cache.  Done at the login window: `loginwindow` closed after stopping the boot script that
-restarts it.  After a login the same programs (also with the cache's Foundation) stop on the size of
-`NSConcreteTextStorage`; not analysed.
+restarts it.  A failure after a login on the size of `NSConcreteTextStorage` (also with the cache's Foundation) was
+not reproduced the same day: after `login.py`, `win` stays up and draws its window with either Foundation.  Cause of
+the first failure unknown.
 
 ## More applications (Mac VM, our Foundation and CoreFoundation)
 | application | state |
@@ -149,9 +150,19 @@ restarts it.  After a login the same programs (also with the cache's Foundation)
 | TextEdit | window, typing, saves an RTF document (the title becomes the file name), quits, opens it again with its text |
 | Stickies | runs, both default notes, menus. One AppKit layout exception seen once, not on the next run |
 | Preview | runs and opens an image, window as with Apple's |
-| Finder | starts and stays up: desktop, icons and menus as Apple's. It also shows the alert "The home folder ... isn't located in the usual place or can't be accessed" (cause not found yet; FSRef conversion of our CoreFoundation was one broken part and is fixed, the alert stays) and an empty Trash icon |
+| Finder | as Apple's: desktop, icons, menus, no alert, full Trash |
+| Console | window as Apple's; after Cmd-Q ours exits, Apple's copy stays |
+| Terminal | window with a shell, menus, quits |
+| Disk Utility | window, disks and figures as Apple's, except the capacity box at the top right, which stays empty (open) |
+| System Settings | a re-signed copy behaves as Apple's (no pane window either way). The original binary stops: SwiftUICore imports `AttributedString.MarkdownParsingOptions`, and there is no markdown parser yet |
 | Calculator, Notes | not started: missing Swift symbols of the same families |
 
+* Finder took: `NSSearchPathForDirectoriesInDomains` with the directories of the home folder (103) and the Trash (102),
+  and `URLForDirectory:NSTrashDirectory` for the system volume (`ours/functions/src/NSSearchPaths.m`).
+* Terminal took: `-[NSKeyedUnarchiver _currentUniqueIdentifier]`; an observed `NSURL` keeps its class (ours is a
+  CFURL: with a swapped class CoreFoundation and Foundation call each other until the stack ends).
+* System Settings took: `String.LocalizationOptions` with `_localization`, `-[NSXPCListener _setQueue:]`.
+* Disk Utility took: `_mayDecorateAttributedStringForObjectValue:` and `_cacheGenerationCount` of formatters.
 * Saving took: the coordination methods of `NSFileCoordinator` NSDocument calls, the sudden termination methods,
   `NSData` growth as Apple's, back-references in XPC collections, file wrapper internals, and error domains that are
   constant strings (CoreFoundation).
@@ -164,6 +175,9 @@ restarts it.  After a login the same programs (also with the cache's Foundation)
 does not answer (4504 of 13836, most of them private and in classes nothing on the system asks for).
 
 ## Not done
+* A warning Apple's does not print, at the end of life of a still observed object (`NSUserDefaults` in Finder,
+  `NSVisualEffectView` in System Settings and Disk Utility).
+* `URLForDirectory:` of directories 100 and 101 in the system domain returns the first path, not Apple's.
 * The rest of the newer Swift-native Foundation API (`_NSFormatList`,
   `_NSFormatNumberWithSkeleton`, ...): what stands between a SwiftUI program and its window.
 * 419 of 4490 imported methods (95.3 % found, weighted by programs) and some absent classes.
