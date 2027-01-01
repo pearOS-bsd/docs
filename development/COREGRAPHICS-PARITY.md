@@ -398,3 +398,33 @@ Not tried on pearOS: the apps do not start on macOS yet.
 
 CoreGraphics PR 9 merged, CI green on both architectures.  It also fixed the object base: the last classes read past
 the tables of CF callbacks (a crash on arm64).
+
+## Round 17 (2027-01-01): apps over both frameworks
+
+Written from CoreGraphics and CoreText of macOS 26.7.2: `CGRegionForwardEnumeratorMake` / `GetNextBounds`,
+`CGFontCreateWithParserFont`, `CGFontGetParserFont`, `CGFontGetHMetrics`, `CGFontGetGlyphAdvancesForStyle`,
+`CGColorSpaceGetIdentifier`, `CGImageSet/GetProperty`, `CGSBoundingShapeCreate/Release`,
+`CGAffineTransformIsRectilinear/IsSingular`, `CGRectApplyInverseAffineTransform`,
+`CTFont(Descriptor)Get/SetClientObject`, `CTFontDescriptorCopyNameForSystemFontOfWeight`.
+Differential sections `region` and `fontspi`: 3,702 of 3,704 lines equal.  The two others are unit advances of
+hinted fonts (Helvetica, Times), which need a TrueType interpreter; listed in `tools/known-<arch>.txt`.
+
+Facts found, needed by any replacement of a framework that lives in the shared cache:
+
+* Apple's frameworks bind to exports through the cache's patch table, which `dyld_info -imports` does not show.  A
+  missing export becomes the pointer `0xbad4007`.  Both frameworks now have every export of Apple's except Swift's
+  (CoreGraphics +1,344, CoreText +292).  `DYLD_PRINT_BINDINGS=1` shows the patched slots.
+* CoreText fonts and descriptors must be bridged (`_CFRuntimeBridgeClasses`) to UIFoundation's `NSCTFont` and
+  `NSCTFontDescriptor`.  UIFoundation hangs its per-font object on the font with `CTFontSetClientObject`.
+
+State of the three apps over both frameworks (Mac VM): none runs yet.
+
+| app | stops at | what is missing |
+|---|---|---|
+| Calculator | SwiftUICore metadata (`0xbad4007`) | the Swift overlays of CoreGraphics (`Region`, `CGContext`, `CGPath` extensions) |
+| TextEdit | Foundation `AttributeScope` (`0xbad4007`) | the Swift overlay of CoreText (`AttributeScopes.CoreTextAttributes`, `AdaptiveImageGlyph`) |
+| Preview | AppKit trap in `-[NSViewBackingLayer display]` | `CGContextDelegateCreateFilter`, `CGContextGetDelegate` and the delegate callbacks |
+
+Also still stubs that these apps call: `CGColorTransformCreate` / `ConvertComponentData`, `CGImageProviderCreate`
+(CoreUI cannot make its deepmap2 pictures without it), `CGDisplayList*`, `CGRegionCreateByTransformingRegion`.
+Not run on pearOS, because the apps do not run on the Mac yet.
