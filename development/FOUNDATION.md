@@ -36,7 +36,7 @@ objects, a few methods programs' startup needs, and the headers darling-foundati
 | where | equal | the rest |
 |---|---|---|
 | macOS 26 (Mac VM) | 486 of 489 (Objective-C and Swift lines) | 3 lines of error texts: `NSCocoaErrorDescriptions.m` and one coding error deliberately use their own wording, not Apple's |
-| pearOS VM (our dyld and lower layers, `use_cache=0` chroot, `--no-swift`) | 255 of 272 | the same 4; 11 preferences lines (no `cfprefsd` in the chroot); 1 bundle name (program directory); no Finder.app in the chroot |
+| pearOS VM (our dyld and lower layers, `use_cache=0` chroot, `--no-swift`, Objective-C lines) | 357 of 379 | 2 error texts; 13 preferences lines (no `cfprefsd` in the chroot); 3 lines that print pointer values; the content type of a file and Finder (neither in the chroot); the program directory name; the name of the `/dev` volume (`dev`, Apple has none) |
 
 A keyed archive has the same XML property list as Apple's and each side reads the other's; only the binary plist
 differs in size. Time zones need `zoneinfo` in the root.
