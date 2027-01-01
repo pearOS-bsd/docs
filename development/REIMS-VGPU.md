@@ -73,6 +73,20 @@ helper stays the fallback.  Tested in the pearOS VM under the reims QEMU (host I
 - Open: with Metal frames some Finder icons are missing and widgets look faded (correct in software composition); the
   cause (helper or compositor) is not known.  Some QuartzCore pipelines (`custom_fn`, `quad_vertex`) are still refused.
 
+## Apple's way (owner decision 2027-01-02)
+
+Target: Apple's `Metal.framework` loads the reims guest bundle, which talks to a FreeBSD driver through IOKit user
+clients.  The helper and OpenGL stay as fallbacks until then.  First stage, tested in the pearOS VM:
+
+- `pear-metal-reims/kernel` (`reimsgfx.ko`, GPL): attach, BAR mapping, MSI-X, a ring 0 round trip (386 us to 8 ms).  It
+  needs `BUS_PROBE_VENDOR` and `devctl set driver -f`, because `vgapci` takes every display device.
+- With the IOKit calls interposed (`tools/iotrace.c`), Apple's Metal loads the reims bundle from
+  `/System/Library/Extensions`, opens the IOGPU device client (type 5) and asks method 2 (device information, 536
+  bytes; reims answers zeros too).  `-[IOGPUMetalDevice initWithAcceleratorPort:options:]` then crashes (signal 11 at
+  `0x7ff7c0000000`).  Cause not known yet.
+- To do: the crash; user client hooks in `darwinator` (open type `RGFX`, external methods, trap, map memory) with
+  `reimsgfx` as provider; shared memory, queues, completions, surfaces.
+
 ## Risks
 
 - **Licence.**  The wire header, serialiser and bundle are GPL/LGPL.  A kernel module or helper that includes them cannot
