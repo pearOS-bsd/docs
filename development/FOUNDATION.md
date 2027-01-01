@@ -92,11 +92,18 @@ are empty; `_NSKeyValueCreateImplicitObservationInfo` raises (not done).  Parity
 26/26 Objective-C.
 
 Finder now gets to "Finished initializing Desktop" and then crashes while the Swift runtime searches conformances:
-SwiftUICore, SwiftData, AppIntents, ToolKit and VisualLookUp refer to type descriptors of the **whole FormatStyle
-family** (`Date.FormatStyle` and its relatives, `Duration` styles, number styles, `Calendar.RecurrenceRule`, Locale
-components, `DiscreteFormatStyle`, `ParseableFormatStyle`).  Branch `wip/format-styles` has a first trial of
-swift-foundation's sources (268 compile errors: Calendar and Locale internals, ICU helpers).  How to list what is
-missing: `tools/measure/slots.c` finds the shared cache slots that hold `0xbad4007`.
+SwiftUICore, SwiftData, AppIntents, ToolKit and VisualLookUp refer to type descriptors of the whole FormatStyle family
+(`Date.FormatStyle` and its relatives, `Duration` and number styles, `Calendar.RecurrenceRule`, Locale components,
+`DiscreteFormatStyle`, `ParseableFormatStyle`).  They are swift-foundation 6.3.3's (2027-01-01), over the overlay's
+`Calendar` and `Locale`; 199 parity lines equal macOS 26.7.2.  Also added: asynchronous bytes and lines, predicate
+evaluation and localized comparison, measurement unit usage.  No marker slot is left among the shared cache images
+Finder loads (`tools/measure/slots.c` finds the slots that hold `0xbad4007`).  Not done: preference overrides of the
+locale (`force24Hour` and relatives answer nil), `URLSession.AsyncBytes` reads the whole response first.
+
+Behaviour found while bringing Finder up, as macOS does:
+* NSXPCCoder sends data longer than 65525 bytes out of line (`NS.xpcdata`); ours decoded Apple's large data as empty.
+* `NSPredicate` has the operators `UTI-EQUALS` and `UTI-CONFORMS-TO`.
+* `NSFullUserName` is the account's full name.
 
 ## Running programs (Mac VM, `DYLD_FRAMEWORK_PATH`, built with `--apple-reexports`)
 * All imported symbols are present for 122 of 246 measured programs that link Foundation (76 before the overlay).
@@ -134,7 +141,7 @@ missing: `tools/measure/slots.c` finds the shared cache slots that hold `0xbad40
 | TextEdit | window, typing, saves an RTF document (the title becomes the file name), quits, opens it again with its text |
 | Stickies | runs, both default notes, menus. One AppKit layout exception seen once, not on the next run |
 | Preview | runs and opens an image, window as with Apple's |
-| Finder | initialises its desktop, then crashes in the Swift conformance search (FormatStyle family, see above) |
+| Finder | starts and stays up: desktop, icons and menus as Apple's. It also shows the alert "The home folder ... isn't located in the usual place or can't be accessed" (cause not found yet) and an empty Trash icon |
 | Calculator, Notes | not started: missing Swift symbols of the same families |
 
 * Saving took: the coordination methods of `NSFileCoordinator` NSDocument calls, the sudden termination methods,
@@ -149,7 +156,7 @@ missing: `tools/measure/slots.c` finds the shared cache slots that hold `0xbad40
 does not answer (4504 of 13836, most of them private and in classes nothing on the system asks for).
 
 ## Not done
-* The rest of the newer Swift-native Foundation API (format styles, `SortDescriptor`, `_NSFormatList`,
+* The rest of the newer Swift-native Foundation API (`_NSFormatList`,
   `_NSFormatNumberWithSkeleton`, ...): what stands between a SwiftUI program and its window.
 * 419 of 4490 imported methods (95.3 % found, weighted by programs) and some absent classes.
 * NSXPCConnection beyond what `lsd` exercised (the HTML reader's service of `textutil` still breaks off).
