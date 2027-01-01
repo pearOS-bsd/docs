@@ -35,8 +35,8 @@ objects, a few methods programs' startup needs, and the headers darling-foundati
 
 | where | equal | the rest |
 |---|---|---|
-| macOS 26 (Mac VM) | 486 of 489 (Objective-C and Swift lines) | 3 lines of error texts: `NSCocoaErrorDescriptions.m` and one coding error deliberately use their own wording, not Apple's |
-| pearOS VM (our dyld and lower layers, `use_cache=0` chroot, `--no-swift`, Objective-C lines) | 357 of 379 | 2 error texts; 13 preferences lines (no `cfprefsd` in the chroot); 3 lines that print pointer values; the content type of a file and Finder (neither in the chroot); the program directory name; the name of the `/dev` volume (`dev`, Apple has none) |
+| macOS 26 (Mac VM) | 500 of 503 (Objective-C and Swift lines) | 3 lines of error texts: `NSCocoaErrorDescriptions.m` and one coding error deliberately use their own wording, not Apple's |
+| pearOS VM (our dyld and lower layers, `use_cache=0` chroot, `--no-swift`, Objective-C lines) | 359 of 379 | 2 error texts; 13 preferences lines (no `cfprefsd` in the chroot); 3 lines that print pointer values; the content type of a file and Finder (neither in the chroot); the program directory name |
 
 A keyed archive has the same XML property list as Apple's and each side reads the other's; only the binary plist
 differs in size. Time zones need `zoneinfo` in the root.
@@ -108,6 +108,23 @@ loading, CFNetwork's).
 
   A test that only looks after 10 seconds reports a crashed application as running: check for a window.
   Scripts in the agent's folder: `whosym.py` names the missing symbol behind a call to `0xbad4007`.
+
+## More applications (Mac VM, our Foundation and CoreFoundation)
+| application | state |
+|---|---|
+| TextEdit | window, typing, saves an RTF document (the title becomes the file name), quits, opens it again with its text |
+| Stickies | runs, both default notes, menus. One AppKit layout exception seen once, not on the next run |
+| Preview | runs and opens an image, window as with Apple's |
+| Finder | does not start: frameworks it loads from the shared cache use 48 Swift symbols we do not export (`Date.ComponentsFormatStyle`, `ByteCountFormatStyle`, `ParseStrategy`, `URL.appending(path:directoryHint:)`, ...) and about 20 Objective-C ones; the Swift runtime then crashes while it searches conformances |
+| Calculator, Notes | not started: missing Swift symbols of the same families |
+
+* Saving took: the coordination methods of `NSFileCoordinator` NSDocument calls, the sudden termination methods,
+  `NSData` growth as Apple's, back-references in XPC collections, file wrapper internals, and error domains that are
+  constant strings (CoreFoundation).
+* Preview took: a subclass of a mutable collection (`AKSparseMutableControllerArray`) is made through
+  `initWithCapacity:` and filled through its primitives by the inherited initializers (CoreFoundation).
+* A `0xbad4007` address in a crash is a symbol a shared cache image uses and ours does not export. For applications
+  check the imports of every loaded image (`dyld_info -imports`), not only the program's.
 
 `tools/measure/categories.m dump all` lists every method Apple's Foundation implements; `check` says which ones ours
 does not answer (4504 of 13836, most of them private and in classes nothing on the system asks for).
