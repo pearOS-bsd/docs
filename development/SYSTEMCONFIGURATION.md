@@ -185,7 +185,7 @@ proxy dictionary (`proxy`, the test system has no network preferences).
 | client certificates -9808 (`cert`) | the test system's daemons were not running in that session: with securityd and trustd started by the stack, no difference | test setup |
 | one proxy password case timed out (`auth`) | a refused CONNECT leaves the CF socket stream halted but "readable" and "writable"; `CFNLink` read it before looking at the CONNECT answer and blocked | CFNetwork, fixed |
 | `connection` and `download` hung | `CFRunLoopRunInMode` with only its time-out to wait for sometimes never returns (reproducer `framework/test/runloop_stall.c`; macOS: 3000 of 3000 passes return). Dispatch timers, `mk_timer` and port sets work when tested alone | **open: darwinator or libdispatch; affects every program** |
-| `open 0 0` for a refused connect (`stream`) | FreeBSD refused a non-blocking loopback connect inside `connect()` (211 of 2000); XNU answers `EINPROGRESS` (2000 of 2000) | darwinator, fixed (branch `fix/connect-refused`) |
+| `open 0 0` for a refused connect (`stream`) | FreeBSD refused a non-blocking loopback connect inside `connect()` (211 of 2000); XNU answers `EINPROGRESS` (2000 of 2000) | darwinator, fixed (main; verified on that VM: 2000 of 2000) |
 | `keychain`, `keyread`: `SecItemAdd` -60008 | no authd and no secd on that test system | test setup |
 | `nshost` | names listed without any interface address; `localizedName` without a computer name is the host name | CFNetwork, fixed |
 
