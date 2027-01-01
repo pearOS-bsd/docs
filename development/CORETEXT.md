@@ -65,3 +65,17 @@ own fonts listed by name.
 ![Apple's CoreText (left) and ours (right) on macOS, the same fonts](img/coretext-apple-vs-ours.png)
 
 ![Colour emoji: Apple (left) and ours (right)](img/coretext-emoji.png)
+
+## Round 4 (2027-01-01): varied glyph boxes, cut lines
+
+| question | what macOS 26.7.2 does |
+|---|---|
+| bounding box of a glyph in a varied font | from the varied, unrounded points: a simple glyph is widened to whole font units, a composite one is rounded to the nearest |
+| truncating an empty line | `NULL` |
+| right-to-left kern at a cut | stays with the kept glyph: it moves and its run narrows, its advance does not change |
+| status of the truncation token | right-to-left as the run it stands by; never for a middle cut |
+
+Differential counts: font 380/380, line 1414/1423, rtl 419/456.  Run on pearOS (dv26): every section prints the Mac's
+lines, except the emoji lines of `extra` (the image has no emoji font in `/System/Library/Fonts`).  Open: kashida,
+carets in Devanagari clusters and at some direction boundaries, the string range of two cut lines, `fontd`.
+

@@ -273,3 +273,8 @@ Evidence (x86_64 addresses of the shared cache): `pathCreateCopyByClippingWithPa
 Differences left: rounding noise near 1e-16 for paths built with `CGPathCreateWithRoundedRect` (listed in the known
 differences).  Not done: the line operations (`CGPathCreateCopyOfLineBy...`), `CGPathCreateSeparateComponents`,
 `CGPathCreateCopyByFlattening`.
+
+Run on pearOS (dv26 image, 2027-01-01): the Mac's `test_ours` binary, all sections, gives the Mac's lines except
+where the test needs files the image lacks: `/System/Library/ColorSync/Profiles` (`cs.icc*`, CMYK), the Mac's fonts
+(`tx.*`), and a writable `/tmp` for the provider lines (full in that run).
+
