@@ -367,3 +367,31 @@ need a real tagged document to observe; with a made-up dictionary Apple writes n
 
 pearOS (dv26): the differential test program of this round runs to its end and prints what it prints on the Mac except
 the CMYK line; the text and colour space lines the Mac run also has were not produced there.
+
+## Round 16 (2027-01-01): the framework, imports without a header, regions
+
+`make framework` builds CoreGraphics.framework under Apple's install name (`DYLD_FRAMEWORK_PATH`).
+
+* What is imported (macOS 26.7.2, all apps, programs of CoreServices, all frameworks): 2,027 names of CoreGraphics
+  were not in our static library.  Of those programs import, 334 are re-exports of SkyLight (done by re-exporting:
+  1,247 names, as Apple's does), about 117 are CoreGraphics' own (functions and constants), 60 are its Swift overlay.
+* All imported names now exist (1,463 were stubs before the regions).  Constant strings have Apple's values (read
+  on the Mac); stub functions answer 0 and are listed by `PCG_STUB_TRACE=1`.
+* **CGRegion and CGSRegion** are written: the shape words are the ones of the Mac (`CGSGetRegionData`), rectangle
+  rounding read from `_rect_to_bounds`, `CGRegionIsRect` takes a second argument for the rectangle, an offset empty
+  region keeps its offset as its bounding box.  Differential section `region`: 2,147 lines equal.
+* **NULL objects:** 132 getters answer as macOS (section `nulls`); before, ours crashed on most.
+* `kCGSWindowDirtyRegion` is a variable SkyLight writes: data stubs must be writable.
+
+Apps over the framework on the Mac VM (Apple's CoreText, CoreUI, AppKit from the cache), in the order found:
+SkyLight's start (regions, fixed), CoreUI (`CGImageGetWidth(NULL)`, fixed), now: Calculator and Preview stop in the
+menu bar layout (a NaN width) and TextEdit on an unrecognised selector.  The stubs they call, which are the next work:
+`CGFontCreateWithParserFont`, `CGFontGetParserFont`, `CGFontCreateFontsWithURL`, `CGFontCreateWithPathAndName`,
+`CGFontGetGlyphAdvancesForStyle`, `CGFontGetHMetrics` (Apple's CoreText hands CoreGraphics FontParser objects),
+`CGColorSpaceGetIdentifier`, `CGColorTransformCreate`, `...ConvertComponentData`, `CGImageProviderCreate`,
+`CGImageSetProperty`, `CGRegionForwardEnumeratorMake`, `...GetNextBounds`, `CGSBoundingShapeCreate`.
+
+Our CoreText beside it does not load yet: UIFoundation's `NSATSGlyphStorage` is a subclass of a class of CoreText
+that ours does not export, so libobjc stops.  CoreText needs the same import list and stubs.
+
+Not tried on pearOS: the apps do not start on macOS yet.
