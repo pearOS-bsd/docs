@@ -174,3 +174,7 @@ Kinds: the Mac uses the `CFBundleTypeName` of the claim of the application that 
   between.
 * A Finder started before the window management agent has no window management.
 * In `wsd.env`, a variable is removed by writing its name alone, not by writing an empty file.
+
+## Desktop without icons (2027-01-01)
+
+About one Finder start in five showed no files on the desktop, with either CoreFoundation. Finder had listed them; the window server had dropped most of its first commit (`ca_scene: ... unknown command 0x4e at 624 of 1700`). A Surface (0x39) whose Object flags have bit 12 ends with 5 floats, as an Image does, and they were not skipped: everything after it was read one byte off. Whether the commit survived depended on a byte of a layer id. Fixed in WindowServer `src/ca_scene.c`, test in `test/test_cmdops.c`. To find such a fault: `CA_DUMP=DIR` and `CA_DEBUG_UNK=1` for the window server, then `caoffline` (`CA_DEBUG=2`) on the dumped stream.
