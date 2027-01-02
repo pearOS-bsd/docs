@@ -55,8 +55,11 @@ FreeBSD one is started.
 The login window has input because the launchd started at boot (`wsbsd_launchd`) serves the Mach bootstrap before the window server starts
 and stays for the whole run; `macdesktop` loads `com.pearos.hid-evdev` right after the server, the session's services are added to the same
 launchd with `launchd-mach -l`.  Tried on the test VM (virtio-gpu, KMS): password typed at the login window, session, Finder, Spotlight,
-pointer and clicks.  Not done: GPU glass (the image's Mach-O server has no Metal compositor), and a server that restarts does not get the HID
-event system's name back (`ResetAtClose`).
+pointer and clicks.  Not done: GPU glass.
+
+A restarted server gets the name back (2027-01-02): `com.apple.iohideventsystem` has `ResetAtClose`, its port dies with the old server and launchd hands the next check-in a new one;
+`pear-hid-evdev` makes its services again.  Tried with `macdesktop stop` and `start`: keys and pointer typed through the QEMU monitor reach the login window.  What did fail was the start
+itself: `stop` leaves the server on the screen, so the next `start` found it running and took the FreeBSD server (`macdesktop` now ends the old one first).
 
 ## Tested
 

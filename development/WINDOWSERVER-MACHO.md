@@ -222,20 +222,53 @@ from the software path on purpose: the Metal one runs QuartzCore's shaders.
 Small damage is slower on Metal than in software on both systems: one command buffer costs more than the copy.  The kick did not change these
 frame times beyond the noise of the runs.
 
-**The desktop** (test VM, login window, sign-in, Finder, Dock, widgets) draws with the Metal compositor.  It is not fast yet: over 119
-frames of clicking on the desktop the median frame took 180 ms, almost all of it before the commit (encode: 5 ms at the 10th percentile,
-282 ms at the 90th; wait 43 ms and copy 2 ms on average).  Where that time goes is not measured.  Software frames of the same desktop were
-not timed.
+**The desktop** (test VM, login window, sign-in, Finder, Dock, widgets) draws with the Metal compositor, the same picture as software.  It is **slower than software**, so software stays
+the default.
 
-A texture is a copy of a window's pixels.  The software compositor reads the pixels again at every redraw, so a program that changes them
-outside the damage it reported still shows; the Metal compositor now compares the rows under the damage with what it sent and sends what
-differs (`metal_compare`, "pixels without damage").  With `WSD_METAL_DEBUG` a screenshot also writes the software compositor's picture of the
-same state (`PATH.sw.ppm`).  On the test VM's desktop (no Finder window) the two differ only under the pointer and in the Dock's glass.
+### Why a Metal frame took 180 ms (2027-01-02, agent wsframes)
 
-The image's Mach-O server is built on FreeBSD (`macho-sources`) and has no Metal compositor: only the build on macOS (`make macho`) has it.
+Measured with `WSD_METAL_STATS=1` (parts of every frame; software frames print their time too):
 
-Open: shared buffers and IOSurfaces are still copied around each command buffer (virgl has no persistent mapping; real zero copy needs
-virtio-gpu blob resources), commits are not pipelined, the glass luminance is not reported back from the Metal path.
+* **Textures were sent again in full.**  A window marked damaged as a whole, or a double buffered one, went to its texture with `replaceRegion` entirely: 40 MB in a frame (p90 of the
+  upload 360 ms; each call is a synchronous round trip to the helper).  Now the rows are compared with what the texture holds (in bands, `dispatch_apply`) and only changed rows are sent.
+* **Scratch textures were made anew every frame** (10 ms a frame for the glass).  They are kept.
+
+| desktop, 16 clicks on the wallpaper, ms (host load about 12) | median | p90 | of it encode, median / p90 |
+|---|---|---|---|
+| Metal before | 126 | 457 | 68 / 372 |
+| Metal after | 86 | 134 | 36 / 59 |
+
+Same desktop, settled (all icons drawn), one server switched between the two compositors, three rounds each, host load 4 to 9:
+
+| | median | p90 |
+|---|---|---|
+| Metal | 34.3 to 34.9 | 40 to 45 (encode 7.8, of it comparing rows 7.4; wait 25; copy back 1.3) |
+| software | 22.7 to 23.8 | 30 to 33 |
+
+What is left: every frame of this desktop is the whole screen (the menu bar and the Dock have effects, so the damage rectangle reaches from top to bottom), Metal composes and reads back
+1920x1080 through virgl (the 25 ms wait), and compares every window's pixels (7 ms).  Both go away only with zero copy: IOSurface textures without a copy and a scan-out the GPU
+writes, which virgl cannot (it needs virtio-gpu blob resources).  Commits are not pipelined: a second frame in flight would raise the rate and also the delay to the screen; not tried.
+
+`metal_compare`, mean of 30 frames, off screen, idle guests (two runs on pearOS):
+
+| scene | Mac VM Metal | Mac VM software | pearOS Metal | pearOS software |
+|---|---|---|---|---|
+| 8 windows moving | 24.6 | 26.1 | 23.5 to 26.5 | 29 to 37 |
+| small damage | 14.3 | 2.9 | 3.9 to 4.0 | 2.4 to 3.4 |
+| glass, a window moving below | 18.1 | 486 | 23 to 24 | 81 to 90 |
+
+**Blank icons and pale widgets are not the compositor's.**  After a sign-in the programs draw their icons and widgets for some minutes (IconServices draws on the CPU, over lavapipe);
+the software picture of the same moment (`WSD_METAL_DEBUG`, `PATH.sw.ppm`) shows the same blanks.  Do not set `PEAR_METAL_SOCKET` to `pear-metal-gl` for the whole system: it lacks
+function constants, and IconServices then draws nothing.
+
+The image now has the compositor: `macho-bsd.sh` builds `compositor_metal.m` on FreeBSD (declarations in `src/compat/Metal/Metal.h`) and `iso/build.sh` puts `compositor.metal` beside the
+server; `wsbsd_compositor="metal"` in `/etc/pearos.conf` selects it.  The image's Metal helper is `pear-metal-helper` (Vulkan, on lavapipe in a VM without Venus); `pear-metal-gl` is not
+in the image.  **Not measured: the desktop over `pear-metal-helper`** (the figures above are over `pear-metal-gl`).  The server asks for the device once: started before the helper listens,
+it stays in software.
+
+**Deviation from the Mac:** its window server always composites with Metal on the GPU; ours composites on the CPU by default.
+
+Open: zero copy, pipelined commits, the glass luminance is not reported back from the Metal path, nothing restarts a server that crashed (the Mac's launchd does, and the sessions end).
 
 ## The move, stage by stage (started 2027-01-01)
 
@@ -247,7 +280,7 @@ selects the FreeBSD one, which is also started when the Mach-O one does not come
 | 1 | portable core (server, SkyLight handlers, software compositor) as x86_64 Mach-O | done: `make macho`, `test/macho/` |
 | 2 | display through a FreeBSD helper (`WindowServerDisplay`, `-b bridge`) | done for picture and pointer plane |
 | 3 | client connections as on the Mac | the server registers `com.apple.windowserver.active` itself (`-m`, `src/mach_front.c`), no `wsbridge`; the messages are still the ones `wsbridge` translated, not all of Apple's MIG |
-| 4 | compositor on Metal | done behind `WSD_COMPOSITOR=metal`; software is the default and the fallback |
+| 4 | compositor on Metal | in the image behind `wsbsd_compositor="metal"`; software is the default (faster here) and the fallback |
 | 5 | input (keyboard, mouse, touchpad), console switching | input done through the HID event system ([WINDOWSERVER-INPUT.md](WINDOWSERVER-INPUT.md)); console switching done in the display helper (not tried from the keyboard) |
 | 6 | glass | QuartzCore's glass shaders in the Metal compositor |
 
