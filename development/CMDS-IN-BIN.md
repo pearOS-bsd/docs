@@ -59,8 +59,14 @@ avoids blockers 2 to 4 and 6, but keeps FreeBSD files at those paths.
 
 ## su and OpenDirectory
 
-`Security/opendirectory` is our `OpenDirectory.framework` with `CFOpenDirectory`: the C calls, on Apple's wire to
-`com.apple.system.opendirectoryd.api`. Against Apple's `opendirectoryd` it prints the same as Apple's framework
+`Security/opendirectory` is our `OpenDirectory.framework` with `CFOpenDirectory`: the C calls and the classes (`ODSession`,
+`ODNode`, `ODRecord`, `ODQuery`, `ODContext`), asynchronous queries, enumeration and triggers, on Apple's wire to
+`com.apple.system.opendirectoryd.api`. `tests/calls.sh` (CI) runs the whole interface with Apple's framework and with ours:
+the output is the same, except that Apple's callback query crashes in the test program where ours answers.
+Only the system root uses ours. The desktop keeps Apple's: ours has no configuration methods (`ODConfiguration`,
+`ODModuleEntry`, `ODMappings`, `ODRecordMap`, `ODAttributeMap`, `-[ODSession configuration...]`, `-[ODNode configuration]`),
+which programs reach by selector. On pearOS (2027-01-02) both frameworks print the same in the probes, except for operations
+our daemon refuses: Apple's framework says 4100 (not in our request schema), ours 10000 (the daemon's answer). Against Apple's `opendirectoryd` it prints the same as Apple's framework
 (`tests/test.sh`, macOS 26.7.2), and Apple's `pwpolicy` prints the same with either framework.
 
 `iso/tools/system-root-login.sh` puts `su` (4555), `id`, the PAM modules and the Mac's `/etc/pam.d` in
