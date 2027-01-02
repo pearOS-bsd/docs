@@ -19,7 +19,7 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 
 | # | Gap | Evidence (our code) | Who needs it | Size |
 |---|---|---|---|---|
-| 1 | **Suspending and reading other threads** -- done 2027-01-02, see "Gaps 1 and 4". | `mach_suspend.c` | Stop-the-world garbage collectors, samplers, crash reporters. | done (amd64) |
+| 1 | **Suspending and reading other threads** -- done 2027-01-02, see "Gaps 1 and 4". | `mach_suspend.c` | Stop-the-world garbage collectors, samplers, crash reporters. | done (arm64 not run) |
 | 2 | **Closed 2027-01-02: sysctls** (darwinator `a461a12`). What is left is under "Gaps 2 and 9" below. | `src/syscalls_sysctl.c`, `src/darwin_cpuid.c` | | done |
 | 3 | **No GPU user client (IOGPU).** The registry has an `IOAccelerator` node, but no `IOGPUDevice` client, no `IOConnectMapMemory`, no async methods. Apple's Metal cannot open a device. | `mach_ipc.c` `io_serve`: 2863 and 2866 are not served; only `iokit_user_client_trap` for IOSurfaceRoot; [REIMS-VGPU.md](REIMS-VGPU.md) | Every program that uses Apple's Metal (games, 3D, video editors, Core Image GPU paths). | XL |
 | 4 | **Unknown IOKit user clients** -- errors as macOS since 2027-01-02, see "Gaps 1 and 4". Each real client is still to be written. | `mach_ipc.c` `io_uc` | Programs take their fallback path. | L per real client |
@@ -30,7 +30,7 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | 9 | **Closed 2027-01-02: `fcntl` commands** (darwinator `a461a12`). What differs is under "Gaps 2 and 9" below. | `src/syscalls_fcntl.c` | | done |
 | 10 | **Code signatures are not verified** (no AMFI, no library validation, no hardened runtime). Entitlements are believed as read from the file, `csops(CS_OPS_CDHASH)` answers EBADEXEC, `pidversion` is always 1, `F_ADDFILESIGS`/`F_CHECK_LV` accept anything. | `syscalls_posix.c` `darwin_csops`, `darwin_has_entitlement`; `syscalls_more.c`; `mach_ipc.c` audit token | Security: any program can claim any entitlement. XPC peer requirements, `SecCodeCheckValidity` of a running process, TCC and keychain access groups need a cdhash. | L |
 | 11 | **Kernel control sockets: only the network agent.** No `utun`, no `com.apple.network.statistics`, no IPsec or content filter controls. Skywalk `__nexus_*` / `__channel_*` are absent. | `net_xnu_kev.c` (`SYSPROTO_CONTROL`), appendix | VPN applications (WireGuard, Tailscale, OpenVPN), `nettop`, network monitors, firewalls. | M (utun), M (nstat), XL (Skywalk) |
-| 12 | **Exceptions and debugging.** `EXCEPTION_DEFAULT` and `_STATE_IDENTITY` handlers kill the program instead; `task_get_exception_ports` / `task_swap_exception_ports` answer MIG_BAD_ID; no corpses; `ptrace` answers ENOTSUP except trace-me and deny-attach. | `mach_ipc.c` `darwin_exc_raise` comment, missing 3414/3415/3442/3443; `syscalls_compat.c` `darwin_ptrace` | Crashpad and Breakpad (Chrome, Electron), Sentry, `lldb`, ReportCrash. | M |
+| 12 | **Exceptions and debugging.** `EXCEPTION_DEFAULT` and `_STATE_IDENTITY` handlers kill the program instead; no corpses; `ptrace` answers ENOTSUP except trace-me and deny-attach. | `mach_ipc.c` `darwin_exc_raise` comment, missing 3442/3443; `syscalls_compat.c` `darwin_ptrace` | Crashpad and Breakpad (Chrome, Electron), Sentry, `lldb`, ReportCrash. | M |
 | 13 | **Memory pressure and jetsam.** `memorystatus_control` (440) is absent; `EVFILT_VM` and `EVFILT_MEMORYSTATUS` are accepted and never fire; `ledger` is absent. Only the level sysctls and `memorystatus_available_memory` exist. | `syscalls_event.c` `filter_from_darwin`; appendix | `runningboardd`, `launchd` job limits, caches that must shrink under pressure (browsers, Photos). | M |
 | 14 | **Sleep and wake never reach programs.** No system power messages from `IOPMrootDomain`; power assertions have no kernel effect. | [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing"; `mach_ipc.c` 2865 (RootDomainUserClient is the empty answer) | Network and sync clients, media players, anything with `IORegisterForSystemPower` / `NSWorkspaceWillSleep`. | M |
 | 15 | **`recvmsg_x` / `sendmsg_x`** (480, 481) are ENOSYS. | appendix | QUIC / HTTP3 in Network.framework and Chromium, real-time media. | S |
@@ -80,6 +80,36 @@ inode), so a root-only file `<volume>/.preallocated/<n>` holds them and `st_bloc
   (XNU internals), `kern.sched*`, `kern.hibernate*`, `kern.bootuuid`, `kern.num_threads`, and most of `net.*`, `vfs.*`
   and `debug.*`; `net.*` is not listed by `sysctl -a`.
 * arm64: only the values that need no CPUID.
+
+## Gaps 1 and 4 (done 2027-01-02)
+
+darwinator `41561d4`. Evidence: xnu `osfmk/kern/thread_act.c`, `task.c`, `osfmk/i386/pcb.c`, `fpu.c`,
+`osfmk/arm64/status.c`, `iokit/Kernel/IOUserClient.cpp`, `RootDomainUserClient.cpp`, IOHIDFamily, and the programs in
+`darwinator/tests/mac/` run on macOS 26.7.2 and on darwinator (FreeBSD 14.5 GENERIC).
+
+**Threads** (`src/mach_suspend.c`, `src/mach_state.c`): counted holds of threads and tasks; `thread_suspend2` tokens;
+every x86 state flavor with XNU's counts (thread, float, AVX, AVX-512, exception, debug), also during a system call;
+thread and task exception port calls; a suspended task takes no workqueue work; `KERN_TERMINATED` is 37. A held thread
+sleeps in a kernel FPU section, so a context switch cannot overwrite the FPU state that was set for it.
+
+**User clients** (`io_uc`, `src/iokit_methods.c`): `IOPMrootDomain`, `IOSurfaceRoot` type 0, `AppleKeyStore` and
+`IOHIDSystem` open; all others answer the Mac's code and give no connection. `IOHIDSystem` types 0 and 3 need the
+Apple entitlements (else `kIOReturnNoMemory`, as on the Mac). The root domain's methods and the parameter client's
+answer as the Mac; `HIDParameters` has the Mac's default values.
+
+Not as on a Mac:
+
+* arm64 thread states are only compiled: there is no arm64 runtime to run them (`tests/mac/thrstate_arm64.c` passes
+  on an Apple silicon Mac). A debug register address outside user space answers an error; XNU stores it.
+* AVX-512 state is served to a thread that never used AVX-512 (Mac: `KERN_FAILURE`).
+* `rdx` is not zeroed after a unix system call.
+* No exception handler is inherited from `launchd`; exception messages are only `EXCEPTION_STATE` (gap 12). The
+  `task_get/swap_exception_ports` calls of that gap are now served.
+* The machine cannot sleep: `kPMSleepSystem` answers `kIOReturnUnsupported` in its result. The aggressiveness values are
+  stored and change nothing.
+* The kernel does not know the window server's keyboard and pointer state: caps lock is always off, the user is never
+  idle, and `IOHIDPostEvent` / `IOHIDSetMouseLocation` answer `kIOReturnUnsupported`. `IOHIDSetParameter` is not served.
+* Not run: the desktop with the new module (the test image's kernel has darwinator built in).
 
 ## Appendix: numbers that have no entry
 
