@@ -23,8 +23,8 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | 2 | **Closed 2027-01-02: sysctls** (darwinator `a461a12`). What is left is under "Gaps 2 and 9" below. | `src/syscalls_sysctl.c`, `src/darwin_cpuid.c` | | done |
 | 3 | **No GPU user client (IOGPU).** The registry has an `IOAccelerator` node, but no `IOGPUDevice` client, no `IOConnectMapMemory`, no async methods. Apple's Metal cannot open a device. | `mach_ipc.c` `io_serve`: 2863 and 2866 are not served; only `iokit_user_client_trap` for IOSurfaceRoot; [REIMS-VGPU.md](REIMS-VGPU.md) | Every program that uses Apple's Metal (games, 3D, video editors, Core Image GPU paths). | XL |
 | 4 | **Unknown IOKit user clients** -- errors as macOS since 2027-01-02, see "Gaps 1 and 4". Each real client is still to be written. | `mach_ipc.c` `io_uc` | Programs take their fallback path. | L per real client |
-| 5 | **Memory and CPU figures are missing.** `task_info` knows flavors 5, 15, 17, 20, 28 only: no `TASK_VM_INFO` (phys_footprint), `TASK_EVENTS_INFO`, `TASK_THREAD_TIMES_INFO`, `TASK_POWER_INFO`. CPU times are zero. `thread_info` has no times. `host_processor_info` (204) and `processor_set_tasks` are absent. | `mach_ipc.c` cases 3405, 3612; appendix | Browsers and Electron applications (memory accounting), Activity Monitor, `top`, monitoring tools, profilers. | M |
-| 6 | **`libproc` is a subset.** `proc_info` serves list-all-pids, BSD info, short info, task info (size and threads only), path, unique id. Missing: open files and their details (`PROC_PIDLISTFDS`, `PIDFDINFO`), current directory (`VNODEPATHINFO`), threads, memory regions, `proc_pid_rusage`, list by user / group / parent, coalition info. | `syscalls_proc.c` `darwin_proc_info` (other flavors and callnums: ENOTSUP) | `lsof`, Activity Monitor, terminals (the new tab's directory), installers and updaters ("is this file in use"), `tccd`. | M |
+| 5 | **Closed 2027-01-02: memory and CPU figures** (darwinator `3eddbef`). What differs is under "Gaps 5, 6, 15 and 16" below. | `src/mach_info.c`, `src/darwin_stats.c` | | done |
+| 6 | **Closed 2027-01-02: `libproc`.** What is not served is under "Gaps 5, 6, 15 and 16" below. | `src/syscalls_procinfo.c` | | done |
 | 7 | **No HID device or USB user clients.** Only `IOHIDSystem`: no `IOHIDDevice`, `IOHIDEventService` or `IOUSBLib` plug-in interfaces. Input reaches programs through the window server only. | `mach_ipc.c` registry build (about line 3540-3711), `ioregd.c`; [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing" | Game controllers, security keys, drawing tablets, keyboard remappers, printers and scanners with vendor drivers, device flashers. | L |
 | 8 | **APFS file calls.** `clonefileat`, `fclonefileat`, `fs_snapshot`, `exchangedata`, `searchfs`, `copyfile` (syscall), `openbyid_np`, `freadlink` answer ENOTSUP. `renamex_np` / `renameatx_np` with any flag (`RENAME_SWAP`, `RENAME_EXCL`) answers ENOTSUP. | `syscalls_compat.c` `darwin_compat[]`, `darwin_renameatx` | Safe-save in applications and languages (RENAME_SWAP, RENAME_EXCL), updaters, installers, package managers, Time Machine. | S for RENAME_EXCL, M for swap and clone, L for snapshots |
 | 9 | **Closed 2027-01-02: `fcntl` commands** (darwinator `a461a12`). What differs is under "Gaps 2 and 9" below. | `src/syscalls_fcntl.c` | | done |
@@ -33,8 +33,8 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | 12 | **Exceptions and debugging.** `EXCEPTION_DEFAULT` and `_STATE_IDENTITY` handlers kill the program instead; no corpses; `ptrace` answers ENOTSUP except trace-me and deny-attach. | `mach_ipc.c` `darwin_exc_raise` comment, missing 3442/3443; `syscalls_compat.c` `darwin_ptrace` | Crashpad and Breakpad (Chrome, Electron), Sentry, `lldb`, ReportCrash. | M |
 | 13 | **Memory pressure and jetsam.** `memorystatus_control` (440) is absent; `EVFILT_VM` and `EVFILT_MEMORYSTATUS` are accepted and never fire; `ledger` is absent. Only the level sysctls and `memorystatus_available_memory` exist. | `syscalls_event.c` `filter_from_darwin`; appendix | `runningboardd`, `launchd` job limits, caches that must shrink under pressure (browsers, Photos). | M |
 | 14 | **Sleep and wake never reach programs.** No system power messages from `IOPMrootDomain`; power assertions have no kernel effect. | [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing"; `mach_ipc.c` 2865 (RootDomainUserClient is the empty answer) | Network and sync clients, media players, anything with `IORegisterForSystemPower` / `NSWorkspaceWillSleep`. | M |
-| 15 | **`recvmsg_x` / `sendmsg_x`** (480, 481) are ENOSYS. | appendix | QUIC / HTTP3 in Network.framework and Chromium, real-time media. | S |
-| 16 | **`swtch_pri`, `swtch`, `semaphore_signal_thread`, voucher recipe and `clock_sleep` traps** are absent. `sched_yield` is `swtch_pri(0)`, so it does not yield. | `mach_ipc.c` `darwin_ipc[]` | Spin-wait code in games, audio and runtimes (busy CPU). | S |
+| 15 | **Closed 2027-01-02: `recvmsg_x` / `sendmsg_x`.** | `src/syscalls_compat.c` | | done |
+| 16 | **Closed 2027-01-02: `swtch_pri`, `swtch`, `semaphore_signal_thread`, voucher recipe, `clock_sleep`.** | `src/mach_ipc.c` | | done |
 | 17 | **No sandbox or MAC enforcement.** Profiles are accepted and never evaluated; `__mac_get_*`/`__mac_set_*` are absent. Planned: [SEATBELT-PLAN.md](SEATBELT-PLAN.md). | `macpolicy.c` header comment | Security, and programs that test that a denied operation fails. | XL |
 | 18 | **No coalitions.** `coalition`, `coalition_info`, `coalition_ledger`, `coalition_policy_*`, `persona` are absent. | appendix | `launchd`, `runningboardd`, Activity Monitor grouping and energy. | M |
 | 19 | **No unified logging or tracing.** `kdebug_trace` is accepted and dropped, there are no `kern.kdebug` sysctls and no kernel log buffers or log devices for `logd`. We have no `logd` / `diagnosticd` of our own (lab scripts use a stub for `com.apple.logd`); whether Apple's run here was not checked. Signposts, `fs_usage` and `spindump` give nothing. | `syscalls_compat.c` entries 177-180; `d/session/stack-dock.sh` | Console, developers, support reports, Instruments. | M (logd), L (kdebug) |
@@ -111,26 +111,56 @@ Not as on a Mac:
   idle, and `IOHIDPostEvent` / `IOHIDSetMouseLocation` answer `kIOReturnUnsupported`. `IOHIDSetParameter` is not served.
 * Not run: the desktop with the new module (the test image's kernel has darwinator built in).
 
+## Gaps 5, 6, 15 and 16 (done 2027-01-02)
+
+darwinator `3eddbef`. Evidence: xnu `xnu-12377.121.6` (`bsd/kern/proc_info.c`, `kern_resource.c`, `uipc_syscalls.c`,
+`osfmk/kern/task.c`, `thread.c`, `processor.c`, `syscall_subr.c`, `sync_sema.c`) and four programs in
+`darwinator/tests/mac/` (`procinfo.c`, `taskinfo.c`, `msgx.c`, `machtraps.c`) that report 0 failures on macOS 26.7.2 and
+on darwinator (FreeBSD 14.5 GENERIC, Apple's libSystem). On the Mac they run in CI.
+
+**Served.** `task_info` with XNU's counts and errors (`TASK_VM_INFO` revisions 0-7), `thread_info` (basic, identifier,
+extended, scheduling), `host_processor_info`, `processor_set_default` / `host_processor_set_priv` /
+`processor_set_tasks`; `proc_info` lists, BSD and task information, descriptors and their details, current directory,
+threads, regions, `proc_pid_rusage`; the batched datagram calls; the five traps. A file that was just made or renamed by a
+Darwin call is put in the name cache, so `F_GETPATH` and `proc_info` give its path.
+
+**Not as on a Mac:**
+
+* Events: copy-on-write faults, Mach messages and system calls are 0; wakeups, disk bytes, energy, instructions, cycles
+  and QoS times are 0.
+* Footprint is anonymous pages in memory plus pages in swap (no ledgers, no compressor): the peak equals the current value,
+  the ledger fields are 0, `limit_bytes_remaining` is the physical memory.
+* Priorities are `31 - nice` (no decay). Thread names keep 19 characters. On arm64 there is no thread handle (thread ids
+  are listed instead); arm64 was not run.
+* `fi_openflags` lacks `FWASWRITTEN`; "shared descriptor" comes from the reference count; TCP timers and flags are 0.
+* Paths come from FreeBSD's name cache: a file whose entry was dropped, or a second hard link, may have none. The loader
+  copies a Mach-O's segments instead of mapping the file: the executable's regions are named from its address range, and
+  `dyld`'s regions have no path.
+* Regions: user tag, behaviour, dirtied pages are 0.
+* Not served: coalitions, fileports, workqueue information, `PROC_PIDFDKQUEUE_EXTINFO`, user pointers, dynamic kqueues,
+  kernel event/control socket details (`soi_proto` of those kinds).
+* Vouchers keep only the user-data attribute. `recvmsg_x` receives message by message; its limit (100) is not a sysctl.
+
 ## Appendix: numbers that have no entry
 
 Regenerate with a script that compares `bsd/kern/syscalls.master`, `osfmk/kern/syscall_sw.c` and the `.defs` files with
 the tables of `darwinator/src`.
 
-**BSD system calls (91):** getfsstat 18, oslog_coproc_reg 67, oslog_coproc 68, nfssvc 155, getfh 161, sigreturn 184
+**BSD system calls (89):** getfsstat 18, oslog_coproc_reg 67, oslog_coproc 68, nfssvc 155, getfh 161, sigreturn 184
 (the kernel's own trampoline does not use it), sys_panic_with_data 185, fsgetpath_ext 217, openat_dprotected_np 218,
 fhopen 248, semsys 251, msgsys 252, shmsys 253, sys_settid 285, setsgroups/getsgroups/setwgroups/getwgroups 287-290,
 identitysvc 293, sys_settid_with_pid 311, audit 350, setaudit_addr 358, auditctl 359, ledger 373, `__mac_*` 380, 382-390,
 424-426, audit_session_self 428, audit_session_port 432, pid_hibernate 435, pid_shutdown_sockets 436,
 memorystatus_control 440, peeloff 449, socket_delegate 450, proc_uuid_policy 452, coalition 458, coalition_info 459,
-proc_trace_log 477, recvmsg_x 480, sendmsg_x 481, guarded_open_dprotected_np 484, mremap_encrypted 489,
+proc_trace_log 477, guarded_open_dprotected_np 484, mremap_encrypted 489,
 netagent_trigger 490, stack_snapshot_with_config 491, microstackshot 492, grab_pgo_data 493, persona 494,
 mach_eventlink_* 496-498, `__nexus_*` 503-509, `__channel_*` 510-514, net_qos_guideline 525, ntp_adjtime 527,
 ntp_gettime 528, mach_bridge_remote_time 531, coalition_ledger 532, task_inspect_for_pid 538, task_read_for_pid 539,
 tracker_action 546, debug_syscall_reject 547-548, map_with_linking_np 550, record_system_event 552,
 coalition_policy_set/get 556-557.
 
-**Mach traps (15):** 13 task_dyld_process_info_notify_get, 35 semaphore_signal_thread, 48/49/51-53 macx_*, 58 pfz_exit,
-59 swtch_pri, 60 swtch, 62 clock_sleep, 63 mach_vm_reclaim_update_kernel_accounting, 72 mach_voucher_extract_attr_recipe,
+**Mach traps (9):** 13 task_dyld_process_info_notify_get, 48/49/51-53 macx_*, 58 pfz_exit,
+63 mach_vm_reclaim_update_kernel_accounting,
 88 exclaves_ctl, 96 debug_control_port_for_pid.
 
 **MIG routines not served** (x86_64 macOS branch of each `.defs`):
