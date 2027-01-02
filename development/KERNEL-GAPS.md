@@ -90,8 +90,8 @@ Not as on a Mac:
 * arm64: get/set state answers KERN_INVALID_ARGUMENT (suspension works, not tested there).
 * No other state flavors (DEBUG_STATE, AVX, EXCEPTION_STATE): KERN_INVALID_ARGUMENT, the Mac serves them.
 * `thread_set_state` of a thread in a system call is applied when the call returns (after its return value).
-* `thread_suspend2` and `task_suspend` of a thread made by a task of another process in that moment are not covered;
-  `task_suspend` holds no workqueue requests (their threads park before user code).
+* A suspended task's workqueue still makes threads (XNU stops its requests); they park before user code.
+* Debugger-only routines (`thread_suspend2`, exception state) are not served.
 * `IOHIDSystem` type 0 opens; on the Mac the window server holds it and others get kIOReturnNoMemory.
 * `RootDomainUserClient`, `IOHIDParamClient` methods are not implemented: errors (before: success with zeros).
 * Not run: the desktop with the new module (the test image's kernel has darwinator built in). With GENERIC plus a
