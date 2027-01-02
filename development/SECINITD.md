@@ -114,10 +114,10 @@ Checked byte for byte against the Mac's `codesign`: six programs (identifier giv
 | secinitd root instance for root callers of `com.apple.secinitd` | not done on purpose: pearOS has one bootstrap namespace and the per-user job owns the name; a root caller is refused with failure 0xe as a foreign euid is on the Mac |
 | `com.apple.ContainerMigrationService`: not needed while secinitd never answers `REQUIRES_MIGRATION` true (no legacy containers exist on pearOS); a service that answers an empty reply would be a fake | not done |
 | the profile cache in the container metadata (`SandboxProfileData`...), container ACL / owners prompt, SIP "container ownership" checks, group id validation against the team id, `application-groups` for `$(TeamIdentifierPrefix)` | not done |
-| sandbox profile blob | NOT Seatbelt bytecode: our text form (`(pearos-sandbox-profile 1)`, params and entitlements); accepted by `__mac_syscall("Sandbox", 0)` which does nothing with it |
-| Seatbelt: scheme profile compiler (`/System/Library/Sandbox/Profiles/*.sb`, TinyScheme in libsandbox), bytecode format, the kernel policy engine (`sandbox_check`, mach-lookup, file-*, iokit, sysctl, the extension store), `sandbox_proc_getprofilename`, violation logging | not done: nothing is enforced.  Apple's profiles are Apple files, so the product needs its own sources and a compiler and engine ([SEATBELT-PLAN.md](SEATBELT-PLAN.md)) |
+| sandbox profile | Seatbelt byte code of the Mac's `application.sb`, compiled from the entitlements ([SEATBELT.md](SEATBELT.md)); without that file the program is not confined | done; enforce has wrong denials (preferences) |
+| Seatbelt: compiler, byte code, kernel engine, extensions, violation log | done except what [SEATBELT.md](SEATBELT.md) section 6 lists; default mode is report |
 | sandbox extension tokens in the Mac's format with HMAC (op 5/6) | done; output equal to the Mac's |
-| `sandbox_check`, `sandbox_check_by_audit_token` | answers allowed (op 2 policy query: no policy) |
+| `sandbox_check`, `sandbox_check_by_audit_token` | answered by the kernel engine; "allowed" in report mode |
 | sentinel `security.mac.sandbox.sentinel`, csops entitlement/identity blobs | done |
 | signatures: `pcodesign.py`, byte identical with the Mac's codesign for ad-hoc + entitlements XML + DER | done, tested; wired into `iso/build.sh` |
 | signatures: hardened runtime, CMS/Developer ID, fat Mach-O, bundles with resources | not done |
