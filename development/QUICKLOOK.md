@@ -70,6 +70,52 @@ Open:
 
 Not verified: s20 on an image that has secinitd.
 
+## Our programs
+
+pearOS is writing its own Quick Look programs in `d` `darwin/quicklook`. The image runs Apple's until ours are as good.
+
+| program (macOS 26.7.2, x86_64) | code | ours |
+|---|---|---|
+| `com.apple.quicklook.ThumbnailsAgent` | 7 KB | `thumbnails-agent`, not the default |
+| `QuickLookUIService` | 29 KB | not written |
+| `QuickLookUIHelper` | 78 KB | not written |
+| `quicklookd` | 43 KB | not written |
+| `QuickLookSatellite` | 13 KB | not written, not run on pearOS |
+
+### ThumbnailsAgent
+
+The XPC server behind `QLThumbnailGenerator` (Mach service `com.apple.quicklook.ThumbnailsAgent`, interface
+`[QLThumbnailServiceProxy interface]`). It makes no thumbnail itself: it checks the client and hands the calls to
+`QuickLookThumbnailingDaemon` (`QLServerThread`, `QLThumbnailAdditionIndex`, `QLCacheDeleteHandler`), which stays
+Apple's. Same classes and calls as Apple's program (Zword decompilation, `otool`, `dyld_info`).
+
+Behaviour of Apple's that is kept, observed on the Mac:
+
+* `thumbnailsStoreURLForURL:` answers `NSPOSIXErrorDomain` with whatever `errno` holds when the agent itself can
+  read the file, and checks the client's `file-read-metadata` only when it cannot. A file without additions is
+  `QLThumbnailsServiceErrorDomain` 0, a client without access is code 1.
+* The cache inspection calls answer only a client with `com.apple.private.quicklook.thumbnailcache.inspector`.
+
+Tested with `darwin/quicklook/test/thumbtest.m` (built on the Mac):
+
+* macOS 26.7.2, our agent in place of Apple's in the user's launchd: every line equals Apple's (thumbnails of text,
+  PNG, PDF; with and without the inspector entitlement).
+* pearOS test image, our agent at Apple's path: same answers as Apple's agent there.
+
+Not tested: `thumbnailsStoreURLForURL:` of a file with additions (and the sandbox extension for it),
+`hasThumbnailForURLWrapper:`, the File Provider calls, `setLastHitDate`, `reset`, `cancelThumbnailRequests:`,
+cache delete and the cleanup activity. `removeThumbnailAdditionsOnURL:` drops the connection from the test program
+with both agents (the reply block the test declares is probably wrong).
+
+Differences from Apple's program: not code signed with Apple's entitlements; errors go to standard error, not
+`os_log`.
+
+Thumbnail generation does not work on the pearOS test image, with Apple's agent either: `canGenerate` is false for
+text and PNG and no picture comes back. On a Mac the thumbnails of these types come from ExtensionKit extensions
+(`TextThumbnailExtension`, `ImageThumbnailExtension`, ...), which pearOS does not host.
+
+Build: `sh darwin/quicklook/thumbnails-agent/build.sh OUTDIR`.
+
 ## Debugging
 
 * `/tmp/finder-debug`: the Finder's `quicklook:` lines.

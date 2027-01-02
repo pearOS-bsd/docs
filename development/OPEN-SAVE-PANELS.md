@@ -79,16 +79,6 @@ The service through which a program and a view service find each other. Apple's 
 (`d` `darwin/viewbridge`) does the same and logs to standard error; ViewBridge itself is still the Mac's. Apple's
 entitlement `com.apple.private.tcc.allow` (accessibility) is not on ours.
 
-## Quick Look services: measured, not started
+## Quick Look services
 
-| program (macOS 26.7.2, x86_64) | code | classes |
-|---|---|---|
-| `QuickLookUIHelper` | 78 KB | 16 |
-| `quicklookd` | 43 KB | 5 |
-| `QuickLookUIService` | 29 KB | 2 |
-| `QuickLookSatellite` (not run on pearOS) | 13 KB | 1 |
-| `ThumbnailsAgent` | 7 KB | 2 |
-
-The previews and thumbnails themselves are made by frameworks and plug-ins (`QuickLookThumbnailingDaemon`,
-`QuickLookSupport`, 19 `.qlgenerator` and 18 `.qldisplay` bundles), which stay Apple's when only the programs are
-replaced.
+See `QUICKLOOK.md`, "Our programs".
