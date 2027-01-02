@@ -36,6 +36,9 @@ our own, [SEATBELT-PLAN.md](SEATBELT-PLAN.md), is replaced by this; its section 
 * `libsystem/test/sbpl_mac.c` (macOS CI): the same profile through Apple's compiler and ours, both entered on the Mac's
   kernel: 2898 answers, 0 differ.
 * `darwinator/tests/c/sbxgate.c` (FreeBSD): a sandboxed Mach-O program tries the calls, in report and enforce mode.
+* Test VM with a `PEAROS` kernel, enforce mode (2027-01-02): the desktop comes up and stays, TextEdit, Calculator, Notes,
+  Calendar, System Settings, Terminal, Activity Monitor and Reminders start, no denial, no crash.  Of the running programs
+  practically only `pboard` and `securityd` have a profile that restricts, so this says little about enforcing by default.
 
 ## 4. What the compiler takes
 
