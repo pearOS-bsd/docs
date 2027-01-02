@@ -55,48 +55,31 @@ Found on the way: `user.*` has no name in XNU's kernel either (libc answers `CTL
 `{CTL_HW, HW_PAGESIZE}` answered 8 bytes, a Mac answers an `int`.  A short buffer now copies nothing (`ENOMEM`, length 0),
 or `ERANGE` for a 64 bit number that does not fit an `int`.
 
-**Not as on a Mac** (and what would close it):
+**Closed in a second pass (same day).** `sysctl -a` and `sysctl hw` list (node numbers and `{0,2}`); one CPU identity
+in `sysctl`, the comm page (capabilities, family, cache line, memory, counts) and `host_info`; `F_SETNOSIGPIPE` on pipes
+and files; `F_GETLKPID`, `F_SPECULATIVE_READ`, `F_TRANSFEREXTENTS`, `F_GETPROTECTIONLEVEL` (5), `F_GLOBAL_NOCACHE`'s
+previous state.  `F_SETPROTECTIONCLASS` takes 3-5 and the class stays 3: that is what the Mac VM does.
 
-* `F_PREALLOCATE` answers as APFS but reserves nothing (it checks the free space): a later write can find the volume
-  full.  Needs blocks beyond the end of a file in the file system (UFS and ZFS have no such call).
-* `F_SETNOSIGPIPE` works on sockets only (`ENOTSUP` on a pipe).  Needs a per-file flag checked where `EPIPE` raises the signal.
-* `F_GETPROTECTIONCLASS` always answers class C (as the Mac VM does); there is no data protection.
-* `F_GLOBAL_NOCACHE` always answers 0 as the previous state.  `F_LOG2PHYS` only on UFS.  `F_GETPROTECTIONLEVEL`,
-  `F_TRANSFEREXTENTS`, `F_SPECULATIVE_READ`, `F_GETLKPID` are still unknown (`ENOTTY`).
-* `hw.cpufrequency` is the frequency of the time stamp counter, `hw.busfrequency` a fixed 100 MHz.  `hw.model` and
-  `hw.product` are `pearOS` (gap 20).  The comm page still has the fixed CPU family of a Skylake, `hw.cpufamily` reads
-  the processor (0 for one XNU does not know).
-* Not answered: listing a node (`sysctl -a`, `sysctl hw`: no `{0,2}` "next"), `vm.page_pageable_*`, `kern.aio*`,
-  `kern.corefile`, `kern.coredump`, `kern.bootuuid`, `kern.num_*`, `security.mac.amfi.*`, `machdep.pmap|memmap|xcpm|misc`.
-* An x86 processor (or virtual machine) with no CPUID cache leaf reports the sizes of AMD's leaf `0x80000005`, else 32 KB for L1.
+**`F_PREALLOCATE`** (`src/syscalls_prealloc.c`).  macOS 26.7.2: blocks beyond the end, size unchanged, kept after close,
+used up by writes, freed by a shorter size or by removal.  UFS cannot keep blocks past the end (`fsck_ffs` clears the
+inode), so a root-only file `<volume>/.preallocated/<n>` holds them and `st_blocks` counts them for the file.
+
+**Still not as on a Mac:**
+
+* A reservation does not survive a restart, unmount or module reload (the held file is removed at the next load or mount).
+  Keeping it needs an on-disk record in the file system itself.
+* A write through `mmap` or by a FreeBSD program uses the reservation up at the next check (1 s), not before the write.
+* `F_PREALLOCATE` on ZFS, tmpfs and union mounts (the live ISO) is `ENOTSUP`: those cannot promise blocks to one file.
+  `F_ALLOCATECONTIG` does not make the blocks contiguous; large reservations are written out with zeros (slow).
+* `F_LOG2PHYS` only on UFS (ZFS has no one device offset for a byte).
+* `F_GETPROTECTIONCLASS` is always 3: no data protection.
+* `hw.model`/`hw.product` are `pearOS` unless the firmware says Apple (gap 20).
+* `vm.page_speculative_count`, `vm.page_purgeable_count`, `vm.page_reusable_count` are 0: FreeBSD has no such pages.
+* Names still missing: `vm.page_pageable_internal|external_count` and `vm.compressor*` (FreeBSD does not count anonymous
+  and file pages apart, and has no compressor), `security.mac.amfi.*` (no AMFI), `machdep.pmap|memmap|xcpm|misc|tlb.*`
+  (XNU internals), `kern.sched*`, `kern.hibernate*`, `kern.bootuuid`, `kern.num_threads`, and most of `net.*`, `vfs.*`
+  and `debug.*`; `net.*` is not listed by `sysctl -a`.
 * arm64: only the values that need no CPUID.
-
-## Gaps 1 and 4 (done 2027-01-02)
-
-darwinator `bf11363`. Evidence: xnu `osfmk/kern/thread_act.c`, `task.c`, `iokit/Kernel/IOUserClient.cpp`, and the two
-programs `tests/mac/thrsusp.c`, `tests/mac/iokit_uc.c`, the same binary on macOS 26.7.2 and on darwinator (FreeBSD 14.5
-GENERIC): 0 failures on both, 4 parallel runs three times.
-
-**Threads** (`src/mach_suspend.c`): counted holds of threads and tasks; a held thread parks in an AST before it runs user
-code again; the suspending call returns when the thread has stopped; `thread_get_state`/`set_state` of any thread
-(THREAD_STATE64, x86_THREAD_STATE, FLOAT_STATE64); `task_suspend2` tokens; the hold of `task_suspend` ends when its
-owner dies; `thread_abort` ends an interruptible wait; `thread_terminate` of a pthread answers 0x10000003 as the Mac.
-
-**User clients** (`io_uc`): `IOPMrootDomain`, `IOSurfaceRoot` type 0, `AppleKeyStore`, `IOHIDSystem` types 0 and 1 open.
-All others answer the Mac's code and give no connection.
-
-Not as on a Mac:
-
-* arm64: get/set state answers KERN_INVALID_ARGUMENT (suspension works, not tested there).
-* No other state flavors (DEBUG_STATE, AVX, EXCEPTION_STATE): KERN_INVALID_ARGUMENT, the Mac serves them.
-* `thread_set_state` of a thread in a system call is applied when the call returns (after its return value).
-* A suspended task's workqueue still makes threads (XNU stops its requests); they park before user code.
-* Debugger-only routines (`thread_suspend2`, exception state) are not served.
-* `IOHIDSystem` type 0 opens; on the Mac the window server holds it and others get kIOReturnNoMemory.
-* `RootDomainUserClient`, `IOHIDParamClient` methods are not implemented: errors (before: success with zeros).
-* Not run: the desktop with the new module (the test image's kernel has darwinator built in). With GENERIC plus a
-  module the image's applications crash with and without this change; the working desktop opens only IOSurfaceRoot,
-  IOPMrootDomain and IONetworkStack (the last one is now refused, as on the Mac).
 
 ## Appendix: numbers that have no entry
 
