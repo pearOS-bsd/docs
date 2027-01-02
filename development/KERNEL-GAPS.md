@@ -25,21 +25,21 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | 4 | **Unknown IOKit user clients** -- errors as macOS since 2027-01-02, see "Gaps 1 and 4". Each real client is still to be written. | `mach_ipc.c` `io_uc` | Programs take their fallback path. | L per real client |
 | 5 | **Closed 2027-01-02: memory and CPU figures** (darwinator `3eddbef`). What differs is under "Gaps 5, 6, 15 and 16" below. | `src/mach_info.c`, `src/darwin_stats.c` | | done |
 | 6 | **Closed 2027-01-02: `libproc`.** What is not served is under "Gaps 5, 6, 15 and 16" below. | `src/syscalls_procinfo.c` | | done |
-| 7 | **No HID device or USB user clients.** Only `IOHIDSystem`: no `IOHIDDevice`, `IOHIDEventService` or `IOUSBLib` plug-in interfaces. Input reaches programs through the window server only. | `mach_ipc.c` registry build (about line 3540-3711), `ioregd.c`; [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing" | Game controllers, security keys, drawing tablets, keyboard remappers, printers and scanners with vendor drivers, device flashers. | L |
+| 7 | **Open (2027-01-02).** No HID device or USB user clients; see "Gaps 7, 11-14 and 18-21". | `mach_ipc.c` registry build (about line 3540-3711), `ioregd.c`; [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing" | Game controllers, security keys, drawing tablets, keyboard remappers, printers and scanners with vendor drivers, device flashers. | L |
 | 8 | **Closed 2027-01-02: APFS file calls** (clone on ZFS only; no swap on UFS with soft updates; snapshots and `searchfs` not done). What differs is under "Gap 8" below. | `src/syscalls_apfs.c`, base `patches/0007-vfs-rename-noreplace-exchange.patch` | | done |
 | 9 | **Closed 2027-01-02: `fcntl` commands** (darwinator `a461a12`). What differs is under "Gaps 2 and 9" below. | `src/syscalls_fcntl.c` | | done |
 | 10 | **Closed 2027-01-02, enforcement off by default: code signatures.** Signature and page hashes are verified, cdhash, `csops`, `pidversion`, AMFI entitlement rules, certificate signatures, trust cache of the image, library validation (`kern.darwinator.amfi`, 1 = report; a test image boots to the full desktop at 2). What differs: [CODE-SIGNING.md](CODE-SIGNING.md). | `darwinator/src/codesign.c` | | done (report) |
-| 11 | **Kernel control sockets: only the network agent.** No `utun`, no `com.apple.network.statistics`, no IPsec or content filter controls. Skywalk `__nexus_*` / `__channel_*` are absent. | `net_xnu_kev.c` (`SYSPROTO_CONTROL`), appendix | VPN applications (WireGuard, Tailscale, OpenVPN), `nettop`, network monitors, firewalls. | M (utun), M (nstat), XL (Skywalk) |
-| 12 | **Exceptions and debugging.** `EXCEPTION_DEFAULT` and `_STATE_IDENTITY` handlers kill the program instead; no corpses; `ptrace` answers ENOTSUP except trace-me and deny-attach. | `mach_ipc.c` `darwin_exc_raise` comment, missing 3442/3443; `syscalls_compat.c` `darwin_ptrace` | Crashpad and Breakpad (Chrome, Electron), Sentry, `lldb`, ReportCrash. | M |
-| 13 | **Memory pressure and jetsam.** `memorystatus_control` (440) is absent; `EVFILT_VM` and `EVFILT_MEMORYSTATUS` are accepted and never fire; `ledger` is absent. Only the level sysctls and `memorystatus_available_memory` exist. | `syscalls_event.c` `filter_from_darwin`; appendix | `runningboardd`, `launchd` job limits, caches that must shrink under pressure (browsers, Photos). | M |
-| 14 | **Sleep and wake never reach programs.** No system power messages from `IOPMrootDomain`; power assertions have no kernel effect. | [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing"; `mach_ipc.c` 2865 (RootDomainUserClient is the empty answer) | Network and sync clients, media players, anything with `IORegisterForSystemPower` / `NSWorkspaceWillSleep`. | M |
+| 11 | **`utun` closed 2027-01-02** (darwinator `478524c`). `network.statistics`, IPsec, content filter and Skywalk are open. | `net_xnu_kev.c` (`SYSPROTO_CONTROL`), appendix | VPN applications (WireGuard, Tailscale, OpenVPN), `nettop`, network monitors, firewalls. | M (utun), M (nstat), XL (Skywalk) |
+| 12 | **Exceptions and `ptrace` closed 2027-01-02** (darwinator `6bb0d9d`). Parts left: see below. | `mach_ipc.c` `darwin_exc_raise` comment, missing 3442/3443; `syscalls_compat.c` `darwin_ptrace` | Crashpad and Breakpad (Chrome, Electron), Sentry, `lldb`, ReportCrash. | M |
+| 13 | **Memory pressure events closed 2027-01-02** (darwinator `6404cf8`). No jetsam, no `ledger`. | `syscalls_event.c` `filter_from_darwin`; appendix | `runningboardd`, `launchd` job limits, caches that must shrink under pressure (browsers, Photos). | M |
+| 14 | **Closed 2027-01-02: sleep and wake messages** (darwinator `ac1bdd1`). | [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing"; `mach_ipc.c` 2865 (RootDomainUserClient is the empty answer) | Network and sync clients, media players, anything with `IORegisterForSystemPower` / `NSWorkspaceWillSleep`. | M |
 | 15 | **Closed 2027-01-02: `recvmsg_x` / `sendmsg_x`.** | `src/syscalls_compat.c` | | done |
 | 16 | **Closed 2027-01-02: `swtch_pri`, `swtch`, `semaphore_signal_thread`, voucher recipe, `clock_sleep`.** | `src/mach_ipc.c` | | done |
 | 17 | **Sandbox enforcement is report-only by default.** Profiles of macOS's compiled format are evaluated ([SEATBELT.md](SEATBELT.md)); Apple's own `.sb` files cannot be compiled by our libsandbox (not restricted); `__mac_get_*`/`__mac_set_*` are absent. | `sandbox.c`, `SEATBELT.md` section 6 | Security, and programs that test that a denied operation fails. | L |
-| 18 | **No coalitions.** `coalition`, `coalition_info`, `coalition_ledger`, `coalition_policy_*`, `persona` are absent. | appendix | `launchd`, `runningboardd`, Activity Monitor grouping and energy. | M |
-| 19 | **No unified logging or tracing.** `kdebug_trace` is accepted and dropped, there are no `kern.kdebug` sysctls and no kernel log buffers or log devices for `logd`. We have no `logd` / `diagnosticd` of our own (lab scripts use a stub for `com.apple.logd`); whether Apple's run here was not checked. Signposts, `fs_usage` and `spindump` give nothing. | `syscalls_compat.c` entries 177-180; `d/session/stack-dock.sh` | Console, developers, support reports, Instruments. | M (logd), L (kdebug) |
-| 20 | **Identity strings.** `kern.version` has no `xnu-<version>` / `RELEASE_X86_64` part; `hw.model` is `pearOS`, not an Apple model identifier. | `syscalls_more.c` `darwin_sysctls[]` | Programs that parse the XNU version or the model (installers, hardware checks). Decide what to claim. | S |
-| 21 | **Mach port and VM routines by MIG**: 24 of `mach_port.defs` (among them `mach_port_construct`, `insert_right`, `get_set_status`, `space_info`), 19 of `mach_vm.defs`, 30 of `task.defs` (vouchers, dyld process notifications, exception behaviour). Several have a trap that is served; the MIG form is used for another task. | appendix | Debuggers, inspection tools, some daemons. | S each |
+| 18 | **Open (2027-01-02).** No coalitions (`coalition`, `coalition_info`, `persona`). | appendix | `launchd`, `runningboardd`, Activity Monitor grouping and energy. | M |
+| 19 | **Open (2027-01-02).** No unified logging or kdebug. | `syscalls_compat.c` entries 177-180; `d/session/stack-dock.sh` | Console, developers, support reports, Instruments. | M (logd), L (kdebug) |
+| 20 | **Closed 2027-01-02: identity strings** (darwinator `3fbf131`). | `syscalls_more.c` `darwin_sysctls[]` | Programs that parse the XNU version or the model (installers, hardware checks). Decide what to claim. | S |
+| 21 | **Routines on oneself closed 2027-01-02** (darwinator `3c16fab`). Routines on another task are mostly open. | appendix | Debuggers, inspection tools, some daemons. | S each |
 
 Cheapest first, with the most effect: 2, 9, 4 (answer errors), 16, 15, then 1.
 
@@ -179,6 +179,46 @@ Darwin call is put in the name cache, so `F_GETPATH` and `proc_info` give its pa
 * Not served: coalitions, fileports, workqueue information, `PROC_PIDFDKQUEUE_EXTINFO`, user pointers, dynamic kqueues,
   kernel event/control socket details (`soi_proto` of those kinds).
 * Vouchers keep only the user-data attribute. `recvmsg_x` receives message by message; its limit (100) is not a sysctl.
+
+## Gaps 7, 11-14 and 18-21 (2027-01-02)
+
+Compared with macOS 26.7.2 with the tests of `darwinator/tests/mac` (same source on both); x86_64 only, arm64 not run.
+They reach an image with the next base release (its `DARWINATOR_COMMIT`).
+
+**20, identity.** `kern.version` is a `Darwin Kernel Version 25.6.0 ... root:xnu-...` string, i.e. it claims Apple's XNU build and date;
+`kern.osbuildconfig` is `release`; `hw.model` is the firmware's product name (`VirtualMac` without one).
+
+**12, exceptions.** `DEFAULT`, `STATE` and `STATE_IDENTITY` messages, thread then task handler, before the signal handler, `EXC_CRASH`;
+`ptrace` trace-me, attach, continue, step, detach, kill, deny-attach (`tests/mac/excport.c`, `ptrace.c`).  Open: corpses,
+`task_for_corpse`, host exception ports (ReportCrash), `EXC_RESOURCE` and `EXC_GUARD`, `IDENTITY_PROTECTED` behaviors, `PT_ATTACHEXC`,
+`PT_SIGEXC` and `PT_THUPDATE` (so `lldb` and `debugserver` do not work), a step of a blocked thread ends only when its call returns,
+`SA_RESETHAND` is reset even when a Mach handler took the fault.  Crashpad was not tried.
+
+**11, kernel controls.** `com.apple.net.utun_control` on a `tun(4)` interface renamed `utunN` (`tests/mac/utun.c`).  Open:
+`com.apple.network.statistics` (`nettop`), IPsec and content filter controls, Skywalk.  No VPN program was tried.
+
+**14, sleep.** `IORegisterForSystemPower` clients get WillSleep (the suspend waits 30 s for `IOAllowPowerChange`), WillPowerOn,
+HasPoweredOn; `IOPMSleepSystem` suspends (root or a uid of 501 and up: there is no console user check).  No idle sleep, so no
+CanSystemSleep; power assertions have no effect in the kernel; no dark wake.  Tried with ACPI S3 in QEMU (`tests/mac/sleepnotify.c`),
+not on real hardware, and the screen of a virtual GPU without a DRM driver stays off after the wake.
+
+**13, memory pressure.** `EVFILT_MEMORYSTATUS`, `EVFILT_VM`, `kern.memorypressure_manual_trigger`, `memorystatus_control`.  Differences:
+the level is looked at once a second; every listener is told (XNU tells one note per process and only processes above a footprint); no
+jetsam, idle exit or memory limits (limits are accepted and dropped); the priority list (commands 1 and 35) is not served; root is asked
+where XNU also takes an entitlement; no `ledger`.
+
+**21, Mach routines on oneself** (`tests/mac/machself.c`).  Left: purgeable memory stays non-volatile; a port's queue limit is kept and
+read back but not enforced (a send blocks at 64 messages); the name port of a task is its task port and only for oneself; the task
+category is always unspecified.  Most routines of the appendix that act on another task are still not served.
+
+**18, coalitions: not done.**  Nothing of ours creates coalitions, and what Apple's `launchd` does with them needs the spawn attribute,
+inheritance, the resource accounting and `PROC_PIDCOALITIONINFO` together; only a privileged coalition may call them, so a test program
+on a Mac cannot check them.
+
+**19, logging: not done.**  Needs a `logd` of our own (userland) and the `kern.kdebug` buffers in the kernel.
+
+**7, HID and USB user clients: not done.**  `IOHIDDevice`, `IOHIDEventService` and `IOUSBLib` are each a large interface; they need real
+devices (or USB passthrough) to compare.
 
 ## Appendix: numbers that have no entry
 
