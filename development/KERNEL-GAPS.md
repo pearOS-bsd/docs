@@ -37,7 +37,7 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | 16 | **Closed 2027-01-02: `swtch_pri`, `swtch`, `semaphore_signal_thread`, voucher recipe, `clock_sleep`.** | `src/mach_ipc.c` | | done |
 | 17 | **Sandbox enforcement is report-only by default.** Profiles of macOS's compiled format are evaluated ([SEATBELT.md](SEATBELT.md)); Apple's own `.sb` files cannot be compiled by our libsandbox (not restricted); `__mac_get_*`/`__mac_set_*` are absent. | `sandbox.c`, `SEATBELT.md` section 6 | Security, and programs that test that a denied operation fails. | L |
 | 18 | **Open (2027-01-02).** No coalitions (`coalition`, `coalition_info`, `persona`). | appendix | `launchd`, `runningboardd`, Activity Monitor grouping and energy. | M |
-| 19 | **Open (2027-01-02).** No unified logging or kdebug. | `syscalls_compat.c` entries 177-180; `d/session/stack-dock.sh` | Console, developers, support reports, Instruments. | M (logd), L (kdebug) |
+| 19 | **Partly closed 2027-01-02: unified logging (`log show`).** Open: `log stream`, `log collect`/`config`, logging preferences, kernel log, kdebug. | `d/darwin/logd`; `syscalls_compat.c` entries 177-180 | Console streaming, Instruments. | M (stream), L (kdebug) |
 | 20 | **Closed 2027-01-02: identity strings** (darwinator `3fbf131`). | `syscalls_more.c` `darwin_sysctls[]` | Programs that parse the XNU version or the model (installers, hardware checks). Decide what to claim. | S |
 | 21 | **Routines on oneself closed 2027-01-02** (darwinator `3c16fab`). Routines on another task are mostly open. | appendix | Debuggers, inspection tools, some daemons. | S each |
 
@@ -215,7 +215,13 @@ category is always unspecified.  Most routines of the appendix that act on anoth
 inheritance, the resource accounting and `PROC_PIDCOALITIONINFO` together; only a privileged coalition may call them, so a test program
 on a Mac cannot check them.
 
-**19, logging: not done.**  Needs a `logd` of our own (userland) and the `kern.kdebug` buffers in the kernel.
+**19, unified logging: partly done** (`d/darwin/logd`, README there).  `logd` is Apple's `libfirehose_server` with a writer of tracev3,
+timesync, uuidtext and shared cache string files.  Checked: Apple's `log show --archive` on macOS 26.7.2 reads the files written on
+pearOS; Apple's `log show` run on pearOS reads the local store and the live buffers over `com.apple.logd.admin`.  Darwinator needed no
+change for the daemon; `log show` needs `kern.bootsessionuuid` (in darwinator since 2026-12-25, older kernels make `log` trap).  Not done:
+`log stream` (`diagnosticd`, its XPC protocol, the diagnostic mode flag libtrace reads), `log collect` and `log config`, logging
+preferences, persistence of info and debug messages, `/dev/oslog` (kernel log), `kern.kdebug`, Apple's rotation and TTL policy.  Our
+own `libsystem_trace` (used without Apple's libraries) records subsystems with a tracepoint where Apple's writes the metadata buffer.
 
 **7, HID and USB user clients: not done.**  `IOHIDDevice`, `IOHIDEventService` and `IOUSBLib` are each a large interface; they need real
 devices (or USB passthrough) to compare.
