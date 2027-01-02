@@ -183,6 +183,42 @@ the first failure unknown.
 `tools/measure/categories.m dump all` lists every method Apple's Foundation implements; `check` says which ones ours
 does not answer (4504 of 13836, most of them private and in classes nothing on the system asks for).
 
+## Gaps closed on 2027-01-02 (imports of the shipped programs)
+Measured against macOS 26.7.2: the import tables of 2164 programs (1075 of them use Foundation) and of the 2885
+shared cache images that do.  "Methods" is an upper bound: a selector counts when an image that imports the class
+references it.
+
+| | before | after |
+|---|---|---|
+| imported symbols that ours does not export (of 3043) | 107 | 24 (5 Swift, 12 classes, 7 other) |
+| programs with every imported symbol (of 1075) | 1014 | 1069 |
+| cache images with every imported symbol (of 2885) | 2860 | 2873 |
+| Apple's exports that ours has (of 15511) | 13094 | 13372 |
+| referenced methods not answered, public / private | 146 / 61 | 107 / 60 |
+| parity on the Mac VM, equal lines | 1051 of 1054 | 1194 of 1202 |
+
+On the pearOS lab root (`--no-swift`, Objective-C lines): 516 of 673.  The rest are preferences (no `cfprefsd` in the
+chroot), Markdown (`None`: its parser is in the overlay), the home and program directories of the chroot, and pointer
+values.
+
+Differences that remain on purpose or are not done:
+
+* `PredicateCodableConfiguration`: decoding a `Predicate` throws; `NSPredicate(Predicate)` is not there.
+* `JSONDecoder.allowsJSON5`, `URLSession.AsyncBytes.task` are not there; `URL.resourceBytes` and
+  `URLSession.AsyncBytes` read the whole resource before the first element.
+* `AttributedString(localized:including:)` keeps every attribute; the scope does not filter.
+* The coded form of `LocalizedStringResource` is our own.  `Locale.current` codes as a fixed locale, without the
+  `preferences` macOS adds.
+* `-[NSThread runLoop]` answers only for the current and the main thread.
+* `Measurement.FormatStyle` takes ICU units from our table (a program's own unit prints number and symbol).
+* `NSItemProvider`, `NSFileWrapper`, `NSAppleEventDescriptor`, `NSExtensionItem` do not adopt `NSSecureCoding`.
+* `-[NSNumber redactedDescription]` and `-[NSError redactedDescription]` are the description (what was observed).
+* `NSUserActivity.contentType` is the attribute set's.
+
+Classes still missing: `NSFileAccessArbiter`, `NSFileProviderKernelMaterializationInfo`,
+`NSScriptEnumerationDescription`, `NSFileProviderMovingResponse`, `NSFileProvidingInfo`, `NSFileProvidingResponse`,
+`NSMessagePortNameServer`, `NSObservationTransformer`.
+
 ## Not done
 * `.stringsdict` width variants (`NSStringVariableWidthRuleType`); JSONEncoder's `.sortedKeys` sorts digits
   numerically, Apple's encoder by characters.
