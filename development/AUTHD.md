@@ -92,7 +92,7 @@ The Mac's path, built for pearOS:
 |---|---|---|
 | authd calls `checkpw()` (Security.framework) | PAM stack `checkpw` | the same, `/etc/pam.d/checkpw` with the Mac's two lines (`Security/pam.d`) |
 | `/usr/lib/pam/pam_opendirectory.so.2` | Apple's | Apple's source (`pam_modules` 217.0.1, APSL) built by `Security/build-pam.sh` |
-| `/usr/lib/pam/pam_permit.so.2` | Apple's OpenPAM | the same source. libpam completes a stack from `/etc/pam.d/other`; FreeBSD's names pam_permit, without it `pam_start` answers 4 |
+| `/usr/lib/pam/pam_permit.so.2`, `pam_deny.so.2`, `/etc/pam.d/other` | Apple's OpenPAM; `other` is `pam_deny` for all four facilities | the same source and the same `other`. libpam completes a stack from it: without the file (or the module) `pam_start` answers 4 and every right password is refused (images up to 2026-01-02 had neither) |
 | OpenDirectory.framework | arguments of each call from `/System/Library/OpenDirectory/request-schema.plist` | the same framework; our schema of the served calls (`d/darwin/opendirectoryd/request-schema.plist`), else every call fails with 4100 before anything is sent |
 | `com.apple.system.opendirectoryd.api` | opendirectoryd | ours (`od_api.c`), passwords against `/etc/master.passwd` (FreeBSD's SHA-crypt), SHA-2 from CommonCrypto loaded at run time |
 | wrong password: authd asks `com.apple.security.authhost` | authorizationhost | ours (`Security/src/authorizationhost`): `builtin:authenticate` and `builtin:reset-password` |
@@ -115,7 +115,7 @@ An unserved call gets error 10000, as an unknown custom call on the Mac.
 ### Verified both ways
 
 * `d/darwin/opendirectoryd/test/mac.sh` (Mac VM and CI): Apple's framework against Apple's opendirectoryd and against ours: identical output (user with a password, root, unknown user, unknown node).
-* `Security/tests/authd/password-run.sh` (pearOS lab VM): `authcred` as root and as a user, administrator / not administrator / unknown user: equal line for line to the Mac's output (`tests/authd/password-mac.txt`): right password 0, wrong -60005, a right password of a non-administrator -60005, unknown user -60007.
+* `Security/tests/authd/password-run.sh` (pearOS lab VM): `authcred` as root and as a user, administrator / not administrator / unknown user: equal line for line to the Mac's output (`tests/authd/password-mac.txt`): right password 0, wrong -60005, a right password of a non-administrator -60005, unknown user -60007. On an image (2027-01-02, `keychaincheck`, sandbox enforced): right password 0, wrong -60005.
 
 A root without the dyld cache has our own framework (`Security/opendirectory`, see [CMDS-IN-BIN.md](CMDS-IN-BIN.md)).
 

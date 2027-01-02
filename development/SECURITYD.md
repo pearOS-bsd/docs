@@ -74,7 +74,35 @@ from CryptoTokenKit.
 `iso/build.sh` builds secd, `securityd_system`, securityd, KeychainStasher and trustd; `install.sh` puts the programs at
 the Mac's paths and the jobs into `/usr/libexec/pearos/jobs`; `tests/install-check.sh` checks them. secd is started on
 demand as the console user (`UserName @USER@`, filled by `wsbsd_macstack`). `tests/keychain-jobs-e2e.sh` runs the cases
-above with the installed job plists under the launchd of `d`. An image boot with a real login session is not verified.
+above with the installed job plists under the launchd of `d`. The boot test of an image uses the three daemons (next section).
+
+## Keychain use in images (2027-01-02)
+
+Two faults of the image's layout, both fixed:
+
+| symptom | cause | fix |
+|---|---|---|
+| securityd aborted (SIGABRT) on the first item of any file keychain; the client saw -25291, then -25300 | `Security.framework/PlugIns` was a copy of a directory (`macfs.py` turns the Mac's symlinks into copies), made before `install.sh` put `csparser.bundle` into `Versions/A/PlugIns`; securityd loads the top-level path and found it empty | `iso/tools/macfs.py fwlinks`: `Security.framework` has the Mac's five symlinks |
+| authd refused the right password of an administrator (-60005) | no `/etc/pam.d/other` and no `pam_deny.so.2`, so `pam_start("checkpw")` answered 4 | `Security/install.sh` installs both, as on the Mac |
+
+Measured on a pearOS VM (kernel of base 14.5p5-8, `kern.darwinator.sandbox=2`) against macOS 26.7.2 with the same
+programs: `kclegacy`, `kcycle` (entitled and not), `authcred` and the non-ACL lines of `kmatrix` are equal line for line.
+`Security/tests/keychaincheck.c` answers `OK` on both.
+
+Boot test: `iso/build.sh` builds `keychaincheck` into `/usr/libexec/pearos` (a test program; a Mac has no such file),
+signed with `iso/entitlements/keychaincheck.plist`. In a test run `macdesktop` runs it as the account of the image and
+writes the answer to the serial port; `iso.yml` fails without `keychaincheck: OK` or when a keychain daemon dies.
+`pearos-skill/scripts/testimage/desktopcheck.sh` runs it too.
+
+Open, seen on the same VM:
+
+* `AuthorizationRightSet` from an unsigned program of the signed-in user: macOS (ssh session) answers -60007 at once;
+  pearOS starts SecurityAgent, no window appears and the call does not return. darwinator gives the ssh session graphic
+  access, which the Mac does not.
+* One `kmatrix` run, the first after a boot, died with SIGSEGV in the client; ten later runs did not.
+* The key store said once at a boot that it could not keep its device key in `/var/db/AppleKeyStore.uid` (items would
+  not survive the next boot); not examined.
+* The other frameworks of the image still have copies in place of the Mac's symlinks.
 
 ## Not done
 
