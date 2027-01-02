@@ -428,3 +428,25 @@ State of the three apps over both frameworks (Mac VM): none runs yet.
 Also still stubs that these apps call: `CGColorTransformCreate` / `ConvertComponentData`, `CGImageProviderCreate`
 (CoreUI cannot make its deepmap2 pictures without it), `CGDisplayList*`, `CGRegionCreateByTransformingRegion`.
 Not run on pearOS, because the apps do not run on the Mac yet.
+
+## Round 18 (2027-01-02): the CoreGraphics Swift overlay
+
+macOS 26 keeps the Swift overlay inside CoreGraphics.framework.  It is now in ours (`CoreGraphics/src/swift`): all 71
+Swift names that programs of macOS 26.7.2 import (none before); about 330 of Apple's 966 Swift exports are still
+missing (PDF object types, tone mapping, adaptive bitmap contexts, rendering buffer providers, property descriptors).
+The same programs run with Apple's library and ours (`tools/swift-diff.sh`, in CI on the macOS 26 SDK).
+
+Facts measured on macOS 26.7.2:
+
+* `CoreGraphics.Region` is not a `CGRegion`: rectangles with `CGFloat` sides in bands.  Its data form is x0, x1, y0,
+  y1 of each rectangle as doubles; coded it is a list of `{x: Range, y: Range}`; the index is (spanIndex,
+  segmentIndex); `init(filling:rule:)` leaves out every polygon or subpath that is not made of horizontal and vertical
+  edges; contours repeat their first point and come by (bottom y, x); `ContourOptions` are includeCornerIntersections
+  = 1 and excludeHoles = 2.
+* Nearly-equal functions: tolerance relative to the larger magnitude, absolute below 1; rectangles are standardized.
+* `CGRectEqualToRect` standardizes both; `CGPathContainsPoint` applies the matrix to the point (ours inverted it);
+  `CGPathAddArcToPoint` cuts the arc into quarter turns with the remainder last, as `CGPathAddArc`.
+
+Still between our framework and Apple's place: `CGImageProvider`, `CGContextDelegate`, the CoreText Swift overlay
+(CoreText repository), and the C names that are stubs (about 2,200 functions, 53 of them imported by programs
+directly).  The apps of round 17 were not run again in this round.
