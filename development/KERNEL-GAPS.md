@@ -19,10 +19,10 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 
 | # | Gap | Evidence (our code) | Who needs it | Size |
 |---|---|---|---|---|
-| 1 | **Suspending and reading other threads does nothing.** `thread_suspend` of another thread, `task_suspend`, `thread_set_state`, `thread_abort`, `thread_terminate` answer success and do nothing. `thread_get_state` of a running thread gives the registers of its last kernel entry. | `mach_ipc.c` cases 3605, 3603, 3604/3600, 3407/3408 | Stop-the-world garbage collectors (JavaScriptCore, .NET, Boehm, Java), samplers, crash reporters. The failure is silent memory corruption, not an error. | M |
+| 1 | **Suspending and reading other threads** -- done 2027-01-02, see "Gaps 1 and 4". | `mach_suspend.c` | Stop-the-world garbage collectors, samplers, crash reporters. | done (amd64) |
 | 2 | **Closed 2027-01-02: sysctls** (darwinator `a461a12`). What is left is under "Gaps 2 and 9" below. | `src/syscalls_sysctl.c`, `src/darwin_cpuid.c` | | done |
 | 3 | **No GPU user client (IOGPU).** The registry has an `IOAccelerator` node, but no `IOGPUDevice` client, no `IOConnectMapMemory`, no async methods. Apple's Metal cannot open a device. | `mach_ipc.c` `io_serve`: 2863 and 2866 are not served; only `iokit_user_client_trap` for IOSurfaceRoot; [REIMS-VGPU.md](REIMS-VGPU.md) | Every program that uses Apple's Metal (games, 3D, video editors, Core Image GPU paths). | XL |
-| 4 | **Any other IOKit user client opens and "works".** `IOServiceOpen` succeeds on every node and `IOConnectCallMethod` returns success with 16 zero bytes. `IOConnectCallAsyncMethod`, memory map/unmap and the notification semaphore are not served. | `mach_ipc.c` cases 2862, 2865; 2819, 2852, 2853, 2863, 2866 absent | Programs cannot tell that the device is missing, so they use empty data instead of their fallback path. This is not what a Mac does. | S to answer errors, L per real client |
+| 4 | **Unknown IOKit user clients** -- errors as macOS since 2027-01-02, see "Gaps 1 and 4". Each real client is still to be written. | `mach_ipc.c` `io_uc` | Programs take their fallback path. | L per real client |
 | 5 | **Memory and CPU figures are missing.** `task_info` knows flavors 5, 15, 17, 20, 28 only: no `TASK_VM_INFO` (phys_footprint), `TASK_EVENTS_INFO`, `TASK_THREAD_TIMES_INFO`, `TASK_POWER_INFO`. CPU times are zero. `thread_info` has no times. `host_processor_info` (204) and `processor_set_tasks` are absent. | `mach_ipc.c` cases 3405, 3612; appendix | Browsers and Electron applications (memory accounting), Activity Monitor, `top`, monitoring tools, profilers. | M |
 | 6 | **`libproc` is a subset.** `proc_info` serves list-all-pids, BSD info, short info, task info (size and threads only), path, unique id. Missing: open files and their details (`PROC_PIDLISTFDS`, `PIDFDINFO`), current directory (`VNODEPATHINFO`), threads, memory regions, `proc_pid_rusage`, list by user / group / parent, coalition info. | `syscalls_proc.c` `darwin_proc_info` (other flavors and callnums: ENOTSUP) | `lsof`, Activity Monitor, terminals (the new tab's directory), installers and updaters ("is this file in use"), `tccd`. | M |
 | 7 | **No HID device or USB user clients.** Only `IOHIDSystem`: no `IOHIDDevice`, `IOHIDEventService` or `IOUSBLib` plug-in interfaces. Input reaches programs through the window server only. | `mach_ipc.c` registry build (about line 3540-3711), `ioregd.c`; [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing" | Game controllers, security keys, drawing tablets, keyboard remappers, printers and scanners with vendor drivers, device flashers. | L |
@@ -70,6 +70,33 @@ or `ERANGE` for a 64 bit number that does not fit an `int`.
   `kern.corefile`, `kern.coredump`, `kern.bootuuid`, `kern.num_*`, `security.mac.amfi.*`, `machdep.pmap|memmap|xcpm|misc`.
 * An x86 processor (or virtual machine) with no CPUID cache leaf reports the sizes of AMD's leaf `0x80000005`, else 32 KB for L1.
 * arm64: only the values that need no CPUID.
+
+## Gaps 1 and 4 (done 2027-01-02)
+
+darwinator `bf11363`. Evidence: xnu `osfmk/kern/thread_act.c`, `task.c`, `iokit/Kernel/IOUserClient.cpp`, and the two
+programs `tests/mac/thrsusp.c`, `tests/mac/iokit_uc.c`, the same binary on macOS 26.7.2 and on darwinator (FreeBSD 14.5
+GENERIC): 0 failures on both, 4 parallel runs three times.
+
+**Threads** (`src/mach_suspend.c`): counted holds of threads and tasks; a held thread parks in an AST before it runs user
+code again; the suspending call returns when the thread has stopped; `thread_get_state`/`set_state` of any thread
+(THREAD_STATE64, x86_THREAD_STATE, FLOAT_STATE64); `task_suspend2` tokens; the hold of `task_suspend` ends when its
+owner dies; `thread_abort` ends an interruptible wait; `thread_terminate` of a pthread answers 0x10000003 as the Mac.
+
+**User clients** (`io_uc`): `IOPMrootDomain`, `IOSurfaceRoot` type 0, `AppleKeyStore`, `IOHIDSystem` types 0 and 1 open.
+All others answer the Mac's code and give no connection.
+
+Not as on a Mac:
+
+* arm64: get/set state answers KERN_INVALID_ARGUMENT (suspension works, not tested there).
+* No other state flavors (DEBUG_STATE, AVX, EXCEPTION_STATE): KERN_INVALID_ARGUMENT, the Mac serves them.
+* `thread_set_state` of a thread in a system call is applied when the call returns (after its return value).
+* `thread_suspend2` and `task_suspend` of a thread made by a task of another process in that moment are not covered;
+  `task_suspend` holds no workqueue requests (their threads park before user code).
+* `IOHIDSystem` type 0 opens; on the Mac the window server holds it and others get kIOReturnNoMemory.
+* `RootDomainUserClient`, `IOHIDParamClient` methods are not implemented: errors (before: success with zeros).
+* Not run: the desktop with the new module (the test image's kernel has darwinator built in). With GENERIC plus a
+  module the image's applications crash with and without this change; the working desktop opens only IOSurfaceRoot,
+  IOPMrootDomain and IONetworkStack (the last one is now refused, as on the Mac).
 
 ## Appendix: numbers that have no entry
 
