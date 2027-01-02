@@ -40,6 +40,24 @@ our own, [SEATBELT-PLAN.md](SEATBELT-PLAN.md), is replaced by this; its section 
   Calendar, System Settings, Terminal, Activity Monitor and Reminders start, no denial, no crash.  Of the running programs
   practically only `pboard` and `securityd` have a profile that restricts, so this says little about enforcing by default.
 
+* Base 14.5p5-8 and iso main, test VM built from iso main with the release kernel (2027-01-02), report and enforce:
+  desktop up with GPU; all seven profiles of the image compile and apply, with the `libsandbox` of the Mac's shared
+  cache and with the one built on FreeBSD; clipboard copy and paste with `pboard` sandboxed; data protection keychain
+  (`SecItemAdd`, `SecItemCopyMatching`, `SecItemDelete`, `kSecUseDataProtectionKeychain`) with `secd` sandboxed.  The
+  file keychain does **not** work: `securityd` and `authd` abort on first use, also with the sandbox off and on the
+  14.5p5-7 kernel.
+
+### Profiles of the image
+
+A daemon that calls `sandbox_init` exits when no file of that name is found, so `iso/data/sandbox` has one of our own for
+each: `com.apple.pboard`, `com.apple.securityd`, `com.apple.secd`, `com.apple.securityd_system`, `com.apple.authd`,
+`com.apple.security.KeychainStasher`, `com.apple.trustdFileHelper`.  **This differs from macOS**: Apple's profiles (some
+are in Security's open source) import `system.sb` and use procedures, which the image and our compiler do not have; ours
+are much wider (every read, every Mach look-up).  The Mac's files, when the cache disk has them, are linked over ours.
+
+With a cache disk, `/usr/lib/libsandbox.1.dylib` of the running programs is the one of the Mac's shared cache; the
+FreeBSD-built `libsandbox` is the one used without the Mac's files.
+
 ## 4. What the compiler takes
 
 `version`, `allow`/`deny` (with `default`, operation names, `with no-report`/`report`), `define`, `if`, `when`, `unless`,

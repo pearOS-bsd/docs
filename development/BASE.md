@@ -8,7 +8,7 @@ pearOS builds its own `base.txz`, `kernel.txz` and `src.txz` from FreeBSD source
 * Source: `freebsd-src`, `releng/14.5` at commit `6883ae722e14b743f10db462bb09a58a26dc4743` (14.5-RELEASE-p5), in
   `base/freebsd.conf`. FreeBSD's release tarballs are patch level 0.
 * darwinator: `DARWINATOR_COMMIT` in the same file.
-* Release tag: `BASE_TAG` in `freebsd.conf`. `iso/data/base.tag` names the one the image uses (14.5p5-5) and
+* Release tag: `BASE_TAG` in `freebsd.conf`. `iso/data/base.tag` names the one the image uses (14.5p5-8) and
   `iso/data/base.sha256` has the SHA-256 of every file.
 
 ## Changes to FreeBSD
