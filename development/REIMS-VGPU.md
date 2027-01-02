@@ -93,6 +93,14 @@ clients.  The helper and OpenGL stay as fallbacks until then.  First stage, test
   `darwinator`'s global lock: a waiting method must drop it first.
 - The reims bundle has to be copied to `/System/Library/Extensions` after each boot of the test image.
 
+### State 2027-01-02: Metal works on Apple's path
+
+- `pear-metal-reims/kernel` serves the IOGPU client and the `RGFX` client (context, region blocks, resource ids, queues, submit, doorbell, completion waits). darwinator (main) hands a registered driver's class to it (`darwinator_uc.h`) and drops the Mach IPC lock while a method runs.
+- The bundle is built from reims-vgpu 8188685 on the `xcode-27` runner (it needs the macOS 27 SDK), release `bundle-8188685` of pear-metal-reims; `iso/build.sh` installs it in `/Library/GPUBundles` with `reimsgfx.ko`.
+- Tested on the PEAROS kernel: device, queue, buffer, texture, compute, render, IOSurface render. The compositor (`metal_compare`) runs with a precompiled `compositor.metallib` (`tools/mkair.m`, `tools/mklib.py`); there is no `MTLCompilerService`, so source compilation fails.
+- Not served: shared surface blocks (method 265), pages blocks, shared events, optional calls. A process has the whole region mapped (the Mac's kext maps only its own blocks).
+- Open: on PEAROS kernels built from darwinator main f8080cd, with or without this driver, desktop processes crash in a loop (fault address 0x50; Finder menu and desktop icons missing). The 14.5p5-5 release kernel does not. Mach-O WindowServer with the Metal compositor on screen was not re-tested.
+
 ## Risks
 
 - **Licence.**  The wire header, serialiser and bundle are GPL/LGPL.  A kernel module or helper that includes them cannot
