@@ -35,7 +35,7 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | 14 | **Sleep and wake never reach programs.** No system power messages from `IOPMrootDomain`; power assertions have no kernel effect. | [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing"; `mach_ipc.c` 2865 (RootDomainUserClient is the empty answer) | Network and sync clients, media players, anything with `IORegisterForSystemPower` / `NSWorkspaceWillSleep`. | M |
 | 15 | **Closed 2027-01-02: `recvmsg_x` / `sendmsg_x`.** | `src/syscalls_compat.c` | | done |
 | 16 | **Closed 2027-01-02: `swtch_pri`, `swtch`, `semaphore_signal_thread`, voucher recipe, `clock_sleep`.** | `src/mach_ipc.c` | | done |
-| 17 | **No sandbox or MAC enforcement.** Profiles are accepted and never evaluated; `__mac_get_*`/`__mac_set_*` are absent. Planned: [SEATBELT-PLAN.md](SEATBELT-PLAN.md). | `macpolicy.c` header comment | Security, and programs that test that a denied operation fails. | XL |
+| 17 | **Sandbox enforcement is report-only by default.** Profiles of macOS's compiled format are evaluated ([SEATBELT.md](SEATBELT.md)); Apple's own `.sb` files cannot be compiled by our libsandbox (not restricted); `__mac_get_*`/`__mac_set_*` are absent. | `sandbox.c`, `SEATBELT.md` section 6 | Security, and programs that test that a denied operation fails. | L |
 | 18 | **No coalitions.** `coalition`, `coalition_info`, `coalition_ledger`, `coalition_policy_*`, `persona` are absent. | appendix | `launchd`, `runningboardd`, Activity Monitor grouping and energy. | M |
 | 19 | **No unified logging or tracing.** `kdebug_trace` is accepted and dropped, there are no `kern.kdebug` sysctls and no kernel log buffers or log devices for `logd`. We have no `logd` / `diagnosticd` of our own (lab scripts use a stub for `com.apple.logd`); whether Apple's run here was not checked. Signposts, `fs_usage` and `spindump` give nothing. | `syscalls_compat.c` entries 177-180; `d/session/stack-dock.sh` | Console, developers, support reports, Instruments. | M (logd), L (kdebug) |
 | 20 | **Identity strings.** `kern.version` has no `xnu-<version>` / `RELEASE_X86_64` part; `hw.model` is `pearOS`, not an Apple model identifier. | `syscalls_more.c` `darwin_sysctls[]` | Programs that parse the XNU version or the model (installers, hardware checks). Decide what to claim. | S |
@@ -236,6 +236,5 @@ calls crash on a NULL there too). Fixes: CoreFoundation 123bcc9; iso 64fda66 (`d
 `com.apple.pboard` and `com.apple.securityd`, the Mac's `Sandbox/Profiles` linked over them at boot). The Mac's
 `com.apple.pboard.sb` imports `system.sb`, so the Mac's profiles work only as the whole folder.
 
-Differs from a Mac: our two profiles allow everything (Apple's deny by default), and darwinator evaluates no profile.
-Closing it: [SEATBELT-PLAN.md](SEATBELT-PLAN.md).
+Differs from a Mac: our two profiles allow everything (Apple's deny by default).  See [SEATBELT.md](SEATBELT.md).
 

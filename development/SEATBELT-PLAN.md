@@ -1,5 +1,7 @@
 # Seatbelt (App Sandbox): plan for the profile engine
 
+**Replaced by [SEATBELT.md](SEATBELT.md)** (2027-01-02): the engine runs Apple's compiled format.  This page stays for the evidence in section 1.
+
 No code of the engine exists yet. It is required before the project is finished (decided 2026-12-29); it comes after the 18 cache-disk points.  This page is the plan and the evidence behind it; `SECINITD.md` has what already runs (the wire of secinitd, the containers, the extension tokens).  Today `__mac_syscall("Sandbox", 0)` accepts any profile, remembers that the process has one (`darwinator` `src/macpolicy.c`, `libsandbox` in `libsystem`, [USR-LIB-SYSTEM.md](USR-LIB-SYSTEM.md)) and nothing is enforced.
 
 ## 1. What the Mac does (measured / read)
