@@ -177,3 +177,26 @@ coalition_policy_set/get 556-557.
 | `host_get_special_port` and other ids tested with `id ==` | counted as served |
 | clock (1000) | `clock_alarm` |
 | device.defs, IOKit (2800) | 45 / 90 (many are old forms replaced by `_bin` variants) |
+
+## Testing a kernel: boot to the desktop (2027-01-02)
+
+A darwinator or PEAROS kernel change is not tested until a login has reached the desktop and it stays there:
+`sh scripts/testimage/desktopcheck.sh PORT` (pearos-skill) on a test VM: Finder, Dock, SystemUIServer, ControlCenter and
+NotificationCenter run, are not restarted and nothing crashes for 60 s, and the screen has the Finder menu bar. The ISO
+boot test also fails when the serial console shows a crash loop.
+
+Build a test kernel from `src-amd64.txz` of the base release that the image was made from (the patched sources, same patch
+level as its modules), not from another FreeBSD source tree.
+
+Case of 2027-01-02: every desktop program crashed at 0x50 on darwinator main. The kernel was right: the Sandbox call "is
+this profile built in" now answers as macOS (not for `com.apple.pboard`), so libsandbox reads the profile file, and neither
+the image nor an old Mac cache disk had one. The Mac's `pboard` exited, `CFPasteboardCreate` answered NULL, and our
+`CFPasteboardSetTelemetry(NULL)` read through it (the Mac's returns -1; observed on macOS 26.7.2, as are
+`SetPasteVerificationToken` and `SetPasteboardValidationCallbacks`; `AddUserPasteAuthToken` returns; the other pasteboard
+calls crash on a NULL there too). Fixes: CoreFoundation 123bcc9; iso 64fda66 (`data/sandbox`, profiles of our own for
+`com.apple.pboard` and `com.apple.securityd`, the Mac's `Sandbox/Profiles` linked over them at boot). The Mac's
+`com.apple.pboard.sb` imports `system.sb`, so the Mac's profiles work only as the whole folder.
+
+Differs from a Mac: our two profiles allow everything (Apple's deny by default), and darwinator evaluates no profile.
+Closing it: [SEATBELT-PLAN.md](SEATBELT-PLAN.md).
+
