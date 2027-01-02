@@ -69,7 +69,11 @@ Without the lock, root adds more with `sysctl kern.darwinator.trustcache_load=/p
 `/boot/loader.conf.local`.
 
 Boot test 2027-01-02 (test image of 2027-01-01 with a rebuilt kernel, all its 645 unsigned Mach-O files signed, 633 cdhashes,
-level 2): login, full desktop (`desktopcheck.sh`), 84 applications started, 0 violations; a tampered program is killed.
+level 2): login window, login with the password, full desktop (`desktopcheck.sh`), 84 applications started, 0 violations; a tampered program
+is killed. The daemons keep pearOS' libraries (before platform binaries were exempted from the DYLD restriction, trustd, securityd,
+cfprefsd and others silently fell back to the cache's libraries).
+Seen and not looked into: with `smbios product=wsbsd-gl` the VM with the rebuilt kernel reboots at the `gpu` boot task (the login test ran with
+`wsbsd_gpu_enable="NO"`).
 
 Not the default yet: that image has neither the Mach-O WindowServer nor the HID driver job that `build.sh` makes today, so the
 boot of the current image under enforcement is not proven. Make it the default (`AMFI:-enforce`) when the boot test of a
