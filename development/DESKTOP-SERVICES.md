@@ -10,7 +10,7 @@ without needing Apple files. The cache disk is a development shortcut.
 |---|---|---|
 | Clipboard | `/usr/libexec/pboard`, `com.apple.pasteboard.1` | The image runs Apple's `pboard` from the cache disk (`d/darwin/pboard/launchd/com.apple.pboard.plist`). Our daemon (`d/darwin/pboard`, job `com.apple.pboard.own.plist`) passes CoreFoundation's parity test against Apple's |
 | Drag and drop | the drag pasteboard of the same daemon; drag image at window level 500 | see `DRAG-AND-DROP.md` |
-| Open and Save panels | XPC service `com.apple.appkit.xpc.openAndSavePanelService`, hosted through ViewBridge | do not appear: `+[NSOpenPanel openPanel]` returns nil (`WEBKIT.md`). `d/bsd/xpcservices` is a GNUstep panel with its own JSON protocol that no Mac program can use |
+| Open and Save panels | XPC service `com.apple.appkit.xpc.openAndSavePanelService`, hosted through ViewBridge | Apple's service runs (copied by `macdeps`); our own is in `d` `darwin/appkit-xpc/service`, not yet the default (`OPEN-SAVE-PANELS.md`). `d/bsd/xpcservices` is a GNUstep panel with its own JSON protocol that no Mac program can use |
 | User notifications | `usernoted`, NSXPC, banners by NotificationCenter.app | `d/darwin/usernoted` serves Dock badges and the NSXPC service. No banners, no store on disk |
 | Keyboard layouts | `AppleKeyboardLayouts.bundle`, `TextInputMenuAgent`, `CharacterPaletteIM` | WindowServer maps evdev to key codes with xkb; characters come from Apple's bundle on the cache disk. Four layouts of our own in `HIToolbox/keylayout/` |
 | Fonts | `/System/Library/Fonts`, `com.apple.fonts` | Apple's from the cache disk; `lsd-stub` answers `com.apple.fonts` with empty replies. Substitute builder in `CoreText/fonts/` |
