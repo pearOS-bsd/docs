@@ -26,7 +26,7 @@ Size: S = up to a day, M = days, L = weeks, XL = more than a month (rough).
 | 5 | **Closed 2027-01-02: memory and CPU figures** (darwinator `3eddbef`). What differs is under "Gaps 5, 6, 15 and 16" below. | `src/mach_info.c`, `src/darwin_stats.c` | | done |
 | 6 | **Closed 2027-01-02: `libproc`.** What is not served is under "Gaps 5, 6, 15 and 16" below. | `src/syscalls_procinfo.c` | | done |
 | 7 | **No HID device or USB user clients.** Only `IOHIDSystem`: no `IOHIDDevice`, `IOHIDEventService` or `IOUSBLib` plug-in interfaces. Input reaches programs through the window server only. | `mach_ipc.c` registry build (about line 3540-3711), `ioregd.c`; [IOKIT-REGISTRY.md](IOKIT-REGISTRY.md) "Missing" | Game controllers, security keys, drawing tablets, keyboard remappers, printers and scanners with vendor drivers, device flashers. | L |
-| 8 | **APFS file calls.** `clonefileat`, `fclonefileat`, `fs_snapshot`, `exchangedata`, `searchfs`, `copyfile` (syscall), `openbyid_np`, `freadlink` answer ENOTSUP. `renamex_np` / `renameatx_np` with any flag (`RENAME_SWAP`, `RENAME_EXCL`) answers ENOTSUP. | `syscalls_compat.c` `darwin_compat[]`, `darwin_renameatx` | Safe-save in applications and languages (RENAME_SWAP, RENAME_EXCL), updaters, installers, package managers, Time Machine. | S for RENAME_EXCL, M for swap and clone, L for snapshots |
+| 8 | **Closed 2027-01-02: APFS file calls** (clone on ZFS only; no swap on UFS with soft updates; snapshots and `searchfs` not done). What differs is under "Gap 8" below. | `src/syscalls_apfs.c`, base `patches/0007-vfs-rename-noreplace-exchange.patch` | | done |
 | 9 | **Closed 2027-01-02: `fcntl` commands** (darwinator `a461a12`). What differs is under "Gaps 2 and 9" below. | `src/syscalls_fcntl.c` | | done |
 | 10 | **Closed 2027-01-02, enforcement off by default: code signatures.** Signature and page hashes are verified, cdhash, `csops`, `pidversion`, AMFI entitlement rules, trust cache, library validation (`kern.darwinator.amfi`, 1 = report). What differs: [CODE-SIGNING.md](CODE-SIGNING.md). | `darwinator/src/codesign.c` | | done (report) |
 | 11 | **Kernel control sockets: only the network agent.** No `utun`, no `com.apple.network.statistics`, no IPsec or content filter controls. Skywalk `__nexus_*` / `__channel_*` are absent. | `net_xnu_kev.c` (`SYSPROTO_CONTROL`), appendix | VPN applications (WireGuard, Tailscale, OpenVPN), `nettop`, network monitors, firewalls. | M (utun), M (nstat), XL (Skywalk) |
@@ -80,6 +80,45 @@ inode), so a root-only file `<volume>/.preallocated/<n>` holds them and `st_bloc
   (XNU internals), `kern.sched*`, `kern.hibernate*`, `kern.bootuuid`, `kern.num_threads`, and most of `net.*`, `vfs.*`
   and `debug.*`; `net.*` is not listed by `sysctl -a`.
 * arm64: only the values that need no CPUID.
+
+## Gap 8 (done 2027-01-02)
+
+**Evidence.** macOS 26.7.2 on APFS (a probe, as user and as root) and XNU 12377.1.9 (`bsd/vfs/vfs_syscalls.c`).
+`darwinator/tests/c/apfscalls.c` is one source for both systems: no failure on the Mac, none on darwinator on UFS, tmpfs,
+ZFS and nullfs (built without libSystem).  Concurrent swap and rename stress on UFS (SU+J, SU, none), tmpfs and ZFS:
+no panic, `fsck` and `zpool scrub` clean.  Not tested: replay of a swap from the ZIL, arm64.  The CI job `macos-behaviour` runs it on a Mac.
+
+* `renameatx_np`: `RENAME_SWAP` exchanges any two entries (files, directories, links) atomically; either missing is
+  `ENOENT`, a directory with its own ancestor `EINVAL`.  `RENAME_EXCL` is `EEXIST`.  `SWAP|EXCL` and unknown flags are
+  `EINVAL`.  The kernel gets `AT_RENAME_EXCHANGE` / `AT_RENAME_NOREPLACE` (base patch 0007: UFS, ZFS, tmpfs; NOREPLACE
+  also msdosfs; it also fixes a vnode reference leak of `tmpfs_rename` that FreeBSD main has).  On a kernel without the patch both flags answer `ENOTSUP`.
+* `clonefileat`, `fclonefileat`: setuid/setgid stripped, owner, mode, flags, times and extended attributes kept; the ACL
+  with `CLONE_ACL`.  The target appears complete or not at all.
+* `freadlink` as macOS.  `exchangedata` and `copyfile` answer what APFS answers (`ENOTSUP` after the argument checks).
+* `openbyid_np` and `fs_snapshot` are `EPERM` without Apple's entitlements, as on a Mac.
+* `getattrlist` volume capabilities say what the file system can do (`CLONE`, `RENAME_SWAP`, `RENAME_EXCL`; never
+  `SEARCHFS` or `SNAPSHOT`).
+
+**Differs from a Mac.**
+
+* Clones: ZFS only, regular files and symbolic links (no directory clones).  UFS and tmpfs answer `ENOTSUP`, as a
+  volume without `VOL_CAP_INT_CLONE` does.  Blocks are shared only with `vfs.zfs.bclone_enabled=1`, otherwise copied.
+  A hidden `.clone.*` name exists while the clone is made; flags are set after the name.  Only `FSE_CREATE_FILE` is
+  reported, not `FSE_CLONE`.
+* `fs_snapshot` with an entitlement and `searchfs`: `ENOTSUP`.
+* `openbyid_np`: no platform-binary check; ids are the low 32 bits.
+* `RENAME_NOFOLLOW_ANY`, `RENAME_RESOLVE_BENEATH`, `RENAME_SECLUDE` are accepted and not enforced.
+* **UFS with soft updates (FreeBSD's default for UFS, with or without journal) does not swap**: `ENOTSUP`, and the
+  volume does not claim `RENAME_SWAP` (nor does nullfs).  Soft updates have no dependencies for two entries that change
+  places: our attempts panicked under load.  `RENAME_EXCL` works there.  ZFS, tmpfs and UFS without soft updates swap.
+* A UFS swap (no soft updates) is atomic for other processes, not across a crash (one file may be left with both
+  names; `fsck`).  A ZFS swap is one transaction.
+* `RENAME_EXCL` of a name onto itself is `EEXIST` on our case-sensitive volumes (APFS case-insensitive says 0).
+* A swap checks the MAC `rename_to` hook for the target, not `rename_from`.
+* File system modules built for the stock `vop_rename` would ignore the flags: base ships kernel and modules together.
+
+Found on the way, not part of this gap: on ZFS, extended attribute names that begin with `user.` (also `system.`,
+`security.`, `trusted.`) fail with `EINVAL`; a Mac takes any name.
 
 ## Gaps 1 and 4 (done 2027-01-02)
 
